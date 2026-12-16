@@ -14,6 +14,8 @@
 //! alone and nothing is loaded.
 
 use crate::clipboard::{self, Content};
+use crate::heronames;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -54,6 +56,8 @@ pub struct AutoLoad {
     /// The build for the current match.
     pending: Mutex<Option<String>>,
     lent: Mutex<Option<Lent>>,
+    /// Hero names in the language of the game client → English names.
+    names: heronames::Translator,
     /// When the mod asked for a build that was not ready yet.
     wanted: Mutex<Option<Instant>>,
     next_lend: AtomicU64,
@@ -95,12 +99,15 @@ impl AutoLoad {
 
     /// Called for every "[Statlock] ..." line of console.log. Returns the enemy team when the
     /// line changed it.
-    pub fn on_mod_line(self: &Arc<Self>, line: &str) -> Option<ModTeam> {
+    /// `game` is the game folder; its localization files turn hero names from a client in another
+    /// language into the English names the API uses.
+    pub fn on_mod_line(self: &Arc<Self>, line: &str, game: Option<&Path>) -> Option<ModTeam> {
         if line.contains("[Statlock] enemies ") {
-            let team = parse_team(line)?;
+            let mut team = parse_team(line)?;
             if !self.in_match.load(Ordering::Relaxed) {
                 return None;
             }
+            team.enemies = self.names.to_english(game, team.enemies);
             let mut current = self.team.lock().expect("lock");
             if *current == team {
                 return None;
@@ -218,10 +225,10 @@ mod tests {
     #[test]
     fn takes_the_team_only_in_a_match() {
         let load = Arc::new(AutoLoad::default());
-        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams").is_none());
+        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams", None).is_none());
         load.set_in_match(true);
-        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams").is_some());
-        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams").is_none());
+        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams", None).is_some());
+        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams", None).is_none());
         assert!(load.on_match_over());
         assert_eq!(load.team(), ModTeam::default());
     }

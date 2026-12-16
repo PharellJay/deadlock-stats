@@ -4,6 +4,7 @@ pub mod autostart;
 pub mod buildmod;
 pub mod clipboard;
 pub mod github;
+pub mod heronames;
 pub mod log;
 pub mod matches;
 pub mod roster;
@@ -401,6 +402,7 @@ pub fn run() {
             let state_autoload = autoload.clone();
             let line_autoload = autoload.clone();
             let team_handle = app.handle().clone();
+            let team_game = game_path.clone();
             let match_store = local_matches.clone();
             tauri::async_runtime::spawn(log::watcher::run(
                 game_path.clone(),
@@ -434,7 +436,8 @@ pub fn run() {
                     });
                 },
                 move |line: &str| {
-                    if let Some(team) = line_autoload.on_mod_line(line) {
+                    let game = team_game.try_read().ok().and_then(|p| p.clone());
+                    if let Some(team) = line_autoload.on_mod_line(line, game.as_deref()) {
                         let _ = team_handle.emit("mod-team", team);
                     }
                 },

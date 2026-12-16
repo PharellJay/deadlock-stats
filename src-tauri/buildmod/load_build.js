@@ -24,7 +24,7 @@
 "use strict";
 
 var TAG = "[Statlock]";
-var VERSION = "11";
+var VERSION = "12";
 var AUTO = true;
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -451,10 +451,11 @@ function heroOf(player) {
             if (row.GetChild(j).paneltype === "Label") labels.push(row.GetChild(j));
         }
         // Player name, then hero name. An empty hero label gives "", never the player name;
-        // before the names arrive the label shows "#" and the like.
+        // before the names arrive the label shows "#" and the like. The name is in the client's
+        // language (Cyrillic, CJK, ...); Statlock maps it to English with the game's own files.
         if (labels.length >= 2) {
             var hero = String(labels[labels.length - 1].text || "").trim();
-            return /^[^#]*[A-Za-z]/.test(hero) ? hero : "";
+            return !/[#{]/.test(hero) && /[A-Za-z]|[^\x00-\x7F]/.test(hero) ? hero : "";
         }
     }
     return "";

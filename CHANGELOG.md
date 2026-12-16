@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Counters with the game in any language:** the game shows hero names in the language of the client, and Statlock only knew the English ones, so the enemy team stayed unknown until the live broadcast. Statlock now maps the names with the game's own translation files, and the build loader (version 12) also passes names in Cyrillic, Chinese, Japanese, Korean and Thai. Update the mod in Settings.
+
 ## 0.2.0 (2026-12-16)
 
 The first release with installers: a setup for Windows, and .deb, .rpm and AppImage for Linux.

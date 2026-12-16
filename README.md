@@ -13,7 +13,7 @@ The data comes from the community API [deadlock-api.com](https://deadlock-api.co
 
 ## Fair play
 
-The app reads files (`console.log`, Steam's `libraryfolders.vdf`) and only calls `api.deadlock-api.com`, plus `api.github.com` for the public profiles of the Statlock team when you open the team dialog. It does not read game memory or inject anything into the game. The only file it puts into the game folder is the optional build loader mod (`game/citadel/addons/pakNN_dir.vpk`), and only when you install it in Settings; Remove takes it out again. The mod is plain Panorama UI script: it presses the shop's own buttons, nothing else. Everything the app shows is public through the API.
+The app reads files (`console.log`, Steam's `libraryfolders.vdf`, the game's hero name translations) and only calls `api.deadlock-api.com`, plus `api.github.com` for the public profiles of the Statlock team when you open the team dialog. It does not read game memory or inject anything into the game. The only file it puts into the game folder is the optional build loader mod (`game/citadel/addons/pakNN_dir.vpk`), and only when you install it in Settings; Remove takes it out again. The mod is plain Panorama UI script: it presses the shop's own buttons, nothing else. Everything the app shows is public through the API.
 
 ## Setup
 

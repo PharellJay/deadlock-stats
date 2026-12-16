@@ -59,10 +59,18 @@ export function heroByCodename(heroes: Hero[] | undefined, key: string | null): 
   return heroes.find((h) => h.name.toLowerCase() === key.toLowerCase());
 }
 
-/** The hero for a name as the game shows it ("Grey Talon", "GREY TALON"). */
+/**
+ * The hero for a name as the game shows it ("Grey Talon", "GREY TALON"). Names from the mod's
+ * enemy line may list alternatives ("Skyrunner|Celeste", from a translation that fits two heroes);
+ * the first one among the playable heroes wins.
+ */
 export function heroByName(heroes: Hero[] | undefined, name: string): Hero | undefined {
-  const key = name.trim().toLowerCase();
-  return heroes?.find((h) => h.name.toLowerCase() === key);
+  for (const option of name.split("|")) {
+    const key = option.trim().toLowerCase();
+    const hero = heroes?.find((h) => h.name.toLowerCase() === key);
+    if (hero) return hero;
+  }
+  return undefined;
 }
 
 /** The hero's model folder, from the path of its hero select model: `geist` for Lady Geist. */
