@@ -1,73 +1,73 @@
 # Deadlock Companion
 
-Eine Desktop-App für Deadlock in der Art von Blitz.gg, Porofessor oder MetaTFT, **ohne Overwolf**. Sie zeigt die Meta, Spielerprofile und während eines Matches die Spieler beider Teams mit Rang und Winrate.
+A desktop app for Deadlock in the style of Blitz.gg, Porofessor or MetaTFT, **without Overwolf**. It shows the meta, player profiles and, during a match, the players on both teams with their rank and win rate.
 
-- **Live:** erkennt Hauptmenü, Queue, Match und Post-Match aus der `console.log` des Spiels. Oben steht der Build für deinen Helden gegen das gegnerische Team, aufgeteilt in Lane, Mid Game, Late Game, Counter und Optional, dazu die Skill-Reihenfolge, mit „Copy build for Deadlock“: Der Build landet in der Zwischenablage und wird im Build-Editor des Spiels über dessen Paste-Knopf eingefügt. Zusätzlich schlägt die App den veröffentlichten Build vor, der am nächsten kommt (ID zum Kopieren). Darunter die 12 Spieler: Porträt, Rang, Winrate und KDA auf dem Helden, Main-Held, gemeinsame Spiele mit dir, Links zum Profil in der App und zu Steam.
-- **Overlay:** randloses Fenster über dem Spiel, ohne Scrollen, nimmt dem Spiel nie den Fokus. Zeigt beide Teams und den Build (Lane, Mid, Late, Counter), mit Knopf zum Kopieren.
-- **Profil:** öffnet automatisch das eigene Profil. Kacheln (Winrate, KDA, Souls pro Minute, Serie), Formkurve, letzte Matches inklusive der heutigen aus der `console.log`, Scoreboard je Match, meistgespielte Helden, häufigste Mitspieler, Steam-Link.
-- **Builds:** Held, Gegner und Verbündete wählen, dann Skill-Reihenfolge, Kern- und situative Items je Spielphase, Items gegen das ganze Team und gegen einzelne Gegner, Matchup-Winrates und die erfolgreichsten Community-Builds.
-- **Meta:** Tierliste aller Helden (Winrate, Pickrate, Filter nach Rang und Zeitraum), dazu je Held Kern-Items, Matchups und Partner.
+- **Live:** detects main menu, queue, match and post-match from the game's `console.log`. At the top is the build for your hero against the enemy team, split into Lane, Mid Game, Late Game, Counter and Optional, plus the skill order. "Copy build for Deadlock" puts the build on the clipboard, and the game's build editor takes it with its Paste button. The app also suggests the closest published build, with its ID to copy. Below that are the 12 players: portrait, rank, win rate and KDA on their hero, main hero, games played with you, and links to their profile in the app and on Steam.
+- **Overlay:** a borderless window over the game, with no scrolling, that never takes focus from the game. Shows both teams and the build (Lane, Mid, Late, Counter) with a copy button.
+- **Profile:** opens your own profile automatically. Tiles (win rate, KDA, souls per minute, streak), form curve, recent matches including today's from `console.log`, a scoreboard per match, most played heroes, most frequent teammates, Steam link.
+- **Builds:** pick a hero, enemies and allies, then see the skill order, core and situational items per game phase, items against the whole team and against single enemies, matchup win rates and the most successful community builds.
+- **Meta:** tier list of all heroes (win rate, pick rate, filters for rank and time range), and per hero its core items, matchups and partners.
 
-Die Daten kommen von der Community-API [deadlock-api.com](https://deadlock-api.com). Sie ist **nicht von Valve**.
+The data comes from the community API [deadlock-api.com](https://deadlock-api.com). It is **not from Valve**.
 
-## Fair Play
+## Fair play
 
-Die App liest nur Dateien (`console.log`, Steams `libraryfolders.vdf`) und ruft nur `api.deadlock-api.com` auf. Sie liest keinen Spielspeicher, schleust nichts ins Spiel ein und verändert keine Spieldateien. Alles, was sie zeigt, ist öffentlich über die API abrufbar.
+The app only reads files (`console.log`, Steam's `libraryfolders.vdf`) and only calls `api.deadlock-api.com`. It does not read game memory, inject anything into the game or change game files. Everything it shows is public through the API.
 
-## Einrichtung
+## Setup
 
-Voraussetzungen: Node.js 20 oder neuer, pnpm, Rust (stable) und WebView2 (bei Windows 10/11 dabei).
+Requirements: Node.js 20 or newer, pnpm, Rust (stable) and WebView2 (included in Windows 10/11).
 
 ```powershell
 pnpm install
-pnpm app:dev      # App im Entwicklungsmodus
-pnpm app:build    # Installer unter src-tauri/target/release/bundle
+pnpm app:dev      # app in development mode
+pnpm app:build    # installer under src-tauri/target/release/bundle
 ```
 
-### Startoption `-condebug`
+### Launch option `-condebug`
 
-Ohne diese Option schreibt Deadlock keine `console.log` und die Live-Seite bleibt leer:
+Without this option Deadlock writes no `console.log` and the Live page stays empty:
 
-1. Steam → Bibliothek → Rechtsklick auf Deadlock → Eigenschaften
-2. Unter „Startoptionen“ `-condebug` eintragen
-3. Deadlock neu starten
+1. Steam → Library → right-click Deadlock → Properties
+2. Enter `-condebug` under "Launch Options"
+3. Restart Deadlock
 
-Den Spielordner findet die App über Steam. Liegt Deadlock woanders, lässt er sich in den Einstellungen setzen.
+The app finds the game folder through Steam. If Deadlock is installed elsewhere, set the folder in Settings.
 
-### Optional: API-Key
+### Optional: API key
 
-Ohne Key erlaubt die API 6 Live-Abfragen pro Stunde und IP. Das reicht für eine pro Match. Einen Key liest die App nur aus der Umgebungsvariable und speichert ihn nicht:
+Without a key the API allows 6 live lookups per hour per IP. That is enough for one per match. The app reads a key only from an environment variable and never stores it:
 
 ```powershell
-$env:DEADLOCK_API_KEY = "<dein key>"; pnpm app:dev
+$env:DEADLOCK_API_KEY = "<your key>"; pnpm app:dev
 ```
 
 ## Tests
 
 ```powershell
-pnpm test:rust     # Parser-, Roster-, API- und Fixture-Tests
+pnpm test:rust     # parser, roster, API and fixture tests
 pnpm typecheck
 pnpm test:web
 ```
 
-Mitspielerliste gegen ein echtes, gerade laufendes Match testen (kostet einen der 6 Abrufe pro Stunde):
+Test the roster against a real match in progress (uses one of the 6 lookups per hour):
 
 ```powershell
 cargo run --manifest-path src-tauri/Cargo.toml --bin roster_spike -- auto
 ```
 
-## Grenzen
+## Limits
 
-- Die Mitspielerliste kommt erst, wenn der Live-Broadcast läuft, also nach Matchbeginn mit kurzer Verzögerung. Eine Anzeige schon im Ladebildschirm wie bei Porofessor gibt es nicht.
-- Der Rang ist der Stand nach dem letzten Ranked-Match eines Spielers.
-- Das Overlay liegt nur im randlosen Fenstermodus über dem Spiel.
-- deadlock-api.com übernimmt Matches mit bis zu einem Tag Verzögerung. Die App meldet eigene Matches nach Spielende an (abschaltbar in den Einstellungen) und zeigt sie bis dahin aus der `console.log` an. „Mit Steam abgleichen“ im Profil geht einmal pro Stunde.
-- Den Build fügst du selbst im Spiel ein (Shop → Browse builds → Create new build → Paste → Save). Die App schreibt nichts ins Spiel; ändert Valve das Format, funktioniert der Knopf nicht mehr.
-- Build-Empfehlungen sind Statistik, kein Rat eines Coaches: Items werden mit Käufen derselben Spielphase verglichen, was die Verzerrung zu teuren Late-Items mildert, aber nicht ganz beseitigt.
-- Die App hängt komplett an deadlock-api.com. Fällt die API aus oder ändert sie sich, fehlen die Daten.
+- The roster arrives once the live broadcast runs, so a short while after the match starts. There is no roster on the loading screen like Porofessor has.
+- A player's rank is their standing after their last ranked match.
+- The overlay sits over the game only in borderless window mode.
+- deadlock-api.com picks up matches with up to a day of delay. The app reports your own matches after they end (can be turned off in Settings) and shows them from `console.log` until then. "Sync with Steam" on the profile works once per hour.
+- You paste the build in game yourself (shop → Browse builds → Create new build → Paste → Save). The app writes nothing into the game. If Valve changes the format, the button stops working.
+- Build recommendations are statistics, not a coach's advice. Items are compared with purchases from the same game phase, which reduces the bias toward expensive late items but does not remove it.
+- The app depends entirely on deadlock-api.com. If the API goes down or changes, the data is missing.
 
-Details zu Aufbau, Endpunkten und Limits: [ARCHITECTURE.md](ARCHITECTURE.md).
+Details on structure, endpoints and limits (in German): [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Lizenz
+## License
 
-GPL-3.0. Teile des Log-Parsers stammen aus dem [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0). Die portierten Dateien nennen ihre Herkunft im Kopf.
+GPL-3.0. Parts of the log parser come from [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0). The ported files name their origin in their header.
