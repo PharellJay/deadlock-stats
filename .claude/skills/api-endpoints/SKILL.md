@@ -56,7 +56,7 @@ Keep the request count small. Analytics endpoints share one ClickHouse budget, `
 - Change only what drifted.
 - Update the endpoint table in ARCHITECTURE.md (path, purpose, limit, cache).
 - Never add an endpoint that is Patreon-only, needs a login, or is limited below what the app's polling needs. `/v1/sql` is off limits.
-- Keep every request cached and behind `api.rs`; the hard rules in [CLAUDE.md](../../../CLAUDE.md) apply.
+- Keep every request cached and behind `api.rs`; the hard rules in [AGENTS.md](../../../AGENTS.md) apply.
 
 ## Step 5: Verify
 

@@ -5,8 +5,8 @@ export function FilterBar({ filters, onChange }: { filters: Filters; onChange: (
   const ranks = useRanks();
   const rankOptions = (ranks.data ?? []).filter((r) => r.tier > 0);
   return (
-    <div className="row">
-      <label className="row">
+    <div className="filters">
+      <label className="field">
         Period
         <select className="select" value={filters.days} onChange={(e) => onChange({ ...filters, days: Number(e.target.value) })}>
           {[3, 7, 14, 30].map((d) => (
@@ -14,7 +14,7 @@ export function FilterBar({ filters, onChange }: { filters: Filters; onChange: (
           ))}
         </select>
       </label>
-      <label className="row">
+      <label className="field">
         Rank from
         <select
           className="select"
@@ -27,7 +27,7 @@ export function FilterBar({ filters, onChange }: { filters: Filters; onChange: (
           ))}
         </select>
       </label>
-      <label className="row">
+      <label className="field">
         to
         <select
           className="select"

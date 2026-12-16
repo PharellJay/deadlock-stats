@@ -15,7 +15,7 @@ Version: 1.0.0
 
 This skill provides guidelines for implementing effective logging in applications. It focuses on **wide events** (also called canonical log lines) - a pattern where you emit a single, context-rich event per request per service, enabling powerful debugging and analytics.
 
-For this repository: the Rust backend logs one line per outcome to stderr with a bracketed area, for example `[api] GET /v1/assets/heroes -> 200 (455 ms)` or `[matches] reported 154940038 -> 404`. Keep that shape: area, what happened, result, duration. The frontend does not log. Logs never leave the machine: no telemetry, no log upload (see [CLAUDE.md](../../../CLAUDE.md)).
+For this repository: the Rust backend logs one line per outcome to stderr with a bracketed area, for example `[api] GET /v1/assets/heroes -> 200 (455 ms)` or `[matches] reported 154940038 -> 404`. Keep that shape: area, what happened, result, duration. The frontend does not log. Logs never leave the machine: no telemetry, no log upload (see [AGENTS.md](../../../AGENTS.md)).
 
 ## When to Apply
 

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { HeroIcon, HeroPortrait, ProfileButton, RankBadge, SteamButton, WinRate } from "../components/ui";
+import { HeroIcon, HeroPortrait, Icon, ProfileButton, RankBadge, SteamButton, WinRate } from "../components/ui";
 import { call, type GameState, type LiveRoster, type PlayerHeroStats, type RosterPlayer } from "../lib/api";
 import { indexById, rankLabel, useHeroes, useRanks } from "../lib/assets";
 import { errorText } from "../lib/format";
@@ -43,14 +43,17 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
   else if (live?.error && !count) text = `Players not available yet: ${errorText(live.error)}`;
   else if (count) text = `Only ${count} of ${expected} players known. The broadcast starts with a delay.`;
   else text = "Waiting for the live broadcast …";
+  const failed = !!live?.error && !count;
   return (
-    <div className={`notice${live?.error && !count ? " error" : ""} row`} style={{ justifyContent: "space-between" }}>
-      <span>
+    <div className={`note ${failed ? "error" : "info"}`} role="status">
+      <Icon name={failed ? "alert" : "info"} size={15} />
+      <span style={{ flex: 1 }}>
         {text}
         {live?.nextRetryS != null && !live.loading && <span className="muted"> Next try in ~{live.nextRetryS} s.</span>}
       </span>
       {!live?.loading && (
         <button className="btn tiny" type="button" onClick={() => call("refresh_live_roster").catch(() => {})}>
+          <Icon name="refresh" size={13} />
           Load now
         </button>
       )}
@@ -115,7 +118,7 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
       <div key={p.accountId} className={`player-row${isMe ? " me" : ""}`}>
         <HeroPortrait hero={hero} height={56} />
         <div className="player-main">
-          <div className="row" style={{ gap: 6, flexWrap: "nowrap", minWidth: 0 }}>
+          <div className="row nowrap" style={{ gap: 6, minWidth: 0 }}>
             {onOpenProfile ? (
               <button type="button" className="link name" onClick={() => onOpenProfile(p.accountId)} title="Open profile">
                 {p.name ?? `Account ${p.accountId}`}
@@ -126,11 +129,11 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
             {isMe && <span className="tag accent">You</span>}
             {known(p)}
           </div>
-          <div className="small muted hero-cell" style={{ gap: 6 }}>
+          <div className="small muted inline">
             {hero?.name ?? "Unknown hero"}
             {mainHero && p.main && (
               <>
-                · main <HeroIcon hero={mainHero} size={16} /> {p.main.matches_played}
+                <span>· main</span> <HeroIcon hero={mainHero} size={16} /> <span className="num">{p.main.matches_played}</span>
               </>
             )}
           </div>
@@ -144,14 +147,14 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
           <span className="stat-label">{p.onHero ? `${p.onHero.matches_played} on hero` : "on hero"}</span>
         </div>
         <div className="stat">
-          <span className="stat-value tabular">{p.onHero ? kda(p.onHero) : "–"}</span>
+          <span className="stat-value">{p.onHero ? kda(p.onHero) : "–"}</span>
           <span className="stat-label">KDA</span>
         </div>
-        <div className="stat">
+        <div className="stat total">
           <span className="stat-value">{p.total.matches ? <WinRate rate={p.total.wins / p.total.matches} /> : "–"}</span>
           <span className="stat-label">{p.total.matches ? `${p.total.matches} total` : "total"}</span>
         </div>
-        <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+        <div className="player-actions">
           {onOpenProfile && <ProfileButton onClick={() => onOpenProfile(p.accountId)} />}
           <SteamButton accountId={p.accountId} />
         </div>
@@ -174,7 +177,7 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
           </div>
         </div>
         <span className="small">{p.onHero ? <WinRate rate={p.onHero.wins / p.onHero.matches_played} /> : ""}</span>
-        <span className="tabular small muted" title="KDA on this hero">{p.onHero ? kda(p.onHero) : ""}</span>
+        <span className="num small muted" title="KDA on this hero">{p.onHero ? kda(p.onHero) : ""}</span>
       </div>
     );
   };
@@ -184,12 +187,16 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
       {order.map((team) => {
         const members = views.filter((p) => p.team === team);
         const avg = teamAverage(members);
-        const kind = myTeam == null ? `t${team}` : team === myTeam ? "mine" : "enemy";
+        const side = team === 0 ? "Amber Hand" : "Sapphire Flame";
+        const title = myTeam == null ? side : team === myTeam ? "Your team" : "Enemies";
         return (
-          <div key={team} className={`${compact ? "" : "card "}team team-${kind}`}>
+          <div key={team} className={`${compact ? "" : "card "}team team-t${team}`}>
             <div className="team-head">
-              <h2>{team === myTeam ? "Your team" : myTeam == null ? `Team ${team + 1}` : "Enemies"}</h2>
-              <span className="row small muted" style={{ gap: 6 }}>
+              <h2>
+                {title}
+                {myTeam != null && !compact && <span className="muted small" style={{ fontWeight: 500 }}>{side}</span>}
+              </h2>
+              <span className="team-avg">
                 avg <RankBadge ranks={rankAssets.data} badge={avg.avgBadge} size={compact ? 18 : 22} label={!compact} />
                 {avg.wr != null && (
                   <>

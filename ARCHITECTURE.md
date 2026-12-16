@@ -1,6 +1,6 @@
 # Architektur
 
-Deadlock Companion ist eine Tauri-2-App (Rust + React/TypeScript). Kein Overwolf und kein Eingriff ins Spiel: Die App liest nur die `console.log` des Spiels und ruft die Community-API [deadlock-api.com](https://deadlock-api.com) auf (nicht von Valve).
+Statlock ist eine Tauri-2-App (Rust + React/TypeScript). Kein Overwolf und kein Eingriff ins Spiel: Die App liest nur die `console.log` des Spiels und ruft die Community-API [deadlock-api.com](https://deadlock-api.com) auf (nicht von Valve).
 
 ## Datenfluss
 

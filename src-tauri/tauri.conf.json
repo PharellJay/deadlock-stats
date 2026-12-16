@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Deadlock Companion",
+  "productName": "Statlock",
   "version": "0.1.0",
   "identifier": "dev.local.deadlock-companion",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Deadlock Companion",
+        "title": "Statlock",
         "width": 1200,
         "height": 780,
         "minWidth": 900,

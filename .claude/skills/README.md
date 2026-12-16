@@ -31,4 +31,4 @@ Some skills carry their own upstream license, kept in the skill folder:
 | worktree-management | Needs the `wtx` CLI |
 | transcript-search | Needs the mod manager's transcripts MCP server |
 
-Project rules every skill defers to: [CLAUDE.md](../../CLAUDE.md).
+Project rules every skill defers to: [AGENTS.md](../../AGENTS.md).

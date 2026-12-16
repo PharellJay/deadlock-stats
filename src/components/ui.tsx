@@ -1,7 +1,8 @@
+import type { ReactNode } from "react";
 import type { Hero, Item, Rank } from "../lib/api";
 import { call } from "../lib/api";
 import { rankImage, rankLabel } from "../lib/assets";
-import { duration } from "../lib/format";
+import { compact, duration, errorText } from "../lib/format";
 
 export function HeroIcon({ hero, size = 28, title }: { hero: Hero | undefined; size?: number; title?: string }) {
   const src = hero?.images.icon_image_small ?? undefined;
@@ -22,9 +23,9 @@ export function HeroPortrait({ hero, height = 52 }: { hero: Hero | undefined; he
   );
 }
 
-export function ItemIcon({ item, size = 34, children }: { item: Item | undefined; size?: number; children?: React.ReactNode }) {
+export function ItemIcon({ item, size = 34, children }: { item: Item | undefined; size?: number; children?: ReactNode }) {
   const slot = item?.item_slot_type ?? "none";
-  const title = item ? `${item.name ?? ""}${item.cost ? ` · ${item.cost} Souls` : ""}` : "";
+  const title = item ? `${item.name ?? ""}${item.cost ? `, ${item.cost} souls` : ""}` : "";
   return (
     <span className={`item-tile slot-${slot}`} style={{ width: size, height: size }} title={title}>
       {(item?.image ?? item?.shop_image) && <img src={item?.image ?? item?.shop_image ?? ""} alt={item?.name ?? ""} />}
@@ -37,24 +38,139 @@ export function RankBadge({ ranks, badge, size = 26, label }: { ranks: Rank[] | 
   const src = rankImage(ranks, badge);
   const text = rankLabel(ranks, badge);
   return (
-    <span className="hero-cell" title={text}>
-      {src ? <img className="rank-icon" style={{ width: size, height: size }} src={src} alt="" /> : <span className="rank-icon empty" style={{ width: size, height: size }} />}
+    <span className="inline" title={text}>
+      {src && <img className="rank-icon" style={{ width: size, height: size }} src={src} alt="" />}
       {label && <span>{text}</span>}
     </span>
   );
+}
+
+const ICONS = {
+  live: "M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M12 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z",
+  profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20a7.5 7.5 0 0 1 15 0",
+  builds: "M4 7h16M4 12h16M4 17h9M17.5 14.5v6M14.5 17.5h6",
+  meta: "M5 20V11M10 20V5M15 20v-7M20 20V8",
+  settings:
+    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z",
+  copy: "M9 9h10v11H9zM5 15V4h10",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  overlay: "M3 5h18v14H3zM13 11h6v6h-6z",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4",
+  refresh: "M20 11a8 8 0 0 0-14.7-4.3L4 8M4 4v4h4M4 13a8 8 0 0 0 14.7 4.3L20 16M20 20v-4h-4",
+  close: "M6 6l12 12M18 6L6 18",
+  pin: "M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v7",
+  alert: "M12 8v5M12 16.5v.5M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z",
+  info: "M12 11v6M12 7.5v.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+      <path d={ICONS[name]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** The app mark: a rising bar chart under a lock shackle. */
+export function LogoMark({ size = 28 }: { size?: number }) {
+  return (
+    <svg className="logo-mark" viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
+      <path d="M10 11V8.5a6 6 0 0 1 12 0V11" fill="none" stroke="var(--gold)" strokeWidth="3" strokeLinecap="round" />
+      <rect x="4" y="11" width="24" height="19" rx="5" fill="var(--gold)" />
+      <path d="M10.5 25v-3.5M16 25v-8M21.5 25v-5.5" stroke="var(--gold-ink)" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="page-header">
+      <div className="page-title">
+        <h1>{title}</h1>
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+      {actions && <div className="page-actions">{actions}</div>}
+    </header>
+  );
+}
+
+/** A titled card. `flush` drops the body padding for full-bleed tables. */
+export function Panel({
+  title,
+  aside,
+  children,
+  className = "",
+  flush,
+}: {
+  title?: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  flush?: boolean;
+}) {
+  return (
+    <section className={`card ${className}`}>
+      {(title || aside) && (
+        <div className="card-head">
+          {title && <h2>{title}</h2>}
+          {aside && <div className="card-aside">{aside}</div>}
+        </div>
+      )}
+      <div className={flush ? "card-body flush" : "card-body"}>{children}</div>
+    </section>
+  );
+}
+
+export function Skeleton({ rows = 3, height = 34 }: { rows?: number; height?: number }) {
+  return (
+    <div className="skeleton" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} style={{ height, width: `${100 - ((i * 17) % 35)}%` }} />
+      ))}
+    </div>
+  );
+}
+
+export function ErrorNote({ error, prefix }: { error: unknown; prefix?: string }) {
+  return (
+    <div className="note error" role="alert">
+      <Icon name="alert" size={15} />
+      <span>
+        {prefix}
+        {errorText(error)}
+      </span>
+    </div>
+  );
+}
+
+export function Note({ children, tone = "info" }: { children: ReactNode; tone?: "info" | "warn" }) {
+  return (
+    <div className={`note ${tone}`}>
+      <Icon name={tone === "warn" ? "alert" : "info"} size={15} />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="empty">{children}</p>;
 }
 
 export function SteamButton({ accountId, label = "Steam" }: { accountId: number; label?: string }) {
   return (
     <button
       type="button"
-      className="btn tiny"
-      title="Open Steam profile in the browser"
+      className="btn ghost tiny"
+      title="Open the Steam profile in your browser"
       onClick={(e) => {
         e.stopPropagation();
         call("open_steam_profile", { accountId }).catch(() => {});
       }}
     >
+      <Icon name="external" size={13} />
       {label}
     </button>
   );
@@ -64,8 +180,8 @@ export function ProfileButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
-      className="btn tiny"
-      title="Open profile in the app"
+      className="btn ghost tiny"
+      title="Open the profile in Statlock"
       onClick={(e) => {
         e.stopPropagation();
         onClick();
@@ -78,14 +194,29 @@ export function ProfileButton({ onClick }: { onClick: () => void }) {
 
 export function WinRate({ rate, digits = 0 }: { rate: number | null | undefined; digits?: number }) {
   if (rate == null || Number.isNaN(rate)) return <span className="muted">–</span>;
-  return <span className={`tabular ${rate >= 0.5 ? "good" : "bad"}`}>{(rate * 100).toFixed(digits)}%</span>;
+  return <span className={`num ${rate >= 0.5 ? "good" : "bad"}`}>{(rate * 100).toFixed(digits)}%</span>;
+}
+
+/** Sample size next to a rate, so a number never shows without its weight. */
+export function Sample({ n, unit = "" }: { n: number; unit?: string }) {
+  return (
+    <span className="sample num" title={`${n.toLocaleString("en-US")}${unit ? ` ${unit}` : ""}`}>
+      {compact(n)}
+      {unit && ` ${unit}`}
+    </span>
+  );
 }
 
 export function Delta({ value }: { value: number }) {
   const pp = value * 100;
-  return <span className={`tabular small ${pp >= 0 ? "good" : "bad"}`}>{pp >= 0 ? "+" : "−"}{Math.abs(pp).toFixed(1)}</span>;
+  return (
+    <span className={`num ${pp >= 0 ? "good" : "bad"}`}>
+      {pp >= 0 ? "+" : "−"}
+      {Math.abs(pp).toFixed(1)}
+    </span>
+  );
 }
 
 export function buyTime(seconds: number | null | undefined): string {
-  return seconds == null ? "" : `avg ${duration(seconds)}`;
+  return seconds == null ? "" : `~${duration(seconds)}`;
 }

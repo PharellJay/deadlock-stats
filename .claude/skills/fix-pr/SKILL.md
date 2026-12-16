@@ -64,7 +64,7 @@ For each confirmed comment (all P1s + user-confirmed P2/P3s):
 - Read the relevant file(s)
 - Understand the context from the diff hunk
 - Apply the minimal, focused fix that addresses the comment
-- Follow [CLAUDE.md](../../../CLAUDE.md)
+- Follow [AGENTS.md](../../../AGENTS.md)
 - Do not make unrelated changes
 
 After all fixes are applied:
@@ -95,7 +95,7 @@ Then suggest staging and committing with the `/commit` command.
 - Use `gh` CLI for all GitHub interactions
 - Never modify files not related to a specific comment being addressed
 - If a comment is unclear, err on the side of asking rather than guessing
-- Follow the rules in [CLAUDE.md](../../../CLAUDE.md) when applying fixes
+- Follow the rules in [AGENTS.md](../../../AGENTS.md) when applying fixes
 
 ## Example Usage
 

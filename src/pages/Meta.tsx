@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { FilterBar } from "../components/FilterBar";
-import { HeroIcon, ItemIcon } from "../components/ui";
+import { Empty, ErrorNote, HeroIcon, ItemIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import { type Hero } from "../lib/api";
 import { indexById, useHeroes } from "../lib/assets";
 import { usePhaseBuild } from "../lib/builds";
 import { defaultFilters, useCounters, useHeroStats, useSynergies, type Filters } from "../lib/filters";
-import { compact, errorText, pct, wilsonLower } from "../lib/format";
+import { compact, pct, wilsonLower } from "../lib/format";
 import type { BuildPreset } from "./Live";
 
 function tierOf(score: number): "S" | "A" | "B" | "C" | "D" {
@@ -36,61 +36,68 @@ export function MetaPage({ onOpenBuilds }: { onOpenBuilds: (preset: BuildPreset)
   }, [stats.data, heroById]);
 
 
+  const shown = selected ?? rows[0]?.hero_id ?? null;
+
   return (
     <>
-      <h1>Meta</h1>
-      <p className="subtitle">Hero tier list by win rate, sorted by Wilson lower bound. Click a hero for items, counters and synergies.</p>
+      <PageHeader
+        title="Meta"
+        subtitle="Heroes ranked by the lower bound of their win rate, so small samples don't top the list by luck."
+        actions={<FilterBar filters={filters} onChange={setFilters} />}
+      />
 
-      <div style={{ marginBottom: 16 }}>
-        <FilterBar filters={filters} onChange={setFilters} />
-      </div>
-
-      <div className="grid-2">
-        <div className="card">
+      <div className="grid-even">
+        <Panel title="Tier list" aside={rows.length > 0 && <span>{rows.length} heroes</span>} flush>
           {stats.isPending || heroes.isPending ? (
-            <p className="muted">Loading hero stats …</p>
+            <div style={{ padding: "8px 16px" }}>
+              <Skeleton rows={10} height={30} />
+            </div>
           ) : stats.error || heroes.error ? (
-            <p className="notice error">{errorText(stats.error ?? heroes.error)}</p>
+            <div style={{ padding: "8px 16px" }}>
+              <ErrorNote error={stats.error ?? heroes.error} prefix="Hero stats could not be loaded. " />
+            </div>
+          ) : rows.length === 0 ? (
+            <div style={{ padding: "0 16px" }}>
+              <Empty>No matches in this period and rank range. Widen the filters above.</Empty>
+            </div>
           ) : (
             <table>
               <thead>
                 <tr>
                   <th>Tier</th>
                   <th>Hero</th>
-                  <th className="num">Win rate</th>
-                  <th className="num">Pick rate</th>
-                  <th className="num">Matches</th>
+                  <th className="n">Win rate</th>
+                  <th className="n">Pick rate</th>
+                  <th className="n">Matches</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr
                     key={r.hero_id}
-                    className={`clickable${selected === r.hero_id ? " selected" : ""}`}
+                    className={`clickable${shown === r.hero_id ? " selected" : ""}`}
                     onClick={() => setSelected(r.hero_id)}
                   >
-                    <td><span className={`tier tier-${tierOf(r.score)}`}>{tierOf(r.score)}</span></td>
                     <td>
-                      <div className="hero-cell">
-                        {r.hero.images.icon_image_small && <img className="hero-icon" src={r.hero.images.icon_image_small} alt="" />}
-                        {r.hero.name}
-                      </div>
+                      <span className={`tier tier-${tierOf(r.score)}`}>{tierOf(r.score)}</span>
                     </td>
-                    <td className={`num ${r.wins / r.matches >= 0.5 ? "good" : "bad"}`}>{pct(r.wins, r.matches)}</td>
-                    <td className="num">{(r.pickRate * 100).toFixed(1)}%</td>
-                    <td className="num">{compact(r.matches)}</td>
+                    <td>
+                      <button type="button" className="link inline strong" onClick={() => setSelected(r.hero_id)}>
+                        <HeroIcon hero={r.hero} size={30} />
+                        {r.hero.name}
+                      </button>
+                    </td>
+                    <td className={`n strong ${r.wins / r.matches >= 0.5 ? "good" : "bad"}`}>{pct(r.wins, r.matches)}</td>
+                    <td className="n">{(r.pickRate * 100).toFixed(1)}%</td>
+                    <td className="n muted">{compact(r.matches)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
-        </div>
+        </Panel>
         <div>
-          {selected == null ? (
-            <div className="card muted">Pick a hero on the left.</div>
-          ) : (
-            <HeroDetail heroId={selected} filters={filters} heroById={heroById} onOpenBuilds={onOpenBuilds} />
-          )}
+          {shown != null && <HeroDetail heroId={shown} filters={filters} heroById={heroById} onOpenBuilds={onOpenBuilds} />}
         </div>
       </div>
     </>
@@ -128,48 +135,45 @@ function HeroDetail({
       .slice(0, 5);
   }, [synergies.data, heroId, heroById]);
 
-  const heroLine = (id: number, value: string, cls: string) => {
+  const heroLine = (id: number, rate: number, n: number) => {
     const h = heroById.get(id);
     return (
-      <div className="row" key={id} style={{ justifyContent: "space-between" }}>
-        <div className="hero-cell">
-          <HeroIcon hero={h} />
-          {h?.name ?? id}
-        </div>
-        <span className={`tabular ${cls}`}>{value}</span>
+      <div className="hero-line" key={id}>
+        <HeroIcon hero={h} size={26} />
+        <span className="ellipsis">{h?.name ?? id}</span>
+        <WinRate rate={rate} digits={1} />
+        <Sample n={n} />
       </div>
     );
   };
 
   return (
     <div className="stack">
-      <div className="card">
-        <div className="hero-cell">
-          {hero?.images.icon_image_small && <img className="hero-icon lg" src={hero.images.icon_image_small} alt="" />}
-          <div>
-            <h2 style={{ margin: 0 }}>{hero?.name}</h2>
-            <span className="muted small">{hero?.hero_type}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
-          <h2 style={{ margin: 0 }}>Core items by phase</h2>
+      <Panel
+        title={
+          <>
+            <HeroIcon hero={hero} size={36} />
+            {hero?.name}
+          </>
+        }
+        aside={
           <button className="btn tiny" type="button" onClick={() => onOpenBuilds({ heroId, enemyIds: [], allyIds: [] })}>
             Full build
           </button>
-        </div>
+        }
+      >
+        <span className="label">Core items by phase</span>
         {build.isPending ? (
-          <p className="muted">Loading …</p>
+          <Skeleton rows={3} height={32} />
         ) : build.error ? (
-          <p className="notice error">{errorText(build.error)}</p>
+          <ErrorNote error={build.error} prefix="Items could not be loaded. " />
         ) : (
-          <div className="stack" style={{ gap: 8 }}>
+          <div className="stack tight" style={{ marginTop: 8 }}>
             {build.phases.map(({ phase, core }) => (
-              <div key={phase.id} className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-                <span className="muted small" style={{ width: 92, flex: "none" }}>
-                  {phase.label} <span className="small">{phase.range}</span>
+              <div key={phase.id} className="row nowrap" style={{ gap: 4 }}>
+                <span className="phase-label">
+                  <strong>{phase.label}</strong>
+                  <span>{phase.range}</span>
                 </span>
                 {core.map((r) => (
                   <ItemIcon key={r.item.id} item={r.item} size={32} />
@@ -178,40 +182,36 @@ function HeroDetail({
             ))}
           </div>
         )}
-      </div>
+      </Panel>
 
-      <div className="card">
-        <h2>Matchups</h2>
+      <Panel title="Matchups">
         {counters.isPending ? (
-          <p className="muted">Loading …</p>
+          <Skeleton rows={5} height={26} />
         ) : counters.error ? (
-          <p className="notice error">{errorText(counters.error)}</p>
+          <ErrorNote error={counters.error} prefix="Matchups could not be loaded. " />
         ) : (
-          <div className="grid-2" style={{ gridTemplateColumns: "1fr 1fr" }}>
-            <div className="stack" style={{ gap: 6 }}>
-              <span className="muted small">Hard against</span>
-              {matchups.hardest.map((r) => heroLine(r.enemy_hero_id, pct(r.wins, r.matches_played), "bad"))}
+          <div className="grid-even">
+            <div className="stack tight">
+              <span className="label">Hard against</span>
+              {matchups.hardest.map((r) => heroLine(r.enemy_hero_id, r.rate, r.matches_played))}
             </div>
-            <div className="stack" style={{ gap: 6 }}>
-              <span className="muted small">Easy against</span>
-              {matchups.easiest.map((r) => heroLine(r.enemy_hero_id, pct(r.wins, r.matches_played), "good"))}
+            <div className="stack tight">
+              <span className="label">Easy against</span>
+              {matchups.easiest.map((r) => heroLine(r.enemy_hero_id, r.rate, r.matches_played))}
             </div>
           </div>
         )}
-      </div>
+      </Panel>
 
-      <div className="card">
-        <h2>Best teammates</h2>
+      <Panel title="Best teammates">
         {synergies.isPending ? (
-          <p className="muted">Loading …</p>
+          <Skeleton rows={5} height={26} />
         ) : synergies.error ? (
-          <p className="notice error">{errorText(synergies.error)}</p>
+          <ErrorNote error={synergies.error} prefix="Teammates could not be loaded. " />
         ) : (
-          <div className="stack" style={{ gap: 6 }}>
-            {partners.map((r) => heroLine(r.other, pct(r.rate * r.n, r.n), r.rate >= 0.5 ? "good" : "bad"))}
-          </div>
+          <div className="stack tight">{partners.map((r) => heroLine(r.other, r.rate, r.n))}</div>
         )}
-      </div>
+      </Panel>
     </div>
   );
 }

@@ -1,8 +1,7 @@
 import type { Hero } from "../lib/api";
 import { useCounterItems, useMatchups, usePhaseBuild, type RatedItem } from "../lib/builds";
 import type { Filters } from "../lib/filters";
-import { errorText } from "../lib/format";
-import { buyTime, Delta, HeroIcon, ItemIcon, WinRate } from "./ui";
+import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ItemIcon, Panel, Sample, Skeleton, WinRate } from "./ui";
 
 type Props = {
   heroId: number;
@@ -14,12 +13,15 @@ type Props = {
 
 function ItemCard({ r, extra }: { r: RatedItem; extra?: React.ReactNode }) {
   return (
-    <div className="item-card" title={`${r.item.name}: ${(r.winRate * 100).toFixed(1)}% win rate in ${r.matches} purchases`}>
-      <ItemIcon item={r.item} size={38} />
-      <div className="item-card-text">
+    <div className="build-item">
+      <ItemIcon item={r.item} size={36} />
+      <div className="build-item-text">
         <span className="item-name">{r.item.name}</span>
-        <span className="small muted">
-          <WinRate rate={r.winRate} digits={1} /> <Delta value={r.delta} /> · {(r.pickRate * 100).toFixed(0)}% · {buyTime(r.avgBuyS)}
+        <span className="item-stats">
+          <WinRate rate={r.winRate} digits={1} /> <Delta value={r.delta} /> <Sample n={r.matches} unit="buys" />
+        </span>
+        <span className="item-stats">
+          bought in {(r.pickRate * 100).toFixed(0)}% {r.avgBuyS != null && `· ${buyTime(r.avgBuyS)}`}
         </span>
         {extra}
       </div>
@@ -31,23 +33,24 @@ export function MatchupStrip({ heroId, enemyIds, allyIds, filters, heroById, siz
   const matchups = useMatchups(heroId, enemyIds, allyIds, filters);
   if (enemyIds.length === 0 && allyIds.length === 0) return null;
   const cell = (m: { heroId: number; winRate: number | null; matches: number }) => (
-    <div key={m.heroId} className="matchup" title={`${heroById.get(m.heroId)?.name ?? ""}: ${m.matches} Matches`}>
+    <div key={m.heroId} className="matchup" title={`${heroById.get(m.heroId)?.name ?? ""}: ${m.matches} matches`}>
       <HeroIcon hero={heroById.get(m.heroId)} size={size} />
       <WinRate rate={m.winRate} />
+      <Sample n={m.matches} />
     </div>
   );
   return (
     <div className="matchups">
       {enemyIds.length > 0 && (
         <div className="matchup-group">
-          <span className="muted small">Win rate vs</span>
-          <div className="row" style={{ gap: 6 }}>{matchups.vs.map(cell)}</div>
+          <span className="label">Your win rate vs</span>
+          <div className="matchup-list">{matchups.vs.map(cell)}</div>
         </div>
       )}
       {matchups.with.length > 0 && (
         <div className="matchup-group">
-          <span className="muted small">Win rate with</span>
-          <div className="row" style={{ gap: 6 }}>{matchups.with.map(cell)}</div>
+          <span className="label">With</span>
+          <div className="matchup-list">{matchups.with.map(cell)}</div>
         </div>
       )}
     </div>
@@ -61,43 +64,69 @@ export function BuildPanel(props: Props) {
 
   return (
     <div className="stack">
-      {(enemyIds.length > 0 || props.allyIds.length > 0) && (
-        <div className="card">
-          <h2>Matchups</h2>
-          <MatchupStrip {...props} />
-        </div>
-      )}
+      <Panel title="Build by game phase">
+        <p className="card-intro">
+          Each item is only compared with purchases in the same phase: win rate, points above the phase average, purchases, how often it
+          is bought and when.
+        </p>
+        {build.isPending ? (
+          <div className="phases">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} rows={6} height={44} />
+            ))}
+          </div>
+        ) : build.error ? (
+          <ErrorNote error={build.error} prefix="Phase build could not be loaded. " />
+        ) : (
+          <div className="phases">
+            {build.phases.map(({ phase, core, situational }) => (
+              <div key={phase.id} className="phase">
+                <div className="col-head">
+                  <strong>{phase.label}</strong>
+                  <span>{phase.range}</span>
+                </div>
+                <span className="label">Core</span>
+                {core.length ? core.map((r) => <ItemCard key={r.item.id} r={r} />) : <span className="col-empty">Not enough matches yet.</span>}
+                {situational.length > 0 && <span className="label">Situational</span>}
+                {situational.map((r) => (
+                  <ItemCard key={r.item.id} r={r} />
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
 
       {enemyIds.length > 0 && (
-        <div className="card">
-          <h2>Strong against this enemy team</h2>
-          <p className="muted small" style={{ marginTop: -6 }}>
-            Items that win more often than usual with this hero against these enemies. Green: points above the item's usual win rate.
+        <Panel title="Strong against this enemy team">
+          <p className="card-intro">
+            Items that win more often than usual with this hero against these enemies. The number is points above the item's usual win
+            rate.
           </p>
           {counter.isPending ? (
-            <p className="muted">Loading …</p>
+            <Skeleton rows={3} height={44} />
           ) : counter.error ? (
-            <p className="notice error">{errorText(counter.error)}</p>
+            <ErrorNote error={counter.error} prefix="Counter items could not be loaded. " />
           ) : (
-            <div className="stack" style={{ gap: 12 }}>
+            <div className="stack">
               {counter.counterItems.length === 0 ? (
-                <p className="muted" style={{ margin: 0 }}>No item stands out against the whole team.</p>
+                <Empty>No item stands out against the whole team.</Empty>
               ) : (
                 <div className="item-grid">
                   {counter.counterItems.map((r) => (
                     <div
                       key={r.item.id}
-                      className="item-card"
+                      className="build-item"
                       title={`${r.item.name}: ${(r.winRate * 100).toFixed(1)}% against this team, usually ${(r.baseline * 100).toFixed(1)}%`}
                     >
-                      <ItemIcon item={r.item} size={38} />
-                      <div className="item-card-text">
+                      <ItemIcon item={r.item} size={36} />
+                      <div className="build-item-text">
                         <span className="item-name">{r.item.name}</span>
-                        <span className="small muted">
-                          <Delta value={r.delta} /> vs usual · {buyTime(r.avgBuyS)}
+                        <span className="item-stats">
+                          <Delta value={r.delta} /> vs usual <Sample n={r.matches} unit="buys" />
                         </span>
                         {r.bestAgainst != null && r.bestDelta > 0 && (
-                          <span className="small muted hero-cell" style={{ gap: 4 }}>
+                          <span className="item-stats">
                             esp. vs <HeroIcon hero={heroById.get(r.bestAgainst)} size={16} /> <Delta value={r.bestDelta} />
                           </span>
                         )}
@@ -107,7 +136,7 @@ export function BuildPanel(props: Props) {
                 </div>
               )}
               <div>
-                <span className="muted small">Against single enemies</span>
+                <span className="label">Against single enemies</span>
                 <div className="enemy-counters">
                   {counter.byEnemy.map((e) => (
                     <div key={e.heroId} className="enemy-counter">
@@ -116,7 +145,11 @@ export function BuildPanel(props: Props) {
                         <span className="muted small">nothing stands out</span>
                       ) : (
                         e.items.map((x) => (
-                          <span key={x.item.id} className="enemy-counter-item" title={`${x.item.name}: ${x.matches} purchases vs ${heroById.get(e.heroId)?.name ?? ""}`}>
+                          <span
+                            key={x.item.id}
+                            className="enemy-counter-item"
+                            title={`${x.item.name}: ${x.matches} purchases vs ${heroById.get(e.heroId)?.name ?? ""}`}
+                          >
                             <ItemIcon item={x.item} size={28} />
                             <Delta value={x.delta} />
                           </span>
@@ -128,34 +161,8 @@ export function BuildPanel(props: Props) {
               </div>
             </div>
           )}
-        </div>
+        </Panel>
       )}
-
-      <div className="card">
-        <h2>Build by game phase</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>
-          Each item is only compared with purchases in the same phase. Numbers: win rate, difference to the phase average, buy rate, average buy time.
-        </p>
-        {build.isPending ? (
-          <p className="muted">Loading …</p>
-        ) : build.error ? (
-          <p className="notice error">{errorText(build.error)}</p>
-        ) : (
-          <div className="phases">
-            {build.phases.map(({ phase, core, situational }) => (
-              <div key={phase.id} className="phase">
-                <div className="phase-head">
-                  <strong>{phase.label}</strong> <span className="muted small">{phase.range}</span>
-                </div>
-                <span className="muted small">Core</span>
-                {core.length ? core.map((r) => <ItemCard key={r.item.id} r={r} />) : <span className="muted small">not enough data</span>}
-                {situational.length > 0 && <span className="muted small" style={{ marginTop: 6 }}>Situational</span>}
-                {situational.map((r) => <ItemCard key={r.item.id} r={r} />)}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { z } from "zod";
-import { HeroIcon, ItemIcon, ProfileButton, RankBadge, SteamButton, WinRate } from "../components/ui";
+import { Empty, ErrorNote, HeroIcon, Icon, ItemIcon, Note, PageHeader, Panel, ProfileButton, RankBadge, Skeleton, SteamButton, WinRate } from "../components/ui";
 import {
   ApiCallError,
   apiGet,
@@ -61,30 +61,40 @@ export function ProfilePage({ accountId, onSelect, ownAccountId }: Props) {
 
   return (
     <>
-      <h1>Profile</h1>
-      <p className="subtitle">Search players by Steam name, or paste an account ID, SteamID64 or profile link.</p>
-      <form className="row" onSubmit={submit} style={{ marginBottom: 16 }}>
-        <input
-          className="input wide"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Steam name, account ID or profile link"
-          aria-label="Search players"
-        />
-        <button className="btn primary" type="submit" disabled={!text.trim()}>Search</button>
+      <PageHeader title="Profile" subtitle="Search players by Steam name, or paste an account ID, SteamID64 or profile link." />
+      <form className="row" onSubmit={submit}>
+        <div className="search">
+          <Icon name="search" size={16} />
+          <input
+            className="input"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Steam name, account ID or profile link"
+            aria-label="Search players"
+          />
+        </div>
+        <button className="btn primary" type="submit" disabled={!text.trim()}>
+          Search
+        </button>
         {ownAccountId != null && shown !== ownAccountId && (
           <button className="btn" type="button" onClick={() => onSelect(ownAccountId)}>My profile</button>
         )}
       </form>
 
       {search && (
-        <div className="card" style={{ marginBottom: 16 }}>
+        <Panel title={`Players matching “${search}”`} flush>
           {results.isPending ? (
-            <p className="muted">Searching …</p>
+            <div style={{ padding: "4px 16px 10px" }}>
+              <Skeleton rows={3} height={30} />
+            </div>
           ) : results.error ? (
-            <p className="notice error">{errorText(results.error)}</p>
+            <div style={{ padding: "4px 16px 10px" }}>
+              <ErrorNote error={results.error} prefix="Search failed. " />
+            </div>
           ) : results.data.length === 0 ? (
-            <p className="muted">No players found.</p>
+            <div style={{ padding: "0 16px" }}>
+              <Empty>No players found. Try the exact Steam name, or paste a profile link.</Empty>
+            </div>
           ) : (
             <table>
               <tbody>
@@ -98,27 +108,27 @@ export function ProfilePage({ accountId, onSelect, ownAccountId }: Props) {
                     }}
                   >
                     <td>
-                      <div className="hero-cell">
-                        {p.avatar && <img className="hero-icon" src={p.avatar} alt="" />}
+                      <span className="inline strong">
+                        {p.avatar ? <img className="hero-icon" src={p.avatar} alt="" /> : <span className="hero-icon" />}
                         {p.personaname ?? p.account_id}
-                      </div>
+                      </span>
                     </td>
-                    <td className="num muted">{p.matches_played_last_30d ?? 0} matches (30 days)</td>
+                    <td className="n muted">{p.matches_played_last_30d ?? 0} matches in 30 days</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
-        </div>
+        </Panel>
       )}
 
       {shown != null ? (
         <PlayerProfile key={shown} accountId={shown} isOwn={shown === ownAccountId} onSelect={onSelect} />
       ) : (
-        <div className="card muted">
-          Your own profile shows up here automatically once the app has found your account ID in console.log (start Deadlock
-          once). Until then you can search above.
-        </div>
+        <Note>
+          Your own profile shows up here once Statlock has found your account ID in console.log; start Deadlock once. Until then,
+          search above.
+        </Note>
       )}
     </>
   );
@@ -309,21 +319,24 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
     <div className="stack">
       <div className="card profile-head">
         {steam?.avatarmedium ? <img className="avatar" src={steam.avatarmedium} alt="" /> : <span className="avatar" />}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <h2 style={{ margin: 0 }}>{steam?.personaname ?? `Account ${accountId}`}</h2>
+        <div className="stack tight" style={{ flex: 1, minWidth: 0, gap: 4 }}>
+          <div className="row nowrap" style={{ gap: 8, minWidth: 0 }}>
+            <h1 className="ellipsis">{steam?.personaname ?? `Account ${accountId}`}</h1>
             {isOwn && <span className="tag accent">You</span>}
           </div>
-          <span className="muted small">Account ID {accountId}{steam?.countrycode ? ` · ${steam.countrycode}` : ""}</span>
-          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          <span className="muted small num">
+            Account ID {accountId}
+            {steam?.countrycode ? ` · ${steam.countrycode}` : ""}
+          </span>
+          <div>
             <SteamButton accountId={accountId} label="Open Steam profile" />
           </div>
         </div>
-        <div className="hero-cell">
-          <RankBadge ranks={ranks.data} badge={rank.data?.badge} size={48} />
+        <div className="profile-rank">
+          <RankBadge ranks={ranks.data} badge={rank.data?.badge} size={52} />
           <div>
-            <div style={{ fontWeight: 600 }}>{rank.isPending ? "…" : rankLabel(ranks.data, rank.data?.badge)}</div>
-            <span className="muted small">Rank after last ranked match</span>
+            <div className="strong" style={{ fontSize: "var(--fs-lg)" }}>{rank.isPending ? "…" : rankLabel(ranks.data, rank.data?.badge)}</div>
+            <span className="muted small">Rank after the last ranked match</span>
           </div>
         </div>
       </div>
@@ -336,52 +349,69 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           label="Streak"
           value={streak ? <span className={streak.won ? "good" : "bad"}>{streak.n} {streak.won ? (streak.n === 1 ? "win" : "wins") : (streak.n === 1 ? "loss" : "losses")}</span> : "–"}
         />
-        <Tile label="Total matches" value={totalMatches ? totalMatches.toLocaleString("en-US") : "–"} sub={totalMatches ? <WinRate rate={totalWins / totalMatches} digits={1} /> : undefined} />
+        <Tile label="Matches" value={totalMatches ? totalMatches.toLocaleString("en-US") : "–"} sub={totalMatches ? <><WinRate rate={totalWins / totalMatches} digits={1} /> won</> : undefined} />
       </div>
 
       {decided.length > 0 && (
-        <div className="form-strip" aria-label="Results of recent matches, newest first">
+        <div className="row" style={{ gap: 10 }}>
+          <span className="label">Form</span>
+          <div className="form-strip" aria-label="Results of recent matches, newest first">
           {recent.map((r) => (
             <span key={r.matchId} className={`form-dot ${r.won == null ? "open" : r.won ? "win" : "loss"}`} title={`${r.won == null ? "pending" : r.won ? "Win" : "Loss"} · ${timeAgo(r.startTime)}`} />
           ))}
+          </div>
+          <span className="small muted">newest first</span>
         </div>
       )}
 
       {openMatch != null && <MatchDetail matchId={openMatch} heroById={heroById} highlight={accountId} onClose={() => setOpenMatch(null)} onSelect={onSelect} />}
 
-      <div className="grid-2">
-        <div className="card">
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
-            <h2 style={{ margin: 0 }}>Recent matches</h2>
-            {isOwn && (
+      <div className="grid-2 profile-grid">
+        <Panel
+          title="Recent matches"
+          flush
+          aside={
+            isOwn && (
               <button className="btn tiny" type="button" disabled={refetching} onClick={refetch} title="deadlock-api.com fetches the history from Steam again (once per hour)">
+                <Icon name="refresh" size={13} />
                 {refetching ? "Syncing …" : "Sync with Steam"}
               </button>
-            )}
-          </div>
-          {refetchMsg && <p className="notice small">{refetchMsg}</p>}
-          {isOwn && pendingCount > 0 && (
-            <p className="notice small">
+            )
+          }
+        >
+          {(refetchMsg || (isOwn && pendingCount > 0)) && (
+            <div className="stack tight" style={{ padding: "4px 16px 8px" }}>
+              {refetchMsg && <Note>{refetchMsg}</Note>}
+              {isOwn && pendingCount > 0 && (
+                <Note>
               {pendingCount === 1 ? "1 match" : `${pendingCount} matches`} from your console.log {pendingCount === 1 ? "is" : "are"} not on
-              deadlock-api.com yet. The app reports {pendingCount === 1 ? "it" : "them"} there; {pendingCount === 1 ? "it usually shows" : "they usually show"} up within a few minutes.
-            </p>
+              deadlock-api.com yet. Statlock reports {pendingCount === 1 ? "it" : "them"} there; {pendingCount === 1 ? "it usually shows" : "they usually show"} up within a few minutes.
+                </Note>
+              )}
+            </div>
           )}
           {history.isPending ? (
-            <p className="muted">Loading …</p>
+            <div style={{ padding: "4px 16px 10px" }}>
+              <Skeleton rows={8} height={30} />
+            </div>
           ) : history.error ? (
-            <p className="notice error">{errorText(history.error)}</p>
+            <div style={{ padding: "4px 16px 10px" }}>
+              <ErrorNote error={history.error} prefix="Match history could not be loaded. " />
+            </div>
           ) : recent.length === 0 ? (
-            <p className="muted">No stored matches. The profile may be private or not tracked yet.</p>
+            <div style={{ padding: "0 16px" }}>
+              <Empty>No stored matches. The profile may be private or not tracked yet.</Empty>
+            </div>
           ) : (
             <table>
               <thead>
                 <tr>
                   <th>Hero</th>
                   <th>Result</th>
-                  <th className="num">K/D/A</th>
-                  <th className="num">Souls</th>
-                  <th className="num">Duration</th>
-                  <th className="num">When</th>
+                  <th className="n">K/D/A</th>
+                  <th className="n">Souls</th>
+                  <th className="n">Duration</th>
+                  <th className="n">When</th>
                 </tr>
               </thead>
               <tbody>
@@ -395,40 +425,51 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                       title={m.source === "pending" ? "Not on deadlock-api.com yet" : "Show details"}
                     >
                       <td>
-                        <div className="hero-cell">
+                        <span className="inline">
                           <HeroIcon hero={h} />
-                          {h?.name ?? "?"}
+                          <span className="strong">{h?.name ?? "?"}</span>
                           {m.source !== "history" && <span className="tag">{m.source === "fresh" ? "new" : "from log"}</span>}
-                        </div>
+                        </span>
                       </td>
-                      <td className={m.won == null ? "muted" : m.won ? "good" : "bad"}>{m.won == null ? "processing" : m.won ? "Win" : "Loss"}</td>
-                      <td className="num">{m.kills != null ? `${m.kills}/${m.deaths}/${m.assists}` : "–"}</td>
-                      <td className="num">{m.netWorth != null ? `${(m.netWorth / 1000).toFixed(1)}k` : "–"}</td>
-                      <td className="num">{m.durationS ? duration(m.durationS) : "–"}</td>
-                      <td className="num muted">{timeAgo(m.startTime)}</td>
+                      <td>
+                        <span className={`result ${m.won == null ? "open" : m.won ? "win" : "loss"}`}>
+                          {m.won == null ? "Processing" : m.won ? "Win" : "Loss"}
+                        </span>
+                      </td>
+                      <td className="n">{m.kills != null ? `${m.kills}/${m.deaths}/${m.assists}` : "–"}</td>
+                      <td className="n">{m.netWorth != null ? `${(m.netWorth / 1000).toFixed(1)}k` : "–"}</td>
+                      <td className="n">{m.durationS ? duration(m.durationS) : "–"}</td>
+                      <td className="n muted">{timeAgo(m.startTime)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           )}
-        </div>
+        </Panel>
 
-        <div className="stack">
-          <div className="card">
-            <h2>Most played heroes</h2>
+        <div className="profile-side">
+          <Panel title="Most played heroes" flush>
             {heroStats.isPending ? (
-              <p className="muted">Loading …</p>
+              <div style={{ padding: "4px 16px 10px" }}>
+                <Skeleton rows={6} height={30} />
+              </div>
             ) : heroStats.error ? (
-              <p className="notice error">{errorText(heroStats.error)}</p>
+              <div style={{ padding: "4px 16px 10px" }}>
+                <ErrorNote error={heroStats.error} prefix="Hero stats could not be loaded. " />
+              </div>
+            ) : topHeroes.length === 0 ? (
+              <div style={{ padding: "0 16px" }}>
+                <Empty>No hero stats for this player yet.</Empty>
+              </div>
             ) : (
               <table>
                 <thead>
                   <tr>
                     <th>Hero</th>
-                    <th className="num">Matches</th>
-                    <th className="num">Win rate</th>
-                    <th className="num">KDA</th>
+                    <th className="n">Matches</th>
+                    <th className="n">Win rate</th>
+                    <th className="n">KDA</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -437,42 +478,49 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                     return (
                       <tr key={s.hero_id}>
                         <td>
-                          <div className="hero-cell">
+                          <span className="inline strong">
                             <HeroIcon hero={h} />
                             {h?.name ?? s.hero_id}
-                          </div>
+                          </span>
                         </td>
-                        <td className="num">{s.matches_played}</td>
-                        <td className="num"><WinRate rate={s.wins / s.matches_played} digits={1} /></td>
-                        <td className="num">{((s.kills + s.assists) / Math.max(1, s.deaths)).toFixed(2)}</td>
+                        <td className="n">{s.matches_played}</td>
+                        <td className="n">
+                          <WinRate rate={s.wins / s.matches_played} digits={1} />
+                        </td>
+                        <td className="n">{((s.kills + s.assists) / Math.max(1, s.deaths)).toFixed(2)}</td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             )}
-          </div>
+          </Panel>
 
-          <div className="card">
-            <h2>Frequent teammates</h2>
+          <Panel title="Frequent teammates" flush>
             {mates.isPending ? (
-              <p className="muted">Loading …</p>
+              <div style={{ padding: "4px 16px 10px" }}>
+                <Skeleton rows={4} height={30} />
+              </div>
             ) : mates.error ? (
-              <p className="notice error">{errorText(mates.error)}</p>
+              <div style={{ padding: "4px 16px 10px" }}>
+                <ErrorNote error={mates.error} prefix="Teammates could not be loaded. " />
+              </div>
             ) : topMates.length === 0 ? (
-              <p className="muted">Nobody with at least 3 matches together.</p>
+              <div style={{ padding: "0 16px" }}>
+                <Empty>Nobody with at least 3 matches together.</Empty>
+              </div>
             ) : (
-              <div className="stack" style={{ gap: 6 }}>
+              <div>
                 {topMates.map((m) => {
                   const p = mateName.get(m.mate_id);
                   return (
-                    <div key={m.mate_id} className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
-                      <span className="hero-cell" style={{ minWidth: 0 }}>
+                    <div key={m.mate_id} className="mate-row">
+                      <span className="inline" style={{ minWidth: 0 }}>
                         {p?.avatar ? <img className="hero-icon" src={p.avatar} alt="" /> : <span className="hero-icon" />}
-                        <span className="ellipsis">{p?.personaname ?? `Account ${m.mate_id}`}</span>
+                        <span className="ellipsis strong">{p?.personaname ?? `Account ${m.mate_id}`}</span>
                       </span>
-                      <span className="row small" style={{ gap: 8, flexWrap: "nowrap" }}>
-                        <span className="muted">{m.matches_played}×</span>
+                      <span className="row nowrap small" style={{ gap: 8 }}>
+                        <span className="muted num">{m.matches_played}×</span>
                         <WinRate rate={m.wins / m.matches_played} />
                         <ProfileButton onClick={() => onSelect(m.mate_id)} />
                       </span>
@@ -481,7 +529,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                 })}
               </div>
             )}
-          </div>
+          </Panel>
         </div>
       </div>
     </div>
@@ -536,30 +584,35 @@ function MatchDetail({
     (list ?? []).filter((i) => !i.sold_time_s && itemById.has(i.item_id)).map((i) => i.item_id);
 
   return (
-    <div className="card">
-      <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
-        <h2 style={{ margin: 0 }}>
-          Match {matchId}
+    <Panel
+      title={
+        <>
+          Match <span className="num">{matchId}</span>
           {info && (
-            <span className="muted small" style={{ fontWeight: 400 }}>
-              {" "}· {duration(info.duration_s)} · {timeAgo(info.start_time)}
+            <span className="muted small num" style={{ fontWeight: 400 }}>
+              {duration(info.duration_s)} · {timeAgo(info.start_time)}
             </span>
           )}
-        </h2>
-        <button className="btn tiny" type="button" onClick={onClose}>Close</button>
-      </div>
+        </>
+      }
+      aside={
+        <button className="btn ghost tiny" type="button" onClick={onClose}>
+          <Icon name="close" size={13} />
+          Close
+        </button>
+      }
+    >
       {meta.isPending ? (
-        <p className="muted">Loading match details …</p>
+        <Skeleton rows={6} height={40} />
       ) : meta.error ? (
-        <p className="notice error">Details not available: {errorText(meta.error)}</p>
+        <ErrorNote error={meta.error} prefix="Details not available. " />
       ) : (
-        <div className="teams">
+        <div className="grid-even">
           {[0, 1].map((team) => (
-            <div key={team} className={`team team-t${team}`}>
+            <div key={team} className={`team team-t${team} scoreboard-team`}>
               <div className="team-head">
-                <h2>
-                  Team {team + 1} {info?.winning_team === team ? <span className="good small">Win</span> : <span className="bad small">Loss</span>}
-                </h2>
+                <h2>{team === 0 ? "Amber Hand" : "Sapphire Flame"}</h2>
+                <span className={`result ${info?.winning_team === team ? "win" : "loss"}`}>{info?.winning_team === team ? "Win" : "Loss"}</span>
               </div>
               {players
                 .filter((p) => p.team === team)
@@ -577,14 +630,14 @@ function MatchDetail({
                         ))}
                       </div>
                     </div>
-                    <span className="tabular small">{p.kills}/{p.deaths}/{p.assists}</span>
-                    <span className="tabular small muted">{(p.net_worth / 1000).toFixed(1)}k</span>
+                    <span className="num small">{p.kills}/{p.deaths}/{p.assists}</span>
+                    <span className="num small muted" style={{ textAlign: "right" }}>{(p.net_worth / 1000).toFixed(1)}k</span>
                   </div>
                 ))}
             </div>
           ))}
         </div>
       )}
-    </div>
+    </Panel>
   );
 }

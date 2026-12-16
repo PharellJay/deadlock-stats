@@ -13,8 +13,8 @@ import {
   type RecommendedBuild,
 } from "../lib/builds";
 import type { Filters } from "../lib/filters";
-import { compact, errorText } from "../lib/format";
-import { buyTime, Delta, HeroIcon, ItemIcon, WinRate } from "./ui";
+import { compact } from "../lib/format";
+import { buyTime, Delta, ErrorNote, HeroIcon, Icon, ItemIcon, Sample, Skeleton, WinRate } from "./ui";
 
 type Props = {
   heroId: number;
@@ -24,35 +24,29 @@ type Props = {
 };
 
 function Entry({ e, heroById, counter }: { e: BuildEntry; heroById: Map<number, Hero>; counter?: boolean }) {
+  const shown = e.against.slice(0, counter ? 3 : 2);
   return (
-    <div className="build-entry">
-      <ItemIcon item={e.item} size={36} />
-      <div className="item-card-text">
+    <div className="build-item">
+      <ItemIcon item={e.item} size={32} />
+      <div className="build-item-text">
         <span className="item-name">{e.item.name}</span>
-        <span className="small muted row" style={{ gap: 4 }}>
-          {counter ? (
-            <>
-              <Delta value={e.delta} />
-              {e.against.length > 0 && <span>vs</span>}
-              {e.against.slice(0, 3).map((id) => (
-                <HeroIcon key={id} hero={heroById.get(id)} size={16} />
-              ))}
-            </>
-          ) : (
-            <>
-              <WinRate rate={e.winRate} digits={1} />
-              {e.phase ? <span>· {e.phase}</span> : e.avgBuyS != null && <span>· {buyTime(e.avgBuyS)}</span>}
-              {e.against.length > 0 && (
-                <span className="row" style={{ gap: 2 }} title="Also strong against these enemies">
-                  ·{" "}
-                  {e.against.slice(0, 2).map((id) => (
-                    <HeroIcon key={id} hero={heroById.get(id)} size={16} />
-                  ))}
-                </span>
-              )}
-            </>
-          )}
+        <span className="item-stats">
+          {counter ? <Delta value={e.delta} /> : <WinRate rate={e.winRate} digits={1} />}
+          {e.matches > 0 && <Sample n={e.matches} />}
         </span>
+        {(shown.length > 0 || (!counter && (e.phase || e.avgBuyS != null))) && (
+          <span className="item-stats">
+            {!counter && (e.phase ? <span>{e.phase}</span> : e.avgBuyS != null && <span>{buyTime(e.avgBuyS)}</span>)}
+            {shown.length > 0 && (
+              <span className="inline" style={{ gap: 2 }} title={counter ? "Strong against" : "Also strong against these enemies"}>
+                vs
+                {shown.map((id) => (
+                  <HeroIcon key={id} hero={heroById.get(id)} size={16} />
+                ))}
+              </span>
+            )}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -61,36 +55,56 @@ function Entry({ e, heroById, counter }: { e: BuildEntry; heroById: Map<number, 
 /** The build for this hero against this enemy team, laid out like an in-game build. */
 export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Props) {
   const { build, isPending, countersPending, error } = useRecommendedBuild(heroId, enemyIds, filters);
-  if (error && !build) return <p className="notice error">{errorText(error)}</p>;
-  if (isPending || !build) return <p className="muted">Loading build …</p>;
+  if (error && !build) return <ErrorNote error={error} prefix="Build could not be loaded. " />;
+  if (isPending || !build)
+    return (
+      <div className="build-grid">
+        {BUILD_SECTIONS.map((s) => (
+          <div key={s.id} className="build-col">
+            <div className="col-head">
+              <strong>{s.label}</strong>
+              <span>{s.hint}</span>
+            </div>
+            <Skeleton rows={5} height={40} />
+          </div>
+        ))}
+      </div>
+    );
   return (
-    <div className="build-sections">
+    <>
+    <div className="build-grid">
       {BUILD_SECTIONS.map((s) => {
         const entries = build[s.id];
         const isCounter = s.id === "counter";
         return (
-          <div key={s.id} className={`build-section section-${s.id}`}>
-            <div className="phase-head">
-              <strong>{s.label}</strong> <span className="muted small">{s.hint}</span>
+          <div key={s.id} className={`build-col ${s.id}`}>
+            <div className="col-head">
+              <strong>{s.label}</strong>
+              <span>{s.hint}</span>
             </div>
             {entries.map((e) => (
               <Entry key={e.item.id} e={e} heroById={heroById} counter={isCounter} />
             ))}
             {entries.length === 0 && (
-              <span className="muted small">
+              <span className="col-empty">
                 {isCounter
                   ? enemyIds.length === 0
                     ? "Shows up once the enemy team is known."
                     : countersPending
-                      ? "Loading …"
+                      ? "Loading counters …"
                       : "Nothing stands out against this team."
-                  : "Not enough data."}
+                  : "Not enough matches yet."}
               </span>
             )}
           </div>
         );
       })}
     </div>
+    <p className="build-legend">
+      Per item: win rate, purchases behind it, average buy time. Counter: points above the item's usual win rate, and the enemies it
+      does best against.
+    </p>
+    </>
   );
 }
 
@@ -147,13 +161,13 @@ export function toGameBuild(
     },
   ].filter((c) => c.mods.length > 0);
   const enemyNames = names(enemyIds);
-  const name = `${hero.name} vs ${enemyIds.length ? "this team" : "any team"} (Companion)`;
+  const name = `${hero.name} vs ${enemyIds.length ? "this team" : "any team"} (Statlock)`;
   return {
     heroId: hero.id,
-    name: name.length > 40 ? `${hero.name} (Companion)` : name,
+    name: name.length > 40 ? `${hero.name} (Statlock)` : name,
     description: enemyNames
-      ? `Made by Deadlock Companion against ${enemyNames}. Counter: items that win more often than usual against them.`
-      : "Made by Deadlock Companion from recent match statistics.",
+      ? `Made by Statlock against ${enemyNames}. Counter: items that win more often than usual against them.`
+      : "Made by Statlock from recent match statistics.",
     categories,
     abilityOrder: abilityOrder ? abilityCurrencyChanges(abilityOrder) : undefined,
   };
@@ -184,23 +198,54 @@ export function CopyBuildButton({
     if (!build || !hero) return;
     const ok = await copyText(buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order)));
     setState(ok ? "copied" : "failed");
-    window.setTimeout(() => setState("idle"), 2500);
+    window.setTimeout(() => setState("idle"), 3000);
   };
   return (
     <button
-      className={`btn${primary ? " primary" : ""}${tiny ? " tiny" : ""}`}
+      className={`btn${primary ? " primary" : ""}${tiny ? " tiny" : " lg copy-main"}${state === "copied" && primary ? " done" : ""}`}
       type="button"
       disabled={!ready}
       onClick={copy}
       title={countersPending ? "Counter items are still loading" : "Copies the build for the Paste button in Deadlock's build editor"}
     >
-      {state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : tiny ? "Copy build" : "Copy build for Deadlock"}
+      <Icon name={state === "copied" ? "check" : state === "failed" ? "alert" : "copy"} size={tiny ? 13 : 16} />
+      {state === "copied"
+        ? tiny
+          ? "Copied"
+          : "Copied, paste it in the build editor"
+        : state === "failed"
+          ? "Copy failed, try again"
+          : tiny
+            ? "Copy build"
+            : "Copy build for Deadlock"}
     </button>
   );
 }
 
 /** Finds the published in-game build closest to the recommendation, ready to pick by ID. */
+/** The copy button with the two steps that paste it in game. */
 export function BuildImport({ heroId, enemyIds, filters }: Omit<Props, "heroById">) {
+  return (
+    <div className="stack">
+      <CopyBuildButton heroId={heroId} enemyIds={enemyIds} filters={filters} />
+      <ol className="paste-steps">
+        <li>
+          In Deadlock open the shop (B), then <strong>Browse builds</strong> › <strong>Create new build</strong>.
+        </li>
+        <li>
+          Click <strong>Paste</strong> in the build editor and save.
+        </li>
+      </ol>
+      <p className="card-intro" style={{ margin: 0 }}>
+        The build arrives with the sections Lane, Mid game, Late game, Counter and Optional, each item with its numbers as a note,
+        plus the skill order.
+      </p>
+    </div>
+  );
+}
+
+/** Published in-game builds closest to the recommendation, ready to pick by ID. */
+export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroById">) {
   const { build } = useRecommendedBuild(heroId, enemyIds, filters);
   const { closest, isPending, error } = useClosestBuilds(heroId, build);
   const items = useItems();
@@ -216,44 +261,40 @@ export function BuildImport({ heroId, enemyIds, filters }: Omit<Props, "heroById
   };
 
   return (
-    <div className="stack" style={{ gap: 10 }}>
-      <div className="paste-build">
-        <CopyBuildButton heroId={heroId} enemyIds={enemyIds} filters={filters} />
-        <ol className="muted small" style={{ margin: 0, paddingLeft: 18 }}>
-          <li>In Deadlock open the shop (B) → <strong>Browse builds</strong> → <strong>Create new build</strong>.</li>
-          <li>Click the <strong>paste</strong> button in the build editor, then save.</li>
-        </ol>
-      </div>
-      <p className="muted small" style={{ margin: 0 }}>
-        The build arrives with the sections Lane, Mid game, Late game, Counter and Optional, and each item carries its numbers as a
-        note. Or take a published build that comes close: search its ID under <strong>Browse builds</strong>.
+    <div className="stack">
+      <p className="card-intro" style={{ margin: 0 }}>
+        Prefer a published build? These cover most of the recommendation; search the ID in game under <strong>Browse builds</strong>.
+        Faded items are not part of the recommendation.
       </p>
       {isPending || !build ? (
-        <p className="muted">Searching published builds …</p>
+        <Skeleton rows={2} height={92} />
       ) : error ? (
-        <p className="notice error">{errorText(error)}</p>
+        <ErrorNote error={error} prefix="Published builds could not be searched. " />
       ) : closest.length === 0 ? (
-        <p className="muted">No published build for this hero covers the recommendation.</p>
+        <p className="empty">No published build for this hero covers the recommendation yet.</p>
       ) : (
-        closest.map((b, i) => (
+        <div className="closest-grid">
+        {closest.map((b, i) => (
           <div key={b.id} className={`closest-build${i === 0 ? " best" : ""}`}>
-            <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-              <div className="stack" style={{ gap: 2, minWidth: 0 }}>
-                <span className="row" style={{ gap: 8 }}>
+            <div className="row between nowrap">
+              <div className="stack tight" style={{ gap: 2, minWidth: 0 }}>
+                <span className="row nowrap" style={{ gap: 8, minWidth: 0 }}>
                   <strong className="ellipsis">{b.name}</strong>
                   <span className="tag accent">{Math.round(b.match * 100)}% match</span>
                 </span>
                 <span className="small muted">
-                  ID {b.id}
+                  ID <span className="num">{b.id}</span>
                   {b.winRate != null && (
                     <>
-                      {" "}· <WinRate rate={b.winRate} digits={1} /> in {compact(b.matches)} matches
+                      {" "}
+                      · <WinRate rate={b.winRate} digits={1} /> in <span className="num">{compact(b.matches)}</span> matches
                     </>
                   )}
                   {b.weeklyFavorites ? ` · ${compact(b.weeklyFavorites)} favorites this week` : ""}
                 </span>
               </div>
-              <button className={`btn${i === 0 ? " primary" : ""}`} type="button" onClick={() => copy(b.id)}>
+              <button className="btn tiny" type="button" onClick={() => copy(b.id)}>
+                <Icon name={copied === b.id ? "check" : "copy"} size={13} />
                 {copied === b.id ? "Copied" : "Copy ID"}
               </button>
             </div>
@@ -261,9 +302,9 @@ export function BuildImport({ heroId, enemyIds, filters }: Omit<Props, "heroById
               {b.categories.slice(0, 6).map((c, ci) => (
                 <div key={ci} className="closest-category">
                   <span className="small muted ellipsis">{c.name || `Group ${ci + 1}`}</span>
-                  <div className="row" style={{ gap: 3, flexWrap: "wrap" }}>
+                  <div className="tiles-row">
                     {c.itemIds.map((id) => (
-                      <span key={id} className={wanted.has(id) ? "" : "dim"}>
+                      <span key={id} className={wanted.has(id) ? "" : "item-tile-dim"}>
                         <ItemIcon item={itemById.get(id)} size={24} />
                       </span>
                     ))}
@@ -273,14 +314,15 @@ export function BuildImport({ heroId, enemyIds, filters }: Omit<Props, "heroById
             </div>
             {b.missing.length > 0 && (
               <div className="row small muted" style={{ gap: 4 }}>
-                Missing from the recommendation:
+                Not in this build:
                 {b.missing.slice(0, 8).map((id) => (
                   <ItemIcon key={id} item={itemById.get(id)} size={20} />
                 ))}
               </div>
             )}
           </div>
-        ))
+        ))}
+        </div>
       )}
     </div>
   );
@@ -304,29 +346,31 @@ function AbilityIcon({ ability, size = 28 }: { ability: Item; size?: number }) {
 /** Skill order as a grid: one row per ability, one column per ability point. */
 export function AbilityOrderView({ heroId, filters }: { heroId: number; filters: Filters }) {
   const { order, isPending, error } = useAbilityOrder(heroId, filters);
-  if (isPending) return <p className="muted">Loading skill order …</p>;
-  if (error) return <p className="notice error">{errorText(error)}</p>;
-  if (!order) return <p className="muted">Not enough data for a skill order.</p>;
+  if (isPending) return <Skeleton rows={4} height={26} />;
+  if (error) return <ErrorNote error={error} prefix="Skill order could not be loaded. " />;
+  if (!order) return <p className="empty">Not enough matches for a skill order yet.</p>;
   return (
-    <div className="stack" style={{ gap: 10 }}>
-      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <span className="muted small">Max order</span>
-        {order.maxOrder.map((a, i) => (
-          <span key={a.id} className="row" style={{ gap: 6 }}>
-            {i > 0 && <span className="muted">›</span>}
-            <AbilityIcon ability={a} size={26} />
-            <span className="small">{a.name}</span>
-          </span>
-        ))}
-        <span className="muted small" style={{ marginLeft: "auto" }}>
-          <WinRate rate={order.winRate} digits={1} /> in {compact(order.matches)} matches ·{" "}
-          {(order.share * 100).toFixed(0)}% of players who reached {order.steps.length} points
+    <div className="stack">
+      <div className="skill-head">
+        <div className="skill-chain">
+          <span className="label">Max order</span>
+          {order.maxOrder.map((a, i) => (
+            <span key={a.id} className="inline">
+              {i > 0 && <span className="muted">›</span>}
+              <AbilityIcon ability={a} size={26} />
+              <span className="strong small">{a.name}</span>
+            </span>
+          ))}
+        </div>
+        <span className="skill-result small muted">
+          <WinRate rate={order.winRate} digits={1} /> in <span className="num">{compact(order.matches)}</span> matches ·{" "}
+          <span className="num">{(order.share * 100).toFixed(0)}%</span> of players who reached {order.steps.length} points
         </span>
       </div>
-      <div className="skill-grid" style={{ gridTemplateColumns: `minmax(120px, 170px) repeat(${order.steps.length}, minmax(22px, 1fr))` }}>
+      <div className="skill-grid" style={{ gridTemplateColumns: `minmax(96px, 150px) repeat(${order.steps.length}, minmax(18px, 1fr))` }}>
         {order.abilities.map((a) => (
           <div key={a.id} className="skill-row">
-            <span className="row skill-name" style={{ gap: 6 }}>
+            <span className="skill-name">
               <AbilityIcon ability={a} size={24} />
               <span className="small ellipsis">{a.name}</span>
             </span>
@@ -342,10 +386,10 @@ export function AbilityOrderView({ heroId, filters }: { heroId: number; filters:
           </div>
         ))}
       </div>
-      <span className="muted small">
-        Numbers are ability points in order. Outline: unlock; filled: upgrade 1–3. The win rate only compares orders of the same
-        length, since only long games reach the last points. Included when you copy the build.
-      </span>
+      <p className="card-intro" style={{ margin: 0 }}>
+        Numbers are ability points in order. Outline: unlock; darker fill: upgrade 1 to 3. The win rate only compares orders of the
+        same length, since only long games reach the last points. Copying the build includes this order.
+      </p>
     </div>
   );
 }
@@ -357,13 +401,14 @@ export function CompactBuild({ heroId, enemyIds, filters }: { heroId: number; en
   if (isPending || !build) return <span className="muted small">Loading build …</span>;
   return (
     <div className="compact-build">
-      <div className="row" style={{ justifyContent: "flex-end", marginBottom: -2 }}>
+      <div className="row between nowrap">
+        <span className="label">Build</span>
         <CopyBuildButton heroId={heroId} enemyIds={enemyIds} filters={filters} primary={false} tiny />
       </div>
       {BUILD_SECTIONS.filter((s) => s.id !== "optional").map((s) =>
         build[s.id].length ? (
-          <div key={s.id} className="row" style={{ gap: 4 }}>
-            <span className="muted small label">{s.label}</span>
+          <div key={s.id} className="row nowrap" style={{ gap: 4 }}>
+            <span className="label">{s.label}</span>
             {build[s.id].map((e) => (
               <ItemIcon key={e.item.id} item={e.item} size={28} />
             ))}
@@ -371,10 +416,10 @@ export function CompactBuild({ heroId, enemyIds, filters }: { heroId: number; en
         ) : null,
       )}
       {order && (
-        <div className="row" style={{ gap: 4 }}>
-          <span className="muted small label">Max order</span>
+        <div className="row nowrap" style={{ gap: 4 }}>
+          <span className="label">Skills</span>
           {order.maxOrder.map((a, i) => (
-            <span key={a.id} className="row" style={{ gap: 4 }}>
+            <span key={a.id} className="inline" style={{ gap: 4 }}>
               {i > 0 && <span className="muted small">›</span>}
               <AbilityIcon ability={a} size={26} />
             </span>

@@ -16,7 +16,7 @@ Check every changed message in context before finishing the task.
 ## 2. Check what players will understand
 
 - Verify claims against the implementation at the revision under review. Follow defaults, permissions, timing, failure and undo paths. Check what gets shared, saved, overwritten or left behind. Cite the relevant code for any mismatch. Mark uncertainty if the behavior cannot be verified.
-- Apply the [product voice](../../../CLAUDE.md#product-voice) and [humanizer](../humanizer/SKILL.md) rubric. Use the names players see in the app. Replace internal terms with the visible effect. Keep technical names needed to find a setting or fix a problem.
+- Apply the [product voice](../../../PRODUCT.md#product-principles) and [humanizer](../humanizer/SKILL.md) rubric. Use the names players see in the app. Replace internal terms with the visible effect. Keep technical names needed to find a setting or fix a problem.
 - Cut staged openings, empty closers, forced contrasts or lists, hype, filler and unnecessary em dashes. Preserve meaningful warnings and qualifications. Flag specific wording problems without guessing who wrote the copy.
 
 ## 3. Finish the review

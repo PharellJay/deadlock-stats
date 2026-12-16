@@ -1,7 +1,7 @@
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CompactBuild } from "../components/RecommendedBuild";
-import { HeroIcon } from "../components/ui";
+import { HeroIcon, Icon, LogoMark } from "../components/ui";
 import { heroByCodename, useHeroes } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
 import { isMatchPhase, useGameState, useLiveRoster } from "../lib/live";
@@ -52,11 +52,11 @@ export function OverlayPage() {
   return (
     <div className="overlay" ref={root}>
       <header className="overlay-bar" data-tauri-drag-region>
-        <span className="hero-cell" data-tauri-drag-region style={{ gap: 6 }}>
-          {myHero && <HeroIcon hero={heroById.get(myHero.id)} size={18} />}
-          <strong data-tauri-drag-region>Deadlock Companion</strong>
+        <span className="inline" data-tauri-drag-region>
+          {myHero ? <HeroIcon hero={heroById.get(myHero.id)} size={18} /> : <LogoMark size={16} />}
+          <span data-tauri-drag-region>{myHero ? `Statlock · ${myHero.name}` : "Statlock"}</span>
         </span>
-        <span className="row" style={{ gap: 2 }}>
+        <span className="row nowrap" style={{ gap: 2 }}>
           <button
             type="button"
             className={`icon-btn${onTop ? " on" : ""}`}
@@ -64,14 +64,10 @@ export function OverlayPage() {
             aria-pressed={onTop}
             onClick={toggleTop}
           >
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <path d="M6 2h4l-.5 4 2.5 2v1H8.6L8 14l-.6-5H4V8l2.5-2z" fill="currentColor" />
-            </svg>
+            <Icon name="pin" size={14} />
           </button>
           <button type="button" className="icon-btn" title="Close overlay" onClick={() => getCurrentWindow().close()}>
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
+            <Icon name="close" size={14} />
           </button>
         </span>
       </header>
@@ -83,7 +79,7 @@ export function OverlayPage() {
             {myHero && <CompactBuild heroId={myHero.id} enemyIds={enemies} filters={defaultFilters} />}
           </>
         ) : (
-          <p className="muted small" style={{ margin: 0 }}>No match running. Both teams show up here once one starts.</p>
+          <p className="muted small" style={{ margin: 0 }}>No match running. Both teams and your build show up here once one starts.</p>
         )}
       </div>
     </div>

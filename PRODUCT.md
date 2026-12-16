@@ -1,0 +1,70 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+Desktop app: Tauri 2 with a WebView2 frontend on Windows. Two windows: the main window (min. 900 × 600, default 1200 × 780) and a borderless, always-on-top overlay that is 400 px wide, sizes itself to its content and never takes focus from the game.
+
+## Users
+
+Deadlock players who want to know what they are up against and what to buy, without Overwolf. They use the app in two situations equally often:
+
+- **A glance during a match**, on a second monitor or in the overlay: who is strong on the other team, what to build next, what counters them. A few seconds, no reading.
+- **Reading between matches**, alt-tabbed in the queue, the hideout or after a match: comparing builds, checking a profile, looking at the meta, preparing the next game.
+
+## Product Purpose
+
+Statlock shows public Deadlock statistics where they help a decision: the players in the current match with rank and win rate, a build for the player's hero against this enemy team, the skill order, profiles with match history, and the hero meta. Success means a player makes a better buy or pick within seconds, and can paste the recommended build into the game.
+
+## Positioning
+
+- No Overwolf and no other overlay SDK.
+- It never touches the game process: no memory reading, injection, hooking or screen capture. It only reads the game's `console.log` and Steam's library files, and calls `api.deadlock-api.com`.
+- The build is built for this enemy team, not a generic tier build, and it reaches the game through the game's own "paste build" button. The build code is written locally; nothing is published.
+- No accounts, no login, no backend, no telemetry.
+
+## Operating Context
+
+- The game is detected from `console.log` (requires the launch option `-condebug`): main menu, queue, match intro, in match, post match.
+- The roster arrives from the live broadcast some seconds after the match starts; until then the Live page waits.
+- The overlay only sits above the game in borderless windowed mode.
+- In-game flow for builds: shop (B) → Browse builds → Create new build → paste → save.
+- Data comes from deadlock-api.com, a community API that is not from Valve. It has rate limits (6 live lookups per hour per IP without a key) and picks up matches with up to a day of delay.
+
+## Capabilities and Constraints
+
+- Pages: Live, Profile, Builds, Meta, Settings, plus the overlay window.
+- Live: game phase, own hero, recommended build (Lane, Mid game, Late game, Counter, Optional), matchup win rates, skill order, copy to clipboard, closest published build, both teams with rank, win rate and KDA on hero, main hero, games played with or against the user.
+- Builds: hero, enemy and ally picker, items per phase (core and situational), counter items against the team and per enemy, matchups, skill order, community builds.
+- Profile: own profile opens automatically; search by Steam name, account ID, SteamID64 or profile link; tiles, form strip, recent matches (including local matches not yet on the API), per-match scoreboard, most played heroes, frequent teammates, Steam link.
+- Meta: hero tier list by Wilson lower bound with rank and period filters; per hero core items, matchups and partners.
+- UI language is English. The user speaks German; that does not change the UI.
+- Statistics carry sample sizes; small samples and known biases are stated, not hidden.
+
+## Brand Commitments
+
+- Name: **Statlock**.
+- Visual standing preference (chosen 2026-12-16): the category standard, a dark esports stats dashboard, executed straight. It should sit beside **Blitz.gg** and the **Deadlock Mod Manager** desktop app; their craft level is the bar.
+- Must keep in any redesign: a lot of information on one screen with little scrolling; real game imagery (hero portraits, item icons on their shop-category colours, rank badges, ability icons); numbers visible without hovering (win rates, deltas, sample sizes); a calm overlay (compact, never steals focus, no animation).
+- Fair-play stance is part of the identity: the app says plainly what it reads and what it does not touch.
+
+## Evidence on Hand
+
+- Game assets through the API: hero cards and icons, item images, rank badges, ability icons (`assets-bucket.deadlock-api.com`).
+- Live statistics from deadlock-api.com; no testimonials, user counts, press or benchmarks exist, and none may be invented.
+
+## Product Principles
+
+1. A glance must be enough. The answer to "what do I buy, who is dangerous" is readable in under three seconds.
+2. Numbers are honest. Every rate has its sample nearby; uncertainty is shown, not smoothed over.
+3. The game comes first. Nothing in the app may cost frame time, focus or attention during a fight.
+4. Say what is happening. Loading, waiting for the broadcast, rate limits and missing data are named in plain words with the next step.
+5. Nothing leaves the machine that does not have to.
+
+## Accessibility & Inclusion
+
+- Win/loss and team colours never carry meaning alone; numbers, signs (+/−) and labels go with them.
+- Full keyboard use with visible focus; reduced motion respected.

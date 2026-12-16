@@ -291,6 +291,8 @@ export function useCommunityBuilds(heroId: number | null) {
 export type BuildEntry = {
   item: Item;
   winRate: number;
+  /** Purchases behind the numbers; 0 when only the per-enemy delta is known. */
+  matches: number;
   /** Win rate gain: over the phase average for core items, over the item's usual win rate for counters. */
   delta: number;
   avgBuyS: number | null;
@@ -339,6 +341,7 @@ export function useRecommendedBuild(heroId: number | null, enemyIds: number[], f
     const entry = (r: RatedItem, phase?: string): BuildEntry => ({
       item: r.item,
       winRate: r.winRate,
+      matches: r.matches,
       delta: r.delta,
       avgBuyS: r.avgBuyS,
       against: against.get(r.item.id)?.enemies ?? [],
@@ -363,7 +366,7 @@ export function useRecommendedBuild(heroId: number | null, enemyIds: number[], f
       if (seen.has(c.item.id)) continue;
       seen.add(c.item.id);
       const enemies = against.get(c.item.id)?.enemies ?? (c.bestAgainst != null ? [c.bestAgainst] : []);
-      counterEntries.push({ item: c.item, winRate: c.winRate, delta: c.delta, avgBuyS: c.avgBuyS, against: enemies });
+      counterEntries.push({ item: c.item, winRate: c.winRate, matches: c.matches, delta: c.delta, avgBuyS: c.avgBuyS, against: enemies });
     }
     const single = [...against.values()].sort(
       (a, b) => b.delta * (b.matches / (b.matches + 300)) - a.delta * (a.matches / (a.matches + 300)),
@@ -372,7 +375,7 @@ export function useRecommendedBuild(heroId: number | null, enemyIds: number[], f
       if (counterEntries.length >= 6) break;
       if (seen.has(s.item.id)) continue;
       seen.add(s.item.id);
-      counterEntries.push({ item: s.item, winRate: Number.NaN, delta: s.delta, avgBuyS: null, against: s.enemies });
+      counterEntries.push({ item: s.item, winRate: Number.NaN, matches: s.matches, delta: s.delta, avgBuyS: null, against: s.enemies });
     }
 
     const optional = build.phases

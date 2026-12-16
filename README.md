@@ -1,4 +1,4 @@
-# Deadlock Companion
+# Statlock
 
 A desktop app for Deadlock in the style of Blitz.gg, Porofessor or MetaTFT, **without Overwolf**. It shows the meta, player profiles and, during a match, the players on both teams with their rank and win rate.
 

@@ -37,7 +37,7 @@ The failure mode this exists for: AI-assisted code that passes review because it
 - Prefer minimal, focused edits over broad rewrites.
 - Match the local style — don't impose a different convention, remove the deviation from the existing one.
 - Limit test removal to tests the diff adds or changes; flag low-signal tests elsewhere in the summary instead of deleting them.
-- Follow the project rules and conventions in [CLAUDE.md](../../../CLAUDE.md).
+- Follow [AGENTS.md](../../../AGENTS.md) and the [coding conventions](../../context/CODING.md).
 
 ## Output should feel like
 
@@ -49,4 +49,4 @@ The failure mode this exists for: AI-assisted code that passes review because it
 ## Related
 
 - `split-react-components` — companion cleanup for React file structure.
-- [CLAUDE.md](../../../CLAUDE.md) — project rules and conventions.
+- [AGENTS.md](../../../AGENTS.md) — project rules and conventions.

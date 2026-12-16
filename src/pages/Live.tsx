@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { MatchupStrip } from "../components/BuildPanel";
-import { AbilityOrderView, BuildImport, RecommendedBuildView } from "../components/RecommendedBuild";
-import { HeroPortrait } from "../components/ui";
+import { AbilityOrderView, BuildImport, ClosestBuilds, CopyBuildButton, RecommendedBuildView } from "../components/RecommendedBuild";
+import { HeroPortrait, Icon, Note, PageHeader, Panel, Skeleton } from "../components/ui";
 import { call, type GamePhase, type GameState } from "../lib/api";
 import { heroByCodename, indexById, useHeroes } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
@@ -50,85 +50,99 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
   const { allies, enemies } = rosterTeams(live, game?.localAccountId ?? null);
   const expected = game?.matchMode === "StreetBrawl" ? 8 : 12;
 
+  const overlayButton = (
+    <button className="btn" type="button" onClick={() => call("open_overlay").catch(() => {})}>
+      <Icon name="overlay" size={16} />
+      Open overlay
+    </button>
+  );
+
   return (
     <>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h1>Live</h1>
-        <button className="btn" type="button" onClick={() => call("open_overlay").catch(() => {})}>
-          Open overlay
-        </button>
-      </div>
-      <p className="subtitle">Reads the game's console.log. Deadlock needs the launch option -condebug for that (see Settings).</p>
-
-      <div className="card live-head" style={{ marginBottom: 16 }}>
-        {game == null ? (
-          <p className="muted">Waiting for the log watcher …</p>
-        ) : (
-          <>
-            <HeroPortrait hero={hero} height={72} />
-            <div className="stack" style={{ gap: 2 }}>
-              <span className="row" style={{ gap: 8 }}>
-                <strong style={{ fontSize: 17 }}>{phaseText[game.phase]}</strong>
-                {inMatch && <span className="pill live">live</span>}
-              </span>
-              <span className="muted">
-                {hero?.name ?? (game.heroKey ? game.heroKey : "no hero")} · {modeText[game.matchMode] ?? game.matchMode}
-                {game.partySize > 1 ? ` · party of ${game.partySize}` : ""}
-              </span>
-              <span className="muted small tabular">
-                Match {game.matchId ?? "–"} · Account {game.localAccountId ?? "–"}
-              </span>
+      {game == null ? (
+        <div className="card live-hero">
+          <Skeleton rows={2} height={22} />
+        </div>
+      ) : hero ? (
+        <div className="card live-hero">
+          <HeroPortrait hero={hero} height={84} />
+          <div className="live-hero-text">
+            <div className="chips">
+              <span className={`badge${inMatch ? " live" : ""}`}>{phaseText[game.phase]}</span>
+              {game.matchMode !== "Unknown" && <span className="badge">{modeText[game.matchMode] ?? game.matchMode}</span>}
+              {game.partySize > 1 && <span className="badge">Party of {game.partySize}</span>}
             </div>
-          </>
-        )}
-      </div>
-
-      {hero && (
-        <div className="stack" style={{ marginBottom: 16 }}>
-          <div className="card">
-            <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
-              <div className="row" style={{ gap: 10 }}>
-                <h2 style={{ margin: 0 }}>
-                  Build for {hero.name}
-                  {enemies.length > 0 ? " against this team" : ""}
-                </h2>
-              </div>
-              <button
-                className="btn tiny"
-                type="button"
-                onClick={() => onOpenBuilds({ heroId: hero.id, enemyIds: enemies, allyIds: allies })}
-              >
-                Details in Builds
-              </button>
-            </div>
-            {(enemies.length > 0 || allies.length > 0) && (
-              <div style={{ marginBottom: 12 }}>
-                <MatchupStrip heroId={hero.id} enemyIds={enemies} allyIds={allies} filters={defaultFilters} heroById={heroById} size={26} />
-              </div>
-            )}
-            <RecommendedBuildView heroId={hero.id} enemyIds={enemies} filters={defaultFilters} heroById={heroById} />
+            <h1>{hero.name}</h1>
+            <span className="meta num">
+              {enemies.length > 0 ? `Build against ${enemies.length} known enemies` : "Build from recent matches"}
+              {game.matchId ? ` · Match ${game.matchId}` : ""}
+            </span>
           </div>
-          <div className="card">
-            <h2>Skill order</h2>
-            <AbilityOrderView heroId={hero.id} filters={defaultFilters} />
-          </div>
-          <div className="card">
-            <h2>Use it in game</h2>
-            <BuildImport heroId={hero.id} enemyIds={enemies} filters={defaultFilters} />
+          <div className="page-actions">
+            <CopyBuildButton heroId={hero.id} enemyIds={enemies} filters={defaultFilters} />
+            {overlayButton}
           </div>
         </div>
+      ) : (
+        <PageHeader
+          title="Live"
+          subtitle={
+            game.phase === "NotRunning"
+              ? "Start Deadlock with the launch option -condebug. Statlock follows the game through its console log."
+              : `${phaseText[game.phase]}. Pick a hero and the build for it shows up here.`
+          }
+          actions={overlayButton}
+        />
+      )}
+
+      {inMatch && <RosterStatus live={live} expected={expected} />}
+
+      {hero && (
+        <Panel
+          title={enemies.length > 0 ? "Build against this team" : "Build"}
+          aside={
+            <button
+              className="btn ghost tiny"
+              type="button"
+              onClick={() => onOpenBuilds({ heroId: hero.id, enemyIds: enemies, allyIds: allies })}
+            >
+              Details in Builds
+            </button>
+          }
+        >
+          {(enemies.length > 0 || allies.length > 0) && (
+            <div style={{ marginBottom: 16 }}>
+              <MatchupStrip heroId={hero.id} enemyIds={enemies} allyIds={allies} filters={defaultFilters} heroById={heroById} size={30} />
+            </div>
+          )}
+          <RecommendedBuildView heroId={hero.id} enemyIds={enemies} filters={defaultFilters} heroById={heroById} />
+        </Panel>
       )}
 
       {inMatch ? (
-        <div className="stack">
-          <RosterStatus live={live} expected={expected} />
-          <RosterView game={game} live={live} onOpenProfile={onOpenProfile} />
-        </div>
+        <RosterView game={game} live={live} onOpenProfile={onOpenProfile} />
       ) : (
-        <div className="card muted">
-          As soon as a match starts, both teams show up here with rank, win rate on their hero and games played with you.
-          {hero ? " The build above then adapts to the enemy team." : " A build for your hero and the enemy team shows up here too."}
+        <Note>
+          Once a match starts, both teams show up here with rank, win rate on their hero, KDA and games played with you.
+          {hero ? " The build then adapts to the enemy team." : " A build for your hero and the enemy team shows up too."}
+        </Note>
+      )}
+
+      {hero && (
+        <div className="grid-2">
+          <Panel title="Skill order">
+            <AbilityOrderView heroId={hero.id} filters={defaultFilters} />
+          </Panel>
+          <Panel title="Use it in game">
+            <BuildImport heroId={hero.id} enemyIds={enemies} filters={defaultFilters} />
+          </Panel>
         </div>
+      )}
+
+      {hero && (
+        <Panel title="Published builds that come close">
+          <ClosestBuilds heroId={hero.id} enemyIds={enemies} filters={defaultFilters} />
+        </Panel>
       )}
     </>
   );

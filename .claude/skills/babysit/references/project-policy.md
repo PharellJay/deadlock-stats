@@ -29,7 +29,7 @@ screen in `pnpm app:dev`; ask before starting it if the user may have the app
 open, since two instances conflict over WebView2.
 
 Ask in one batch about anything that touches the hard rules in
-[CLAUDE.md](../../../../CLAUDE.md) (game access, Steam files, login, telemetry,
+[AGENTS.md](../../../../AGENTS.md) (game access, Steam files, login, telemetry,
 new dependencies), personal data, or out-of-scope work. Give a recommendation
 and stop watching for handoff.
 

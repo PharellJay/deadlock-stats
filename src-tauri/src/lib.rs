@@ -227,7 +227,7 @@ async fn open_overlay(app: AppHandle) -> Result<(), String> {
         return window.show().map_err(|e| e.to_string());
     }
     WebviewWindowBuilder::new(&app, "overlay", WebviewUrl::App("index.html".into()))
-        .title("Deadlock Companion – Overlay")
+        .title("Statlock – Overlay")
         .inner_size(400.0, 520.0)
         .min_inner_size(320.0, 160.0)
         .decorations(false)

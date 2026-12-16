@@ -1,5 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useState } from "react";
+import { Icon, LogoMark, type IconName } from "./components/ui";
+import type { GamePhase } from "./lib/api";
 import { useGameState } from "./lib/live";
 import { BuildsPage } from "./pages/Builds";
 import { LivePage, type BuildPreset } from "./pages/Live";
@@ -10,13 +12,25 @@ import { SettingsPage } from "./pages/Settings";
 
 type PageId = "live" | "profile" | "builds" | "meta" | "settings";
 
-const pages: { id: PageId; label: string }[] = [
-  { id: "live", label: "Live" },
-  { id: "profile", label: "Profile" },
-  { id: "builds", label: "Builds" },
-  { id: "meta", label: "Meta" },
-  { id: "settings", label: "Settings" },
+const pages: { id: PageId; label: string; icon: IconName }[] = [
+  { id: "live", label: "Live", icon: "live" },
+  { id: "profile", label: "Profile", icon: "profile" },
+  { id: "builds", label: "Builds", icon: "builds" },
+  { id: "meta", label: "Meta", icon: "meta" },
+  { id: "settings", label: "Settings", icon: "settings" },
 ];
+
+const statusText: Record<GamePhase, string> = {
+  NotRunning: "Deadlock not running",
+  MainMenu: "In the main menu",
+  Hideout: "In the hideout",
+  PartyHideout: "In the hideout with a party",
+  InQueue: "In queue",
+  MatchIntro: "Match loading",
+  InMatch: "In match",
+  PostMatch: "Match over",
+  Spectating: "Spectating",
+};
 
 const isOverlay = getCurrentWindow().label === "overlay";
 
@@ -41,30 +55,42 @@ function MainWindow() {
     setPage("builds");
   };
 
+  const status = game == null ? "Waiting for the game log" : statusText[game.phase];
+  const running = game != null && game.phase !== "NotRunning";
+
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Main navigation">
         <div className="brand">
-          Deadlock Companion
-          <small>Stats without Overwolf</small>
+          <LogoMark />
+          <span>Statlock</span>
         </div>
-        {pages.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="nav"
-            aria-current={page === p.id ? "page" : undefined}
-            onClick={() => {
-              // "Profile" in the sidebar always leads back to the own profile.
-              if (p.id === "profile") setProfileAccount(null);
-              setPage(p.id);
-            }}
-          >
-            {p.label}
-            {p.id === "live" && inMatch && <span className="pill live">Match</span>}
-          </button>
-        ))}
-        <div className="sidebar-footer">Data: deadlock-api.com (not affiliated with Valve)</div>
+        <div className="nav-list">
+          {pages.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="nav"
+              aria-current={page === p.id ? "page" : undefined}
+              onClick={() => {
+                // "Profile" in the sidebar always leads back to the own profile.
+                if (p.id === "profile") setProfileAccount(null);
+                setPage(p.id);
+              }}
+            >
+              <Icon name={p.icon} size={18} />
+              <span>{p.label}</span>
+              {p.id === "live" && inMatch && <span className="badge live">Live</span>}
+            </button>
+          ))}
+        </div>
+        <div className="sidebar-foot">
+          <div className={`status${inMatch ? " live" : running ? " on" : ""}`}>
+            <span className="status-dot" aria-hidden="true" />
+            {status}
+          </div>
+          <p>Data from deadlock-api.com. Not affiliated with Valve.</p>
+        </div>
       </nav>
       <main>
         {page === "live" && <LivePage game={game} onOpenProfile={openProfile} onOpenBuilds={openBuilds} />}

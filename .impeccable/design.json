@@ -1,0 +1,662 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T02:21:49.862Z",
+  "title": "Design System: Statlock",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Ledger Black",
+        "canonical": "oklch(16.1% 0.004 48.5)",
+        "tonalRamp": [
+          "#0d0b0a",
+          "#262322",
+          "#423f3e",
+          "#605d5c",
+          "#7f7c7b",
+          "#a19e9c",
+          "#c6c3c2",
+          "#f1eeec"
+        ]
+      },
+      "sidebar": {
+        "role": "neutral",
+        "displayName": "Spine Black",
+        "canonical": "oklch(14.6% 0.003 68.6)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#252422",
+          "#413f3d",
+          "#5f5d5b",
+          "#7f7d7b",
+          "#a09e9c",
+          "#c6c4c1",
+          "#f0eeec"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "oklch(19.4% 0.006 56.0)",
+        "tonalRamp": [
+          "#0d0b0a",
+          "#262422",
+          "#423f3d",
+          "#605d5a",
+          "#807c7a",
+          "#a29d9b",
+          "#c6c3c2",
+          "#f1eeec"
+        ]
+      },
+      "panel-2": {
+        "role": "neutral",
+        "displayName": "Panel Raised",
+        "canonical": "oklch(22.6% 0.008 59.2)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262322",
+          "#433f3c",
+          "#615d59",
+          "#817c78",
+          "#a39d99",
+          "#c7c3c1",
+          "#f1eeec"
+        ]
+      },
+      "panel-3": {
+        "role": "neutral",
+        "displayName": "Panel High",
+        "canonical": "oklch(26.1% 0.009 53.1)",
+        "tonalRamp": [
+          "#0d0b0a",
+          "#262322",
+          "#443f3b",
+          "#625c59",
+          "#827c78",
+          "#a39d99",
+          "#c7c3c1",
+          "#f1eeec"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(27.7% 0.010 61.0)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262321",
+          "#443f3b",
+          "#625c58",
+          "#827c77",
+          "#a39d98",
+          "#c7c3c0",
+          "#f0eeec"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "oklch(33.8% 0.014 62.9)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272320",
+          "#453e39",
+          "#645c55",
+          "#847c75",
+          "#a59d96",
+          "#c8c3be",
+          "#f0eeec"
+        ]
+      },
+      "line-hover": {
+        "role": "neutral",
+        "displayName": "Hover Hairline",
+        "canonical": "oklch(39.6% 0.017 67.3)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#27231f",
+          "#463e37",
+          "#645c54",
+          "#847c73",
+          "#a69d93",
+          "#c9c3bd",
+          "#f0eeeb"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Cream",
+        "canonical": "oklch(94.9% 0.016 79.4)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#26241f",
+          "#443f37",
+          "#635d53",
+          "#837c73",
+          "#a49d93",
+          "#c8c3bd",
+          "#f0eeeb"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Dust",
+        "canonical": "oklch(69.3% 0.018 76.1)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#27231f",
+          "#453f36",
+          "#645c52",
+          "#847c71",
+          "#a59d92",
+          "#c8c3bc",
+          "#f0eeeb"
+        ]
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Ash",
+        "canonical": "oklch(56.1% 0.018 67.5)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#27231f",
+          "#463e37",
+          "#655c53",
+          "#857b72",
+          "#a69d93",
+          "#c9c3bd",
+          "#f0eeeb"
+        ]
+      },
+      "gold": {
+        "role": "primary",
+        "displayName": "Lamplight Gold",
+        "canonical": "oklch(86.3% 0.074 85.6)",
+        "tonalRamp": [
+          "#0f0b04",
+          "#2d220a",
+          "#503c09",
+          "#715a28",
+          "#917a48",
+          "#b39b68",
+          "#d2c2a2",
+          "#f4eee1"
+        ]
+      },
+      "gold-hover": {
+        "role": "primary",
+        "displayName": "Bright Lamplight",
+        "canonical": "oklch(90.0% 0.065 86.7)",
+        "tonalRamp": [
+          "#0e0b04",
+          "#2c230e",
+          "#4e3d14",
+          "#6e5b30",
+          "#8e7b4f",
+          "#b09c6f",
+          "#d0c3a6",
+          "#f3eee2"
+        ]
+      },
+      "gold-ink": {
+        "role": "primary",
+        "displayName": "Ledger Ink",
+        "canonical": "oklch(20.0% 0.019 77.4)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#27231e",
+          "#453f35",
+          "#645c52",
+          "#847c71",
+          "#a59d91",
+          "#c9c3bc",
+          "#f0eeeb"
+        ]
+      },
+      "gold-soft": {
+        "role": "primary",
+        "displayName": "Gold Wash",
+        "canonical": "color-mix(in oklch, #e8cf9a 12%, transparent)",
+        "tonalRamp": [
+          "#0f0b04",
+          "#2d220a",
+          "#503c09",
+          "#715a28",
+          "#917a48",
+          "#b39b68",
+          "#d2c2a2",
+          "#f4eee1"
+        ]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "Amber Hand",
+        "canonical": "oklch(74.6% 0.142 66.9)",
+        "tonalRamp": [
+          "#150800",
+          "#3c1900",
+          "#6c2a00",
+          "#904800",
+          "#b46900",
+          "#d88a27",
+          "#ecb985",
+          "#ffebd6"
+        ]
+      },
+      "sapphire": {
+        "role": "secondary",
+        "displayName": "Sapphire Flame",
+        "canonical": "oklch(66.0% 0.155 262.4)",
+        "tonalRamp": [
+          "#040a1b",
+          "#0b214d",
+          "#0f388b",
+          "#2a57b3",
+          "#4979d8",
+          "#699cfe",
+          "#a2c4ff",
+          "#e1efff"
+        ]
+      },
+      "good": {
+        "role": "tertiary",
+        "displayName": "Win Green",
+        "canonical": "oklch(76.1% 0.138 155.7)",
+        "tonalRamp": [
+          "#010f05",
+          "#002e12",
+          "#00521e",
+          "#007339",
+          "#159558",
+          "#46b779",
+          "#96d5ac",
+          "#ddf6e5"
+        ]
+      },
+      "bad": {
+        "role": "tertiary",
+        "displayName": "Loss Red",
+        "canonical": "oklch(68.7% 0.165 26.6)",
+        "tonalRamp": [
+          "#190403",
+          "#470908",
+          "#7e0006",
+          "#a72725",
+          "#cd4c45",
+          "#f46f65",
+          "#ffaaa0",
+          "#ffe5e0"
+        ]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Caution Amber",
+        "canonical": "oklch(79.4% 0.134 80.9)",
+        "tonalRamp": [
+          "#120900",
+          "#361e00",
+          "#613400",
+          "#835200",
+          "#a67200",
+          "#c99424",
+          "#e1bf85",
+          "#faedd6"
+        ]
+      },
+      "slot-weapon": {
+        "role": "tertiary",
+        "displayName": "Weapon Slot",
+        "canonical": "oklch(45.6% 0.088 60.9)",
+        "tonalRamp": [
+          "#120903",
+          "#351e08",
+          "#5f3303",
+          "#815123",
+          "#a47044",
+          "#c79265",
+          "#e0bca0",
+          "#faebe0"
+        ]
+      },
+      "slot-weapon-edge": {
+        "role": "tertiary",
+        "displayName": "Weapon Slot Edge",
+        "canonical": "oklch(60.9% 0.116 61.8)",
+        "tonalRamp": [
+          "#140801",
+          "#3a1b00",
+          "#672e00",
+          "#8b4b00",
+          "#ae6b28",
+          "#d28d4d",
+          "#e7ba94",
+          "#feebdb"
+        ]
+      },
+      "slot-vitality": {
+        "role": "tertiary",
+        "displayName": "Vitality Slot",
+        "canonical": "oklch(42.9% 0.091 133.8)",
+        "tonalRamp": [
+          "#070d04",
+          "#19290e",
+          "#2c4914",
+          "#486931",
+          "#678950",
+          "#87ab70",
+          "#b5cda7",
+          "#e8f2e3"
+        ]
+      },
+      "slot-vitality-edge": {
+        "role": "tertiary",
+        "displayName": "Vitality Slot Edge",
+        "canonical": "oklch(59.6% 0.130 133.1)",
+        "tonalRamp": [
+          "#060e02",
+          "#152b00",
+          "#224c00",
+          "#3e6c0b",
+          "#5d8d35",
+          "#7eaf57",
+          "#afd09a",
+          "#e6f4de"
+        ]
+      },
+      "slot-spirit": {
+        "role": "tertiary",
+        "displayName": "Spirit Slot",
+        "canonical": "oklch(36.9% 0.102 303.3)",
+        "tonalRamp": [
+          "#0d0814",
+          "#2a1c3b",
+          "#4b3169",
+          "#6a4e8d",
+          "#8a6daf",
+          "#ab8fd3",
+          "#ccbbe7",
+          "#f2ebfd"
+        ]
+      },
+      "slot-spirit-edge": {
+        "role": "tertiary",
+        "displayName": "Spirit Slot Edge",
+        "canonical": "oklch(52.7% 0.131 303.4)",
+        "tonalRamp": [
+          "#0e0816",
+          "#2c1941",
+          "#4e2a74",
+          "#6d4799",
+          "#8e68bc",
+          "#af89e1",
+          "#cfb8f1",
+          "#f3eaff"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero name in the Live hero header; profile name at 22px."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles in the page header."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card and team headings."
+      },
+      "stat": {
+        "displayName": "Stat",
+        "purpose": "Profile tile values; roster stat values at 16px."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text and table cells."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Button labels."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Card intros, notes, asides, meta lines, compact rows."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase table headers and names of item groups or rows; never above a heading."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Inline code only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "ambient-lift",
+        "value": "0 1px 2px #00000066, 0 10px 28px -18px #000000cc",
+        "purpose": "Top-level cards and profile tiles at rest."
+      },
+      {
+        "name": "focus-glow",
+        "value": "0 0 0 3px #e8cf9a26",
+        "purpose": "Inputs and selects on focus, with a gold border."
+      },
+      {
+        "name": "live-halo",
+        "value": "0 0 0 3px #5ccb8b33",
+        "purpose": "Status dot while a match is live."
+      },
+      {
+        "name": "unlock-ring",
+        "value": "inset 0 0 0 1px #e8cf9a",
+        "purpose": "Skill cell where an ability is unlocked."
+      },
+      {
+        "name": "focus-outline",
+        "value": "outline: 2px solid #e8cf9a; outline-offset: 2px",
+        "purpose": "Keyboard focus on every interactive element (offset 0 on nav items)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "House ease-out for every state transition."
+      },
+      {
+        "name": "state-change",
+        "value": "160ms",
+        "purpose": "Background, border, colour and box-shadow on buttons, nav, inputs, clickable rows, hero picks and picker targets; main window only, under prefers-reduced-motion: no-preference."
+      },
+      {
+        "name": "press",
+        "value": "translateY(1px)",
+        "purpose": "Instant press nudge on buttons."
+      },
+      {
+        "name": "shimmer",
+        "value": "1.4s linear infinite",
+        "purpose": "Skeleton loading bars, main window only, reduced motion respected."
+      },
+      {
+        "name": "copy-confirm",
+        "value": "3000ms",
+        "purpose": "How long the copy button holds its Copied state before returning."
+      },
+      {
+        "name": "overlay",
+        "value": "none",
+        "purpose": "The overlay window forces transition and animation off on every descendant."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "build-3col",
+        "value": "1080px"
+      },
+      {
+        "name": "roster-compact",
+        "value": "1100px"
+      },
+      {
+        "name": "profile-stack",
+        "value": "1320px"
+      },
+      {
+        "name": "window-min",
+        "value": "900px"
+      },
+      {
+        "name": "overlay-width",
+        "value": "400px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Copy Build Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action: large gold button that confirms in place, turning Win Green with a check for 3 seconds.",
+      "html": "<button class=\"ds-btn ds-btn-primary ds-btn-lg\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M9 9h10v11H9zM5 15V4h10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Copy build for Deadlock</button> <button class=\"ds-btn ds-btn-primary ds-btn-lg ds-done\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Copied, paste it in the build editor</button>",
+      "css": ".ds-btn{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:var(--r-ctl,8px);border:1px solid var(--line-strong,#3d3630);background:var(--panel-2,#1f1b18);color:var(--text,#f4ede2);font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;transition:background-color 160ms cubic-bezier(0.22,1,0.36,1),border-color 160ms cubic-bezier(0.22,1,0.36,1),color 160ms cubic-bezier(0.22,1,0.36,1),box-shadow 160ms cubic-bezier(0.22,1,0.36,1);}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--gold,#e8cf9a);outline-offset:2px}.ds-btn:disabled{opacity:.45;cursor:default;transform:none}.ds-btn-primary{background:var(--gold,#e8cf9a);border-color:var(--gold,#e8cf9a);color:var(--gold-ink,#1b150c)}.ds-btn-primary:hover{background:#f1dcad}.ds-btn-lg{height:40px;padding:0 18px;font-size:14px;min-width:330px}.ds-btn-primary.ds-done{background:var(--good,#5ccb8b);border-color:var(--good,#5ccb8b);color:var(--good-ink,#08160e)}"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Secondary actions such as Open overlay: raised panel fill, strong hairline, bold label with a leading icon.",
+      "html": "<button class=\"ds-btn\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M3 5h18v14H3zM13 11h6v6h-6z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Open overlay</button>",
+      "css": ".ds-btn{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:var(--r-ctl,8px);border:1px solid var(--line-strong,#3d3630);background:var(--panel-2,#1f1b18);color:var(--text,#f4ede2);font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;transition:background-color 160ms cubic-bezier(0.22,1,0.36,1),border-color 160ms cubic-bezier(0.22,1,0.36,1),color 160ms cubic-bezier(0.22,1,0.36,1),box-shadow 160ms cubic-bezier(0.22,1,0.36,1);}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--gold,#e8cf9a);outline-offset:2px}.ds-btn:disabled{opacity:.45;cursor:default;transform:none}.ds-btn:hover{background:var(--panel-3,#282320);border-color:#4d453d}"
+    },
+    {
+      "name": "Ghost Tiny Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Card-aside and row actions (Steam, Profile, Details in Builds): transparent and muted until hovered.",
+      "html": "<button class=\"ds-btn ds-btn-ghost ds-btn-tiny\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" aria-hidden=\"true\"><path d=\"M14 4h6v6M20 4l-9 9M18 14v6H4V6h6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Steam</button>",
+      "css": ".ds-btn{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:var(--r-ctl,8px);border:1px solid var(--line-strong,#3d3630);background:var(--panel-2,#1f1b18);color:var(--text,#f4ede2);font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;transition:background-color 160ms cubic-bezier(0.22,1,0.36,1),border-color 160ms cubic-bezier(0.22,1,0.36,1),color 160ms cubic-bezier(0.22,1,0.36,1),box-shadow 160ms cubic-bezier(0.22,1,0.36,1);}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid var(--gold,#e8cf9a);outline-offset:2px}.ds-btn:disabled{opacity:.45;cursor:default;transform:none}.ds-btn-ghost{background:transparent;border-color:transparent;color:var(--muted,#a39b90)}.ds-btn-ghost:hover{background:var(--panel-3,#282320);color:var(--text,#f4ede2)}.ds-btn-tiny{height:26px;padding:0 9px;font-size:12.5px;font-weight:500;gap:5px;border-radius:var(--r-sm,6px)}"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Ledger-black field with a strong hairline; focus swaps the outline for a gold border and soft gold glow.",
+      "html": "<label class=\"ds-search\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><input class=\"ds-input\" placeholder=\"Steam name, account ID or profile link\"></label>",
+      "css": ".ds-search{position:relative;display:flex;width:340px}.ds-search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--faint,#7c736a);pointer-events:none}.ds-input{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;flex:1;height:34px;background:var(--bg,#0f0d0c);border:1px solid var(--line-strong,#3d3630);border-radius:var(--r-ctl,8px);padding:0 11px 0 34px;color:var(--text,#f4ede2);font-size:14px;transition:background-color 160ms cubic-bezier(0.22,1,0.36,1),border-color 160ms cubic-bezier(0.22,1,0.36,1),color 160ms cubic-bezier(0.22,1,0.36,1),box-shadow 160ms cubic-bezier(0.22,1,0.36,1);}.ds-input::placeholder{color:var(--muted,#a39b90)}.ds-input:hover{border-color:#4d453d}.ds-input:focus{outline:none;border-color:var(--gold,#e8cf9a);box-shadow:0 0 0 3px #e8cf9a26}"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Spine-black sidebar list: muted icon rows, the current page on a raised fill with a gold icon, live badge on Live.",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-nav-item\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" aria-hidden=\"true\"><path d=\"M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M12 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span>Live</span><span class=\"ds-badge-live\">Live</span></button><button class=\"ds-nav-item\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" aria-hidden=\"true\"><path d=\"M5 20V11M10 20V5M15 20v-7M20 20V8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span>Meta</span></button></nav>",
+      "css": ".ds-nav{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;gap:2px;width:216px;padding:12px;background:var(--sidebar,#0b0a09);border-right:1px solid var(--line,#2c2723)}.ds-nav-item{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:var(--r-ctl,8px);color:var(--muted,#a39b90);font-weight:500;font-size:14px;transition:background-color 160ms cubic-bezier(0.22,1,0.36,1),border-color 160ms cubic-bezier(0.22,1,0.36,1),color 160ms cubic-bezier(0.22,1,0.36,1),box-shadow 160ms cubic-bezier(0.22,1,0.36,1);}.ds-nav-item:hover{background:var(--panel,#171412);color:var(--text,#f4ede2)}.ds-nav-item[aria-current=\"page\"]{background:var(--panel-2,#1f1b18);color:var(--text,#f4ede2)}.ds-nav-item[aria-current=\"page\"] svg{color:var(--gold,#e8cf9a)}.ds-nav-item:focus-visible{outline:2px solid var(--gold,#e8cf9a);outline-offset:0}.ds-badge-live{margin-left:auto;display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:600;background:#5ccb8b1f;color:var(--good,#5ccb8b)}.ds-badge-live::before{content:\"\";width:6px;height:6px;border-radius:50%;background:currentColor}"
+    },
+    {
+      "name": "Chips",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Pill badges for phase and mode, the gold accent tag for 'You', and Win/Loss result chips that always say the word.",
+      "html": "<span class=\"ds-badge\">Ranked 6v6</span> <span class=\"ds-tag ds-tag-accent\">You</span> <span class=\"ds-result ds-win\">Win</span> <span class=\"ds-result ds-loss\">Loss</span>",
+      "css": ".ds-badge,.ds-tag,.ds-result{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:inline-flex;align-items:center;white-space:nowrap}.ds-badge{height:20px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--panel-3,#282320);color:var(--muted,#a39b90)}.ds-tag{height:20px;padding:0 7px;border-radius:5px;font-size:11px;font-weight:500;background:var(--panel-3,#282320);color:var(--muted,#a39b90)}.ds-tag-accent{background:var(--gold-soft,#e8cf9a1f);color:var(--gold,#e8cf9a)}.ds-result{height:22px;padding:0 8px;border-radius:5px;font-size:12.5px;font-weight:600}.ds-win{background:#5ccb8b1f;color:var(--good,#5ccb8b)}.ds-loss{background:#ef6b611f;color:var(--bad,#ef6b61)}"
+    },
+    {
+      "name": "Panel Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The titled card: panel tone, 12px radius, hairline, ambient lift; head with a 16px title and a muted aside.",
+      "html": "<section class=\"ds-card\"><div class=\"ds-card-head\"><h2>Skill order</h2><span class=\"ds-card-aside\">1.2k matches</span></div><div class=\"ds-card-body\">Numbers are ability points in order.</div></section>",
+      "css": ".ds-card{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;width:420px;background:var(--panel,#171412);border:1px solid var(--line,#2c2723);border-radius:var(--r-card,12px);box-shadow:0 1px 2px #00000066,0 10px 28px -18px #000000cc;color:var(--text,#f4ede2);font-size:14px;line-height:1.45}.ds-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 0}.ds-card-head h2{margin:0;font-size:16px;font-weight:600}.ds-card-aside{color:var(--muted,#a39b90);font-size:12.5px}.ds-card-body{padding:14px 16px 16px}"
+    },
+    {
+      "name": "Build Item Row",
+      "kind": "custom",
+      "refersTo": "item-tile-weapon",
+      "description": "Signature row: item tile on its shop-slot colour, bold name, then win rate (green or red with %) beside its sample.",
+      "html": "<div class=\"ds-build-item\"><span class=\"ds-tile ds-weapon\"></span><span class=\"ds-item-text\"><span class=\"ds-item-name\">Headshot Booster</span><span class=\"ds-item-stats\"><span class=\"ds-good\">56.4%</span><span class=\"ds-sample\">12.3k</span></span></span></div><div class=\"ds-build-item\"><span class=\"ds-tile ds-spirit\"></span><span class=\"ds-item-text\"><span class=\"ds-item-name\">Mystic Reach</span><span class=\"ds-item-stats\"><span class=\"ds-bad\">48.1%</span><span class=\"ds-sample\">3.4k</span></span></span></div>",
+      "css": ".ds-build-item{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;align-items:center;padding:5px;width:220px;border-radius:var(--r-ctl,8px);color:var(--text,#f4ede2);transition:background-color 160ms cubic-bezier(0.22,1,0.36,1),border-color 160ms cubic-bezier(0.22,1,0.36,1),color 160ms cubic-bezier(0.22,1,0.36,1),box-shadow 160ms cubic-bezier(0.22,1,0.36,1);}.ds-build-item:hover{background:var(--panel-2,#1f1b18)}.ds-tile{display:inline-block;width:32px;height:32px;border-radius:var(--r-sm,6px);border:1px solid}.ds-weapon{background:#7a4a1c;border-color:#b4712f}.ds-spirit{background:#4b2f6b;border-color:#7b55a8}.ds-item-text{display:flex;flex-direction:column;min-width:0}.ds-item-name{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-item-stats{display:flex;gap:5px;align-items:center;font-size:11px;color:var(--muted,#a39b90);font-variant-numeric:tabular-nums}.ds-good,.ds-bad{font-size:12.5px;font-weight:600}.ds-good{color:var(--good,#5ccb8b)}.ds-bad{color:var(--bad,#ef6b61)}"
+    },
+    {
+      "name": "Note",
+      "kind": "custom",
+      "refersTo": "note",
+      "description": "Inline status line with a leading icon: gold info, amber warn, red error, always naming the next step.",
+      "html": "<div class=\"ds-note\"><svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" aria-hidden=\"true\"><path d=\"M12 11v6M12 7.5v.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span>Waiting for the live broadcast …</span></div><div class=\"ds-note ds-note-error\"><svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" aria-hidden=\"true\"><path d=\"M12 8v5M12 16.5v.5M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span>Build could not be loaded. Rate limit reached, next try in ~40 s.</span></div>",
+      "css": ".ds-note{font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin:0 0 8px;width:420px;border-radius:var(--r-ctl,8px);background:var(--panel-2,#1f1b18);border:1px solid var(--line-strong,#3d3630);color:var(--text,#f4ede2);font-size:12.5px;line-height:1.5}.ds-note svg{flex:none;margin-top:1px;color:var(--gold,#e8cf9a)}.ds-note-error{background:#ef6b6114;border-color:#ef6b6144}.ds-note-error svg{color:var(--bad,#ef6b61)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Lamplit Ledger",
+    "overview": "Statlock is the category standard, a dark esports stats dashboard, built straight and finished to the level of Blitz.gg, inside the warm desktop shell of the Deadlock Mod Manager. The ground is a warm near-black, not a cold blue-grey. Cream text and a single pale gold sit on it like lamplight on a ledger page. The system changes nothing about how the category arranges a stats dashboard. It wins on three things: density, numbers that always carry their sample, and finish in the parts nobody draws (selection, caret, scrollbar, focus ring, tabular numerals).\n\nThe density is real. One screen holds the hero header, a five-column build, matchups, skill order and both teams, with little scrolling. Hierarchy comes from tone steps, hairlines and type weight, not from whitespace or decoration. Game imagery is the only illustration: hero portraits, item tiles on their shop-slot colours, rank badges and ability icons. Each one is shown as the game supplies it.\n\nThe app has two windows that follow two motion rules. The main window moves only to confirm a change of state (160 ms on colour, border and shadow) and shimmers while it loads. The overlay window sits above a running game and never moves at all.",
+    "keyCharacteristics": [
+      "Warm near-black ground with three raised tones and two hairline strengths.",
+      "One accent, pale gold. It marks the action, the selection, the focus and the player themself.",
+      "Segoe UI throughout, in weights 400 to 700, with tabular numerals on every figure.",
+      "Every rate sits next to its sample size, and win/loss colour always comes with a number, a sign or a word.",
+      "Real game imagery is the only illustration.",
+      "Cards at 12 px, controls at 8 px, chips at 5 to 6 px, each with a 1 px hairline.",
+      "Motion is brief and functional in the main window. There is none in the overlay."
+    ],
+    "rules": [
+      {
+        "name": "The Gold Means You Rule",
+        "body": "Pale gold marks the primary action, the current selection, keyboard focus and the player themself. The S tier and the skill-order fill ramp are its only data uses. It never colours a section, a heading or decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never Alone Rule",
+        "body": "Green and red never carry meaning by themselves. A win rate shows its percentage, a delta shows its + or − sign, and a result says Win or Loss. Team colours always sit next to the team's name.",
+        "section": "colors"
+      },
+      {
+        "name": "The Team Colours Stay Home Rule",
+        "body": "Amber Hand and Sapphire Flame appear only in team heads. They are never used for an accent, a chart series or a state.",
+        "section": "colors"
+      },
+      {
+        "name": "The Number Carries Its Weight Rule",
+        "body": "Every figure uses tabular numerals, numeric table columns are right-aligned, and a rate never appears without its sample nearby. Numbers are readable without hovering. A tooltip only adds the exact count.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "One family covers the whole app. Emphasis is weight 600 to 700, never a new face, italics or gradient text. Monospace is for code only.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline First Rule",
+        "body": "Every surface has a 1px hairline. The shadow is a quiet lift for top-level cards and tiles only. Inner groupings (enemy counters, closest builds, match scoreboards) step up one tone, carry no shadow and keep their hairline.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Still Overlay Rule",
+        "body": "Nothing in the overlay animates or scrolls. Transitions and animations are forced off for every descendant. It must never cost the game a frame or the player's attention.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do put a Sample (11px Dust, compact count, full figure on hover) next to every win rate and delta.",
+      "Do use tabular numerals for every figure and right-align numeric table columns.",
+      "Do show game imagery as the game supplies it: portraits at 0.78 aspect, item tiles on their slot colours with a lighter edge, rank badges, and ability icons in circles.",
+      "Do build surfaces from tone steps plus a 1px hairline: cards at 12px with the ambient lift, controls at 8px, chips at 5 to 6px.",
+      "Do confirm an action in place: swap the icon, change the label, and for the primary copy turn Win Green for 3 seconds.",
+      "Do name loading, waiting, rate limits and errors in plain words with the next step, using Note, ErrorNote or a Skeleton.",
+      "Do keep main-window motion to 160ms on background, border, colour and shadow with `cubic-bezier(0.22, 1, 0.36, 1)`, and only under `prefers-reduced-motion: no-preference`.",
+      "Do theme the browser surfaces from the palette: gold focus outline, gold caret and accent colour, gold-tinted selection, and strong-hairline scrollbar thumb."
+    ],
+    "donts": [
+      "Don't animate, transition or scroll anything in the overlay window.",
+      "Don't let green, red, amber or sapphire carry meaning without a number, a sign or a word.",
+      "Don't use Amber Hand or Sapphire Flame anywhere but team heads.",
+      "Don't use gold as decoration or as a section colour. It means action, selection, focus or \"you\".",
+      "Don't introduce a second typeface. Cascadia Mono is for inline code only.",
+      "Don't place an uppercase label above a heading as a kicker. Labels name a group of items or a row, never a heading.",
+      "Don't put a shadowed card inside a card. Inner groupings step up one tone with no shadow.",
+      "Don't hide numbers behind hover. A tooltip may only add the exact count or a name."
+    ]
+  }
+}
