@@ -1,0 +1,472 @@
+//! Who plays in a match. Two sources, cheapest first:
+//! 1. `/v1/matches/active?account_id=…`: free, but only covers the top 200 matches.
+//! 2. `/v1/matches/demo/live/query`: SQL over the match's live broadcast. Spectating a
+//!    match is rate limited (without a key: 6/h per IP, 300/h for all keyless users), so
+//!    every roster is cached for the session and the stream is closed as soon as all
+//!    players are known.
+
+use crate::api::{ApiClient, ApiError};
+use crate::log::state::{GamePhase, GameState, MatchMode};
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use tokio::sync::{Mutex, RwLock};
+
+pub const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
+const LIVE_QUERY_PATH: &str = "/v1/matches/demo/live/query";
+const ROSTER_SQL: &str = r#"SELECT entity_index, "m_steamID", "m_iszPlayerName", "m_iTeamNum", "m_PlayerDataGlobal__m_nHeroID" FROM CCitadelPlayerController WHERE "m_steamID" IS NOT NULL"#;
+/// Rows stream every tick; past this much data the roster will not get more complete.
+const MAX_STREAM_BYTES: usize = 32 * 1024 * 1024;
+/// Keyless spectates we allow ourselves per hour (the API allows 6 per IP).
+const KEYLESS_SPECTATES_PER_HOUR: usize = 5;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterPlayer {
+    pub account_id: u64,
+    pub name: Option<String>,
+    /// 0 or 1 (the broadcast's team numbers 2 and 3 are mapped down).
+    pub team: u8,
+    pub hero_id: u32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+pub enum RosterSource {
+    ActiveMatches,
+    LiveBroadcast,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Roster {
+    pub match_id: u64,
+    pub source: RosterSource,
+    pub players: Vec<RosterPlayer>,
+    pub complete: bool,
+    pub elapsed_ms: u64,
+    pub bytes_read: usize,
+}
+
+/// What the live view shows: the tracker's latest result for the current match.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveRoster {
+    pub match_id: Option<u64>,
+    pub roster: Option<Roster>,
+    pub loading: bool,
+    pub error: Option<ApiError>,
+    pub attempts: u32,
+    /// Seconds until the next automatic attempt, if one is planned.
+    pub next_retry_s: Option<u64>,
+}
+
+#[derive(Default)]
+pub struct RosterService {
+    cache: Mutex<HashMap<u64, Roster>>,
+    /// Matches spectated in the last hour. Asking for the same match again is free: the
+    /// API serves a match spectated within the hour from its own cache.
+    spectates: Mutex<VecDeque<(Instant, u64)>>,
+    live: Mutex<LiveRoster>,
+    refresh: AtomicBool,
+}
+
+impl RosterService {
+    pub async fn roster(
+        &self,
+        api: &ApiClient,
+        match_id: u64,
+        own_account_id: Option<u64>,
+        expected_players: usize,
+    ) -> Result<Roster, ApiError> {
+        if let Some(roster) = self.cache.lock().await.get(&match_id)
+            && roster.complete
+        {
+            return Ok(roster.clone());
+        }
+
+        if let Some(account_id) = own_account_id
+            && let Some(roster) = from_active_matches(api, match_id, account_id).await?
+        {
+            self.cache.lock().await.insert(match_id, roster.clone());
+            return Ok(roster);
+        }
+
+        self.take_spectate_slot(api.has_api_key(), match_id).await?;
+        let roster = from_live_broadcast(api, match_id, expected_players, Duration::from_secs(40)).await?;
+        self.cache.lock().await.insert(match_id, roster.clone());
+        Ok(roster)
+    }
+
+    async fn take_spectate_slot(&self, has_key: bool, match_id: u64) -> Result<(), ApiError> {
+        if has_key {
+            return Ok(());
+        }
+        let mut spectates = self.spectates.lock().await;
+        let hour = Duration::from_secs(3600);
+        while spectates.front().is_some_and(|(t, _)| t.elapsed() > hour) {
+            spectates.pop_front();
+        }
+        if spectates.iter().any(|(_, id)| *id == match_id) {
+            return Ok(());
+        }
+        if spectates.len() >= KEYLESS_SPECTATES_PER_HOUR {
+            let wait = hour.saturating_sub(spectates.front().map(|(t, _)| t.elapsed()).unwrap_or_default());
+            return Err(ApiError {
+                status: Some(429),
+                message: "local spectate budget used up (5 matches per hour without API key)".into(),
+                retry_after_s: Some(wait.as_secs()),
+            });
+        }
+        spectates.push_back((Instant::now(), match_id));
+        Ok(())
+    }
+
+    pub async fn live(&self) -> LiveRoster {
+        self.live.lock().await.clone()
+    }
+
+    /// Asks the tracker for a new attempt now, even if the roster looks complete.
+    pub async fn request_refresh(&self) {
+        if let Some(match_id) = self.live.lock().await.match_id {
+            self.cache.lock().await.remove(&match_id);
+        }
+        self.refresh.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Delay before attempt `n + 1` while the roster is incomplete.
+fn retry_delay(attempts: u32) -> Duration {
+    Duration::from_secs(match attempts {
+        0..=2 => 15,
+        3..=5 => 30,
+        _ => 60,
+    })
+}
+const MAX_ATTEMPTS: u32 = 15;
+
+/// Follows the game state and keeps the live roster of the current match up to date, so
+/// every window shows the same roster without fetching it itself.
+pub async fn track(
+    service: Arc<RosterService>,
+    api: Arc<ApiClient>,
+    game: Arc<RwLock<GameState>>,
+    emit: impl Fn(&LiveRoster) + Send + 'static,
+) {
+    let mut next_try = Instant::now();
+    loop {
+        let (in_match, match_id, account_id, expected) = {
+            let g = game.read().await;
+            let in_match = matches!(g.phase, GamePhase::MatchIntro | GamePhase::InMatch);
+            let expected = if g.match_mode == MatchMode::StreetBrawl { 8 } else { 12 };
+            (in_match, g.match_id, g.local_account_id, expected)
+        };
+
+        if in_match && match_id.is_some() && service.live.lock().await.match_id != match_id {
+            let mut live = service.live.lock().await;
+            *live = LiveRoster {
+                match_id,
+                ..LiveRoster::default()
+            };
+            next_try = Instant::now();
+            emit(&live);
+        }
+
+        let manual = service.refresh.swap(false, Ordering::Relaxed);
+        let (complete, attempts) = {
+            let live = service.live.lock().await;
+            (live.roster.as_ref().is_some_and(|r| r.complete), live.attempts)
+        };
+        let due = in_match && !complete && attempts < MAX_ATTEMPTS && Instant::now() >= next_try;
+
+        if let Some(match_id) = match_id.filter(|_| in_match && (due || manual)) {
+            {
+                let mut live = service.live.lock().await;
+                live.loading = true;
+                live.next_retry_s = None;
+                emit(&live);
+            }
+            let result = service.roster(&api, match_id, account_id, expected).await;
+            let mut live = service.live.lock().await;
+            if live.match_id == Some(match_id) {
+                live.loading = false;
+                live.attempts += 1;
+                let mut delay = retry_delay(live.attempts);
+                match result {
+                    Ok(roster) => {
+                        // A later, smaller answer must not replace a fuller one.
+                        let keep_old = live
+                            .roster
+                            .as_ref()
+                            .is_some_and(|old| old.players.len() > roster.players.len());
+                        if !keep_old {
+                            live.roster = Some(roster);
+                        }
+                        live.error = None;
+                    }
+                    Err(error) => {
+                        if let Some(wait) = error.retry_after_s {
+                            delay = delay.max(Duration::from_secs(wait));
+                        }
+                        live.error = Some(error);
+                    }
+                }
+                let complete = live.roster.as_ref().is_some_and(|r| r.complete);
+                live.next_retry_s = (!complete && live.attempts < MAX_ATTEMPTS).then_some(delay.as_secs());
+                next_try = Instant::now() + delay;
+                emit(&live);
+            }
+        }
+
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
+pub fn account_id_from_steam_id64(steam_id: u64) -> Option<u64> {
+    steam_id.checked_sub(STEAM_ID64_BASE).filter(|id| *id > 0)
+}
+
+async fn from_active_matches(
+    api: &ApiClient,
+    match_id: u64,
+    account_id: u64,
+) -> Result<Option<Roster>, ApiError> {
+    let started = Instant::now();
+    let body = api
+        .get_json(&format!("/v1/matches/active?account_id={account_id}"))
+        .await?;
+    let Some(found) = body
+        .as_array()
+        .and_then(|matches| matches.iter().find(|m| m["match_id"].as_u64() == Some(match_id)))
+    else {
+        return Ok(None);
+    };
+    let players: Vec<RosterPlayer> = found["players"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            Some(RosterPlayer {
+                account_id: p["account_id"].as_u64()?,
+                name: None,
+                team: p["team"].as_u64().unwrap_or(0) as u8,
+                hero_id: p["hero_id"].as_u64().unwrap_or(0) as u32,
+            })
+        })
+        .collect();
+    Ok(Some(Roster {
+        match_id,
+        source: RosterSource::ActiveMatches,
+        complete: !players.is_empty(),
+        players,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+        bytes_read: 0,
+    }))
+}
+
+/// Streams the live roster query until `expected_players` players with a hero are known,
+/// the stream ends, or `timeout` passes. Returns what was collected.
+pub async fn from_live_broadcast(
+    api: &ApiClient,
+    match_id: u64,
+    expected_players: usize,
+    timeout: Duration,
+) -> Result<Roster, ApiError> {
+    api.check_blocked(LIVE_QUERY_PATH).await?;
+    let started = Instant::now();
+    let url = format!(
+        "{LIVE_QUERY_PATH}?match_id={match_id}&query={}",
+        encode_query_value(ROSTER_SQL)
+    );
+    let mut response = api
+        .request(&url)
+        .header(reqwest::header::ACCEPT, "text/event-stream")
+        .send()
+        .await
+        .map_err(|error| ApiError::new(format!("network: {error}")))?;
+
+    let status = response.status();
+    if !status.is_success() {
+        let retry = crate::api::retry_after(&response);
+        if matches!(status.as_u16(), 429 | 503) {
+            api.block(LIVE_QUERY_PATH, Duration::from_secs(retry.unwrap_or(60))).await;
+        }
+        let text = response.text().await.unwrap_or_default();
+        return Err(ApiError {
+            status: Some(status.as_u16()),
+            message: text.chars().take(300).collect(),
+            retry_after_s: retry,
+        });
+    }
+
+    let mut parser = SseRosterParser::default();
+    let mut bytes_read = 0usize;
+    loop {
+        if parser.complete(expected_players) || bytes_read > MAX_STREAM_BYTES {
+            break;
+        }
+        let remaining = timeout.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            break;
+        }
+        match tokio::time::timeout(remaining, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => {
+                bytes_read += chunk.len();
+                parser.push(&String::from_utf8_lossy(&chunk));
+                if let Some(error) = parser.error.take() {
+                    return Err(error);
+                }
+            }
+            // End of stream or timeout: return what is known.
+            Ok(Ok(None)) | Err(_) => break,
+            Ok(Err(error)) => return Err(ApiError::new(format!("stream: {error}"))),
+        }
+    }
+    // Dropping the response closes the stream, which frees the server-side query slot.
+    drop(response);
+
+    let players = parser.players();
+    Ok(Roster {
+        match_id,
+        source: RosterSource::LiveBroadcast,
+        complete: parser.complete(expected_players),
+        players,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+        bytes_read,
+    })
+}
+
+/// Collects `data:` rows of the live query, keyed by controller entity, latest row wins.
+#[derive(Default)]
+pub struct SseRosterParser {
+    buffer: String,
+    event: String,
+    data: String,
+    by_entity: BTreeMap<i64, RosterPlayer>,
+    pub error: Option<ApiError>,
+}
+
+impl SseRosterParser {
+    pub fn push(&mut self, text: &str) {
+        self.buffer.push_str(text);
+        while let Some(pos) = self.buffer.find('\n') {
+            let line: String = self.buffer.drain(..=pos).collect();
+            let line = line.trim_end_matches(['\r', '\n']);
+            if line.is_empty() {
+                self.dispatch();
+            } else if let Some(value) = line.strip_prefix("event:") {
+                self.event = value.trim().to_string();
+            } else if let Some(value) = line.strip_prefix("data:") {
+                if !self.data.is_empty() {
+                    self.data.push('\n');
+                }
+                self.data.push_str(value.trim_start());
+            }
+        }
+    }
+
+    fn dispatch(&mut self) {
+        let event = std::mem::take(&mut self.event);
+        let data = std::mem::take(&mut self.data);
+        if data.is_empty() {
+            return;
+        }
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&data) else {
+            return;
+        };
+        if event == "error" {
+            self.error = Some(ApiError {
+                status: value["status"].as_u64().map(|s| s as u16),
+                message: value["error"].as_str().unwrap_or("live query failed").to_string(),
+                retry_after_s: None,
+            });
+            return;
+        }
+        if !event.is_empty() && event != "message" && event != "row" {
+            return;
+        }
+        let (Some(entity), Some(steam_id)) = (value["entity_index"].as_i64(), value["m_steamID"].as_u64())
+        else {
+            return;
+        };
+        let Some(account_id) = account_id_from_steam_id64(steam_id) else {
+            return; // bots have no Steam id
+        };
+        let team_num = value["m_iTeamNum"].as_u64().unwrap_or(0);
+        self.by_entity.insert(
+            entity,
+            RosterPlayer {
+                account_id,
+                name: value["m_iszPlayerName"].as_str().map(str::to_string),
+                team: if team_num == 3 { 1 } else { 0 },
+                hero_id: value["m_PlayerDataGlobal__m_nHeroID"].as_u64().unwrap_or(0) as u32,
+            },
+        );
+    }
+
+    pub fn complete(&self, expected_players: usize) -> bool {
+        let with_hero = self.by_entity.values().filter(|p| p.hero_id > 0).count();
+        expected_players > 0 && with_hero >= expected_players
+    }
+
+    pub fn players(&self) -> Vec<RosterPlayer> {
+        let mut players: Vec<_> = self.by_entity.values().cloned().collect();
+        players.sort_by_key(|p| (p.team, p.account_id));
+        players
+    }
+}
+
+/// Percent-encodes a query string value (RFC 3986 unreserved characters stay).
+pub fn encode_query_value(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() * 3);
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(byte as char),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collects_players_and_keeps_the_latest_row() {
+        let mut parser = SseRosterParser::default();
+        parser.push("data: {\"entity_index\":1,\"m_steamID\":76561198000000001,\"m_iszPlayerName\":\"a\",\"m_iTeamNum\":2,\"m_PlayerDataGlobal__m_nHeroID\":0}\n\n");
+        parser.push("data: {\"entity_index\":1,\"m_steamID\":76561198000000001,\"m_iszPlayerName\":\"a\",\"m_iTeamNum\":2,\"m_PlayerDataGlobal__m_nHer");
+        parser.push("oID\":7}\n\ndata: {\"entity_index\":2,\"m_steamID\":76561198000000002,\"m_iszPlayerName\":\"b\",\"m_iTeamNum\":3,\"m_PlayerDataGlobal__m_nHeroID\":13}\n\n");
+        let players = parser.players();
+        assert_eq!(players.len(), 2);
+        assert_eq!(players[0].hero_id, 7);
+        assert_eq!(players[0].team, 0);
+        assert_eq!(players[1].team, 1);
+        assert_eq!(players[0].account_id, 76561198000000001 - STEAM_ID64_BASE);
+        assert!(parser.complete(2));
+        assert!(!parser.complete(12));
+    }
+
+    #[test]
+    fn surfaces_error_events() {
+        let mut parser = SseRosterParser::default();
+        parser.push("event: error\ndata: {\"status\":400,\"error\":\"bad query\"}\n\n");
+        let error = parser.error.take().expect("error event");
+        assert_eq!(error.status, Some(400));
+        assert_eq!(error.message, "bad query");
+    }
+
+    #[test]
+    fn ignores_bots_without_steam_id() {
+        let mut parser = SseRosterParser::default();
+        parser.push("data: {\"entity_index\":5,\"m_steamID\":0,\"m_iTeamNum\":2,\"m_PlayerDataGlobal__m_nHeroID\":3}\n\n");
+        assert!(parser.players().is_empty());
+    }
+
+    #[test]
+    fn encodes_sql_for_the_query_string() {
+        assert_eq!(encode_query_value("a b\"=*"), "a%20b%22%3D%2A");
+    }
+}

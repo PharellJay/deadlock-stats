@@ -1,0 +1,46 @@
+import { useQuery } from "@tanstack/react-query";
+import { z } from "zod";
+import { apiGet, counterRowSchema, heroStatsRowSchema, query, synergyRowSchema } from "./api";
+
+const HOUR = 3600;
+
+/** Rounded to the hour so repeated requests hit the cache. */
+export function sinceDays(days: number): number {
+  const now = Math.floor(Date.now() / 1000 / HOUR) * HOUR;
+  return now - days * 24 * HOUR;
+}
+
+export type Filters = { days: number; minBadge: number | null; maxBadge: number | null };
+export const defaultFilters: Filters = { days: 14, minBadge: null, maxBadge: null };
+
+export function filterParams(f: Filters) {
+  return {
+    min_unix_timestamp: sinceDays(f.days),
+    min_average_badge: f.minBadge ?? undefined,
+    max_average_badge: f.maxBadge ?? undefined,
+  };
+}
+
+export function useHeroStats(filters: Filters) {
+  return useQuery({
+    queryKey: ["hero-stats", filters],
+    queryFn: () => apiGet(`/v1/analytics/hero-stats${query(filterParams(filters))}`, z.array(heroStatsRowSchema)),
+  });
+}
+
+// The counter and synergy endpoints have no hero filter; one answer serves every hero.
+export function useCounters(filters: Filters) {
+  return useQuery({
+    queryKey: ["hero-counters", filters],
+    queryFn: () =>
+      apiGet(`/v1/analytics/hero-counter-stats${query({ ...filterParams(filters), min_matches: 100 })}`, z.array(counterRowSchema)),
+  });
+}
+
+export function useSynergies(filters: Filters) {
+  return useQuery({
+    queryKey: ["hero-synergies", filters],
+    queryFn: () =>
+      apiGet(`/v1/analytics/hero-synergy-stats${query({ ...filterParams(filters), min_matches: 100 })}`, z.array(synergyRowSchema)),
+  });
+}

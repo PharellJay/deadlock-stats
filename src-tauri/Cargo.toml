@@ -1,0 +1,30 @@
+[package]
+name = "deadlock-companion"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Deadlock companion app: meta stats, player profiles and live match info"
+default-run = "deadlock-companion"
+
+[lib]
+name = "companion_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "deadlock-companion"
+path = "src/main.rs"
+
+[[bin]]
+name = "roster_spike"
+path = "src/bin/roster_spike.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+reqwest = { version = "0.12", features = ["json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }

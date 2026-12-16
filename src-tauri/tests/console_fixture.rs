@@ -1,0 +1,83 @@
+//! Replays a whole session (menu → queue → match with id → post-match → hideout) line by
+//! line, then through the file follower in uneven chunks, and checks every phase.
+
+use companion_lib::log::state::{GamePhase, MatchMode};
+use companion_lib::log::watcher::LogFollower;
+use std::io::Write;
+
+const FIXTURE: &str = include_str!("fixtures/console_session.log");
+
+/// Feeds the fixture up to (and including) the first line containing `marker`.
+fn follower_until(marker: &str) -> LogFollower {
+    let mut follower = LogFollower::new();
+    for line in FIXTURE.lines() {
+        follower.feed_text(&format!("{line}\n"));
+        if line.contains(marker) {
+            return follower;
+        }
+    }
+    panic!("marker not in fixture: {marker}");
+}
+
+#[test]
+fn session_walks_through_every_phase() {
+    let f = follower_until("Map: \"dl_hideout\"");
+    assert_eq!(f.state.phase, GamePhase::Hideout);
+    assert_eq!(f.state.local_account_id, Some(411_314_128));
+
+    let f = follower_until("StartMatchmaking");
+    assert_eq!(f.state.phase, GamePhase::InQueue);
+
+    let f = follower_until("for Match 81374442 created");
+    assert_eq!(f.state.phase, GamePhase::MatchIntro);
+    assert_eq!(f.state.match_id, Some(81_374_442));
+
+    let f = follower_until("Players: 12");
+    assert_eq!(f.state.match_mode, MatchMode::Unranked);
+
+    let f = follower_until("inferno.vmdl");
+    assert_eq!(f.state.hero_key.as_deref(), Some("inferno"));
+
+    let f = follower_until("GameInProgress");
+    assert_eq!(f.state.phase, GamePhase::InMatch);
+    assert_eq!(f.state.match_id, Some(81_374_442));
+
+    let mut f = follower_until("destroyed");
+    assert_eq!(f.state.phase, GamePhase::PostMatch);
+    assert_eq!(f.take_ended_match(), Some(81_374_442));
+
+    let mut f = LogFollower::new();
+    f.feed_text(FIXTURE);
+    assert_eq!(f.state.phase, GamePhase::Hideout);
+}
+
+#[test]
+fn follower_reads_appended_chunks_from_disk() {
+    let dir = std::env::temp_dir().join(format!("companion-fixture-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("console.log");
+    let mut file = std::fs::File::create(&path).unwrap();
+    let mut follower = LogFollower::new();
+
+    // Split mid-line on purpose: the follower must wait for the rest.
+    let split = FIXTURE.find("for Match 81374442 created").unwrap() + 10;
+    file.write_all(&FIXTURE.as_bytes()[..split]).unwrap();
+    file.flush().unwrap();
+    follower.poll(&path).unwrap();
+    assert_eq!(follower.state.phase, GamePhase::InQueue);
+    assert_eq!(follower.state.match_id, None);
+
+    file.write_all(&FIXTURE.as_bytes()[split..]).unwrap();
+    file.flush().unwrap();
+    assert!(follower.poll(&path).unwrap());
+    assert_eq!(follower.state.phase, GamePhase::Hideout);
+
+    // A rewritten (shorter) log starts a new session.
+    drop(file);
+    std::fs::write(&path, "12/15 19:00:00 [Client] Map: \"dl_hideout\"\n").unwrap();
+    follower.poll(&path).unwrap();
+    assert_eq!(follower.state.phase, GamePhase::Hideout);
+    assert_eq!(follower.state.match_id, None);
+
+    std::fs::remove_dir_all(&dir).ok();
+}

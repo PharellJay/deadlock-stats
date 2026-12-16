@@ -1,0 +1,47 @@
+// Run with: pnpm test:web (Node's own test runner, no extra dependency).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildCode, encodeHeroBuild, zstdStoredFrame } from "../src/lib/buildCode.ts";
+
+const sample = {
+  heroId: 25,
+  name: "Warden vs this team (Companion)",
+  description: "Counters vs Haze, Lash. ÄÖÜ ✓",
+  categories: [
+    { name: "#Citadel_HeroBuilds_Lane", width: 340, height: 284, mods: [{ abilityId: 3077079169, annotation: "~8 min · 56.5% WR" }, { abilityId: 3331811235 }] },
+    { name: "Counter", width: 520, height: 164, mods: [{ abilityId: 2152872419, annotation: "+9.1 vs Haze" }] },
+    { name: "Optional", width: 520, height: 164, optional: true, mods: [{ abilityId: 3862866912 }] },
+  ],
+};
+
+// Checked with Python's zstd decoder and protoc against CMsgHeroBuild
+// (SteamDatabase/GameTracking-Deadlock, citadel_gcmessages_common.proto).
+const GOLDEN = "KLUv/aDpAAAASQcACAEQGSCQ4YbZBiofV2FyZGVuIHZzIHRoaXMgdGVhbSAoQ29tcGFuaW9uKTIiQ291bnRlcnMgdnMgSGF6ZSwgTGFzaC4gw4TDlsOcIOKckzgAUpUBCkgKGgiBgaK7CxISfjggbWluIMK3IDU2LjUlIFdSCgYIo8/dtAwSGCNDaXRhZGVsX0hlcm9CdWlsZHNfTGFuZSUAAKpDLQAAjkMKKQoUCOPzyIIIEgwrOS4xIHZzIEhhemUSB0NvdW50ZXIlAAACRC0AACRDCh4KBgjg1/qxDhIIT3B0aW9uYWwlAAACRC0AACRDMAE=";
+
+test("matches the code verified with zstd and protoc", () => {
+  assert.equal(buildCode(sample, 1797370000), GOLDEN);
+});
+
+test("zstd frame: magic, content size, one raw last block", () => {
+  const payload = Uint8Array.from([1, 2, 3, 250]);
+  const frame = zstdStoredFrame(payload);
+  assert.deepEqual([...frame.slice(0, 4)], [0x28, 0xb5, 0x2f, 0xfd]);
+  assert.equal(frame[4], 0xa0);
+  assert.deepEqual([...frame.slice(5, 9)], [4, 0, 0, 0]);
+  const header = frame[9] | (frame[10] << 8) | (frame[11] << 16);
+  assert.equal(header & 1, 1, "last block");
+  assert.equal((header >> 1) & 3, 0, "raw block");
+  assert.equal(header >> 3, 4, "block size");
+  assert.deepEqual([...frame.slice(12)], [...payload]);
+});
+
+test("hero_build_id is set, the game rejects 0", () => {
+  const bytes = encodeHeroBuild(sample, 1);
+  assert.deepEqual([...bytes.slice(0, 2)], [0x08, 0x01]);
+});
+
+test("item ids above 2^31 encode as unsigned varints", () => {
+  const bytes = encodeHeroBuild({ heroId: 1, name: "x", categories: [{ name: "c", width: 1, height: 1, mods: [{ abilityId: 4294967295 }] }] }, 1);
+  const hex = Buffer.from(bytes).toString("hex");
+  assert.ok(hex.includes("08ffffffff0f"), hex);
+});

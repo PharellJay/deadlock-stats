@@ -1,0 +1,307 @@
+import { invoke } from "@tauri-apps/api/core";
+import { z } from "zod";
+
+export type ApiError = { status?: number | null; message: string; retryAfterS?: number | null };
+
+export class ApiCallError extends Error {
+  readonly status: number | null;
+  readonly retryAfterS: number | null;
+  constructor(error: ApiError) {
+    super(error.message);
+    this.status = error.status ?? null;
+    this.retryAfterS = error.retryAfterS ?? null;
+  }
+}
+
+function toError(raw: unknown): Error {
+  if (raw && typeof raw === "object" && "message" in raw) return new ApiCallError(raw as ApiError);
+  return new Error(String(raw));
+}
+
+/** GET a Deadlock API path through the Rust client (cache, rate limits, optional key). */
+export async function apiGet<T>(path: string, schema: z.ZodType<T>): Promise<T> {
+  let raw: unknown;
+  try {
+    raw = await invoke("api_get", { path });
+  } catch (error) {
+    throw toError(error);
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(`Unexpected response from ${path.split("?")[0]}: ${parsed.error.issues[0]?.message ?? ""}`);
+  }
+  return parsed.data;
+}
+
+export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    throw toError(error);
+  }
+}
+
+export function query(params: Record<string, string | number | undefined | null>): string {
+  const parts = Object.entries(params)
+    .filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+  return parts.length ? `?${parts.join("&")}` : "";
+}
+
+// Schemas: only the fields the UI uses; everything else passes through untouched.
+const num = z.number();
+const optNum = z.number().nullish();
+
+export const heroSchema = z.object({
+  id: num,
+  name: z.string(),
+  class_name: z.string(),
+  hero_type: z.string().nullish(),
+  player_selectable: z.boolean().nullish(),
+  disabled: z.boolean().nullish(),
+  in_development: z.boolean().nullish(),
+  images: z
+    .object({
+      icon_image_small: z.string().nullish(),
+      icon_hero_card: z.string().nullish(),
+      minimap_image: z.string().nullish(),
+      top_bar_vertical_image: z.string().nullish(),
+    })
+    .loose(),
+});
+export type Hero = z.infer<typeof heroSchema>;
+
+export const itemSchema = z
+  .object({
+    id: num,
+    name: z.string().nullish(),
+    class_name: z.string().nullish(),
+    type: z.string().nullish(),
+    item_slot_type: z.string().nullish(),
+    item_tier: optNum,
+    cost: optNum,
+    shop_image: z.string().nullish(),
+    image: z.string().nullish(),
+    shopable: z.boolean().nullish(),
+  })
+  .loose();
+export type Item = z.infer<typeof itemSchema>;
+
+export const rankSchema = z.object({
+  tier: num,
+  name: z.string(),
+  color: z.string().nullish(),
+  images: z.record(z.string(), z.string()).nullish(),
+});
+export type Rank = z.infer<typeof rankSchema>;
+
+export const heroStatsRowSchema = z.object({ hero_id: num, wins: num, losses: num, matches: num }).loose();
+export type HeroStatsRow = z.infer<typeof heroStatsRowSchema>;
+
+export const counterRowSchema = z.object({
+  hero_id: num,
+  enemy_hero_id: num,
+  wins: num,
+  matches_played: num,
+});
+export const synergyRowSchema = z.object({ hero_id1: num, hero_id2: num, wins: num, matches_played: num });
+export const itemStatsRowSchema = z
+  .object({ item_id: num, wins: num, losses: num, matches: num, players: optNum, avg_buy_time_s: optNum, sold: optNum })
+  .loose();
+export type ItemStatsRow = z.infer<typeof itemStatsRowSchema>;
+
+export const heroBuildStatsSchema = z.object({ hero_id: num, hero_build_id: num, wins: num, losses: num, matches: num, players: optNum }).loose();
+export type HeroBuildStats = z.infer<typeof heroBuildStatsSchema>;
+
+export const buildSearchSchema = z.object({
+  hero_build: z
+    .object({
+      hero_id: num,
+      hero_build_id: num,
+      author_account_id: optNum,
+      name: z.string().nullish(),
+      version: optNum,
+      last_updated_timestamp: optNum,
+      details: z
+        .object({
+          mod_categories: z
+            .array(z.object({ name: z.string().nullish(), mods: z.array(z.object({ ability_id: num }).loose()).nullish() }).loose())
+            .nullish(),
+        })
+        .loose()
+        .nullish(),
+    })
+    .loose(),
+}).loose();
+export type BuildSearch = z.infer<typeof buildSearchSchema>;
+
+export const mateStatsSchema = z.object({ mate_id: num, wins: num, matches_played: num }).loose();
+export const enemyStatsSchema = z.object({ enemy_id: num, wins: num, matches_played: num }).loose();
+
+/** `GET /v1/matches/metadata` (bulk): teams are "Team0"/"Team1", times are UTC strings. */
+export const bulkPlayerSchema = z
+  .object({
+    account_id: num,
+    hero_id: num,
+    team: z.string(),
+    kills: optNum,
+    deaths: optNum,
+    assists: optNum,
+    net_worth: optNum,
+    last_hits: optNum,
+    denies: optNum,
+    player_level: optNum,
+    mvp_rank: optNum,
+  })
+  .loose();
+export const bulkMatchSchema = z
+  .object({
+    match_id: num,
+    start_time: z.string(),
+    winning_team: z.string().nullish(),
+    duration_s: optNum,
+    match_mode: z.string().nullish(),
+    players: z.array(bulkPlayerSchema).nullish(),
+  })
+  .loose();
+export type BulkMatch = z.infer<typeof bulkMatchSchema>;
+export type BulkPlayer = z.infer<typeof bulkPlayerSchema>;
+
+/** `GET /v1/matches/{id}/metadata`: full post-match data, only the parts the app shows. */
+const metaItemSchema = z.object({ game_time_s: num, item_id: num, sold_time_s: optNum, upgrade_id: optNum }).loose();
+export const matchMetadataSchema = z
+  .object({
+    match_info: z
+      .object({
+        match_id: num,
+        start_time: num,
+        duration_s: num,
+        winning_team: num,
+        players: z.array(
+          z
+            .object({
+              account_id: num,
+              hero_id: num,
+              team: num,
+              kills: num,
+              deaths: num,
+              assists: num,
+              net_worth: num,
+              last_hits: optNum,
+              denies: optNum,
+              level: optNum,
+              items: z.array(metaItemSchema).nullish(),
+            })
+            .loose(),
+        ),
+      })
+      .loose(),
+  })
+  .loose();
+export type MatchMetadata = z.infer<typeof matchMetadataSchema>;
+
+export const steamProfileSchema = z.object({
+  account_id: num,
+  personaname: z.string().nullish(),
+  avatarmedium: z.string().nullish(),
+  avatar: z.string().nullish(),
+  countrycode: z.string().nullish(),
+  matches_played_last_30d: optNum,
+  last_team_avg_badge: optNum,
+});
+export type SteamProfile = z.infer<typeof steamProfileSchema>;
+
+export const playerRankSchema = z.object({
+  badge: optNum,
+  rank: optNum,
+  subrank: optNum,
+  last_match: z.unknown().optional(),
+});
+export type PlayerRank = z.infer<typeof playerRankSchema>;
+
+export const matchHistorySchema = z.object({
+  match_id: num,
+  hero_id: num,
+  start_time: num,
+  match_duration_s: num,
+  match_result: num,
+  player_team: num,
+  player_kills: num,
+  player_deaths: num,
+  player_assists: num,
+  net_worth: num,
+  match_mode: optNum,
+  game_mode: optNum,
+});
+export type MatchHistoryEntry = z.infer<typeof matchHistorySchema>;
+
+export const playerHeroStatsSchema = z
+  .object({ account_id: num, hero_id: num, matches_played: num, wins: num, kills: num, deaths: num, assists: num })
+  .loose();
+export type PlayerHeroStats = z.infer<typeof playerHeroStatsSchema>;
+
+// Live data from the Rust side.
+export const gamePhases = [
+  "NotRunning",
+  "MainMenu",
+  "Hideout",
+  "PartyHideout",
+  "InQueue",
+  "MatchIntro",
+  "InMatch",
+  "PostMatch",
+  "Spectating",
+] as const;
+export type GamePhase = (typeof gamePhases)[number];
+
+export type GameState = {
+  phase: GamePhase;
+  matchMode: string;
+  heroKey: string | null;
+  partySize: number;
+  mapName: string | null;
+  matchId: number | null;
+  localAccountId: number | null;
+  matchStartTime: number | null;
+  queueStartTime: number | null;
+  playerCount: number;
+  botCount: number;
+};
+
+export type RosterPlayer = { accountId: number; name: string | null; team: number; heroId: number };
+export type LiveRoster = {
+  matchId: number | null;
+  roster: Roster | null;
+  loading: boolean;
+  error: ApiError | null;
+  attempts: number;
+  nextRetryS: number | null;
+};
+export type LocalMatch = {
+  matchId: number;
+  accountId: number | null;
+  heroKey: string | null;
+  matchMode: string;
+  startedAt: number | null;
+  endedAt: number;
+  known: boolean;
+  reports: number;
+};
+export type Roster = {
+  matchId: number;
+  source: "ActiveMatches" | "LiveBroadcast";
+  players: RosterPlayer[];
+  complete: boolean;
+  elapsedMs: number;
+  bytesRead: number;
+};
+
+export type SettingsView = {
+  gamePath: string | null;
+  detectedGamePath: string | null;
+  effectiveGamePath: string | null;
+  consoleLogPath: string | null;
+  consoleLogExists: boolean;
+  apiKeySet: boolean;
+  reportMatches: boolean;
+};

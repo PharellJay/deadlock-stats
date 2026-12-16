@@ -1,0 +1,497 @@
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { z } from "zod";
+import {
+  apiGet,
+  buildSearchSchema,
+  heroBuildStatsSchema,
+  itemStatsRowSchema,
+  query,
+  type Item,
+  type ItemStatsRow,
+} from "./api";
+import { indexById, shopItems, useItems } from "./assets";
+import { filterParams, sinceDays, useCounters, useHeroStats, useSynergies, type Filters } from "./filters";
+import { wilsonLower } from "./format";
+
+/**
+ * An item's win rate depends heavily on when it was bought: late items look great because
+ * whoever can afford them is already winning. Items are therefore compared only with
+ * other purchases of the same game phase.
+ */
+export const PHASES = [
+  { id: "early", label: "Early", range: "0–10 min", min: 0, max: 600 },
+  { id: "mid", label: "Mid", range: "10–25 min", min: 600, max: 1500 },
+  { id: "late", label: "Late", range: "25+ min", min: 1500, max: undefined },
+] as const;
+export type PhaseId = (typeof PHASES)[number]["id"];
+
+export type RatedItem = {
+  item: Item;
+  wins: number;
+  matches: number;
+  winRate: number;
+  /** Win rate minus the phase average, in percentage points / 100. */
+  delta: number;
+  /** Share of this hero's matches in which the item was bought in this phase. */
+  pickRate: number;
+  avgBuyS: number | null;
+  score: number;
+};
+
+export type PhaseBuild = { phase: (typeof PHASES)[number]; core: RatedItem[]; situational: RatedItem[]; average: number };
+
+function itemStats(params: Record<string, string | number | undefined>) {
+  return apiGet(`/v1/analytics/item-stats${query(params)}`, z.array(itemStatsRowSchema));
+}
+
+function rate(rows: ItemStatsRow[], itemById: Map<number, Item>, heroMatches: number) {
+  const known = rows.filter((r) => itemById.has(r.item_id) && r.matches > 0);
+  const wins = known.reduce((sum, r) => sum + r.wins, 0);
+  const total = known.reduce((sum, r) => sum + r.matches, 0);
+  const average = total ? wins / total : 0.5;
+  const rated: RatedItem[] = known.map((r) => {
+    const winRate = r.wins / r.matches;
+    return {
+      item: itemById.get(r.item_id) as Item,
+      wins: r.wins,
+      matches: r.matches,
+      winRate,
+      delta: winRate - average,
+      pickRate: heroMatches ? r.matches / heroMatches : 0,
+      avgBuyS: r.avg_buy_time_s ?? null,
+      score: wilsonLower(r.wins, r.matches) - average,
+    };
+  });
+  return { rated, average };
+}
+
+/** Core and situational items per game phase for one hero. */
+export function usePhaseBuild(heroId: number | null, filters: Filters) {
+  const items = useItems();
+  const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
+  const heroStats = useHeroStats(filters);
+  const heroMatches = heroStats.data?.find((r) => r.hero_id === heroId)?.matches ?? 0;
+
+  const results = useQueries({
+    queries: PHASES.map((phase) => ({
+      queryKey: ["item-phase", heroId, phase.id, filters],
+      enabled: heroId != null,
+      queryFn: () =>
+        itemStats({
+          ...filterParams(filters),
+          hero_id: heroId ?? undefined,
+          min_bought_at_s: phase.min || undefined,
+          max_bought_at_s: phase.max,
+          min_matches: 30,
+        }),
+    })),
+  });
+
+  const phases: PhaseBuild[] = useMemo(
+    () =>
+      PHASES.map((phase, i) => {
+        const { rated, average } = rate(results[i]?.data ?? [], itemById, heroMatches);
+        const core = rated
+          .filter((r) => r.pickRate >= 0.12)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 6);
+        const coreIds = new Set(core.map((r) => r.item.id));
+        const situational = rated
+          .filter((r) => !coreIds.has(r.item.id) && r.pickRate >= 0.02 && r.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 6);
+        return { phase, core, situational, average };
+      }),
+    [results.map((r) => r.dataUpdatedAt).join(), itemById, heroMatches],
+  );
+
+  return {
+    phases,
+    isPending: heroId != null && (items.isPending || heroStats.isPending || results.some((r) => r.isPending)),
+    error: items.error ?? heroStats.error ?? results.find((r) => r.error)?.error ?? null,
+  };
+}
+
+export type CounterItem = RatedItem & { baseline: number; bestAgainst: number | null; bestDelta: number };
+export type EnemyCounters = { heroId: number; items: { item: Item; delta: number; matches: number }[] };
+
+/**
+ * Items that win more often than usual when these enemies are on the other team. One
+ * request per enemy: the API's "any of these enemies" filter would match nearly every
+ * game once five or six heroes are selected.
+ */
+export function useCounterItems(heroId: number | null, enemyIds: number[], filters: Filters) {
+  const items = useItems();
+  const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
+  const heroStats = useHeroStats(filters);
+  const heroMatches = heroStats.data?.find((r) => r.hero_id === heroId)?.matches ?? 0;
+  const enemies = [...new Set(enemyIds)].sort((a, b) => a - b);
+
+  const baseline = useQuery({
+    queryKey: ["item-base", heroId, filters],
+    enabled: heroId != null,
+    queryFn: () => itemStats({ ...filterParams(filters), hero_id: heroId ?? undefined, min_matches: 50 }),
+  });
+  const perEnemy = useQueries({
+    queries: enemies.map((enemy) => ({
+      queryKey: ["item-vs", heroId, enemy, filters],
+      enabled: heroId != null,
+      queryFn: () =>
+        itemStats({ ...filterParams(filters), hero_id: heroId ?? undefined, enemy_hero_ids: enemy, min_matches: 20 }),
+    })),
+  });
+
+  const { counterItems, byEnemy } = useMemo(() => {
+    const empty = { counterItems: [] as CounterItem[], byEnemy: [] as EnemyCounters[] };
+    if (!baseline.data || enemies.length === 0) return empty;
+    const base = new Map(baseline.data.map((r) => [r.item_id, r]));
+    const acc = new Map<number, { wins: number; matches: number; weighted: number; best: number | null; bestDelta: number }>();
+    const byEnemy: EnemyCounters[] = [];
+    perEnemy.forEach((result, i) => {
+      const enemy = enemies[i];
+      if (enemy == null) return;
+      const mine: EnemyCounters["items"] = [];
+      for (const row of result.data ?? []) {
+        const b = base.get(row.item_id);
+        const item = itemById.get(row.item_id);
+        if (!b || b.matches < 100 || !item) continue;
+        const delta = row.wins / row.matches - b.wins / b.matches;
+        const entry = acc.get(row.item_id) ?? { wins: 0, matches: 0, weighted: 0, best: null, bestDelta: -1 };
+        entry.wins += row.wins;
+        entry.matches += row.matches;
+        entry.weighted += delta * row.matches;
+        if (delta > entry.bestDelta && row.matches >= 100) {
+          entry.best = enemy;
+          entry.bestDelta = delta;
+        }
+        acc.set(row.item_id, entry);
+        if (row.matches >= 150 && delta >= 0.01) mine.push({ item, delta, matches: row.matches });
+      }
+      // Shrink small samples toward zero, so a few lucky games don't top the list.
+      const shrunk = (x: { delta: number; matches: number }) => x.delta * (x.matches / (x.matches + 300));
+      byEnemy.push({ heroId: enemy, items: mine.sort((x, y) => shrunk(y) - shrunk(x)).slice(0, 3) });
+    });
+    const out: CounterItem[] = [];
+    for (const [itemId, entry] of acc) {
+      const b = base.get(itemId);
+      if (!b || entry.matches < 300) continue;
+      const delta = entry.weighted / entry.matches;
+      const pickRate = heroMatches ? b.matches / heroMatches : 0;
+      if (pickRate < 0.02) continue;
+      out.push({
+        item: itemById.get(itemId) as Item,
+        wins: entry.wins,
+        matches: entry.matches,
+        winRate: entry.wins / entry.matches,
+        delta,
+        pickRate,
+        avgBuyS: b.avg_buy_time_s ?? null,
+        score: delta * (entry.matches / (entry.matches + 600)),
+        baseline: b.wins / b.matches,
+        bestAgainst: entry.best,
+        bestDelta: entry.bestDelta,
+      });
+    }
+    return {
+      counterItems: out.filter((r) => r.score > 0.0005).sort((a, b) => b.score - a.score).slice(0, 8),
+      byEnemy,
+    };
+  }, [baseline.data, perEnemy.map((r) => r.dataUpdatedAt).join(), itemById, heroMatches, enemies.join()]);
+
+  return {
+    counterItems,
+    byEnemy,
+    isPending: heroId != null && enemies.length > 0 && (baseline.isPending || perEnemy.some((r) => r.isPending)),
+    error: baseline.error ?? perEnemy.find((r) => r.error)?.error ?? null,
+  };
+}
+
+/** Win rate of `heroId` against each enemy and with each ally. */
+export function useMatchups(heroId: number | null, enemyIds: number[], allyIds: number[], filters: Filters) {
+  const counters = useCounters(filters);
+  const synergies = useSynergies(filters);
+  const vs = useMemo(
+    () =>
+      enemyIds.map((enemy) => {
+        const row = counters.data?.find((r) => r.hero_id === heroId && r.enemy_hero_id === enemy);
+        return { heroId: enemy, winRate: row ? row.wins / row.matches_played : null, matches: row?.matches_played ?? 0 };
+      }),
+    [counters.data, heroId, enemyIds],
+  );
+  const with_ = useMemo(
+    () =>
+      allyIds
+        .filter((ally) => ally !== heroId)
+        .map((ally) => {
+          const row = synergies.data?.find(
+            (r) => (r.hero_id1 === heroId && r.hero_id2 === ally) || (r.hero_id2 === heroId && r.hero_id1 === ally),
+          );
+          return { heroId: ally, winRate: row ? row.wins / row.matches_played : null, matches: row?.matches_played ?? 0 };
+        }),
+    [synergies.data, heroId, allyIds],
+  );
+  return { vs, with: with_, isPending: counters.isPending || synergies.isPending };
+}
+
+export type CommunityBuild = {
+  id: number;
+  name: string;
+  wins: number;
+  matches: number;
+  players: number;
+  itemIds: number[];
+};
+
+/** The most successful in-game builds for a hero, with their names and items. */
+export function useCommunityBuilds(heroId: number | null) {
+  const stats = useQuery({
+    queryKey: ["hero-build-stats", heroId],
+    enabled: heroId != null,
+    queryFn: () =>
+      apiGet(
+        `/v1/analytics/hero-build-stats${query({ hero_ids: heroId ?? undefined, min_matches: 300, min_unix_timestamp: sinceDays(14) })}`,
+        z.array(heroBuildStatsSchema),
+      ),
+  });
+  const top = useMemo(
+    () =>
+      (stats.data ?? [])
+        .filter((r) => r.hero_id === heroId)
+        .map((r) => ({ ...r, score: wilsonLower(r.wins, r.matches) }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5),
+    [stats.data, heroId],
+  );
+  const details = useQueries({
+    queries: top.map((r) => ({
+      queryKey: ["build", r.hero_build_id],
+      queryFn: () =>
+        apiGet(`/v1/builds${query({ build_id: r.hero_build_id, only_latest: "true" })}`, z.array(buildSearchSchema)),
+      staleTime: 60 * 60 * 1000,
+    })),
+  });
+  const builds: CommunityBuild[] = top.map((r, i) => {
+    const build = details[i]?.data?.[0]?.hero_build;
+    const itemIds = (build?.details?.mod_categories ?? []).flatMap((c) => (c.mods ?? []).map((m) => m.ability_id));
+    return {
+      id: r.hero_build_id,
+      name: build?.name?.trim() || `Build ${r.hero_build_id}`,
+      wins: r.wins,
+      matches: r.matches,
+      players: r.players ?? 0,
+      itemIds: [...new Set(itemIds)],
+    };
+  });
+  return { builds, isPending: heroId != null && stats.isPending, error: stats.error };
+}
+
+export type BuildEntry = {
+  item: Item;
+  winRate: number;
+  /** Win rate gain: over the phase average for core items, over the item's usual win rate for counters. */
+  delta: number;
+  avgBuyS: number | null;
+  /** Enemies this item does notably well against. */
+  against: number[];
+  phase?: string;
+};
+
+export type RecommendedBuild = {
+  lane: BuildEntry[];
+  mid: BuildEntry[];
+  late: BuildEntry[];
+  counter: BuildEntry[];
+  optional: BuildEntry[];
+};
+
+export const BUILD_SECTIONS = [
+  { id: "lane", label: "Lane", hint: "0–10 min" },
+  { id: "mid", label: "Mid game", hint: "10–25 min" },
+  { id: "late", label: "Late game", hint: "25+ min" },
+  { id: "counter", label: "Counter", hint: "vs this team" },
+  { id: "optional", label: "Optional", hint: "situational" },
+] as const;
+
+/**
+ * One build for a hero against a specific enemy team: core items per phase, items that do
+ * better than usual against these enemies, and situational picks. Every item appears once.
+ */
+export function useRecommendedBuild(heroId: number | null, enemyIds: number[], filters: Filters) {
+  const build = usePhaseBuild(heroId, filters);
+  const counter = useCounterItems(heroId, enemyIds, filters);
+
+  const rec: RecommendedBuild | null = useMemo(() => {
+    if (heroId == null || build.isPending) return null;
+    const against = new Map<number, { enemies: number[]; delta: number; item: Item; matches: number }>();
+    for (const e of counter.byEnemy) {
+      for (const x of e.items) {
+        const entry = against.get(x.item.id) ?? { enemies: [], delta: 0, item: x.item, matches: 0 };
+        entry.enemies.push(e.heroId);
+        entry.delta = Math.max(entry.delta, x.delta);
+        entry.matches = Math.max(entry.matches, x.matches);
+        against.set(x.item.id, entry);
+      }
+    }
+    const seen = new Set<number>();
+    const entry = (r: RatedItem, phase?: string): BuildEntry => ({
+      item: r.item,
+      winRate: r.winRate,
+      delta: r.delta,
+      avgBuyS: r.avgBuyS,
+      against: against.get(r.item.id)?.enemies ?? [],
+      phase,
+    });
+    const take = (rows: RatedItem[], n: number) =>
+      rows
+        .filter((r) => !seen.has(r.item.id))
+        .slice(0, n)
+        .map((r) => {
+          seen.add(r.item.id);
+          return entry(r);
+        });
+    const [early, mid, late] = build.phases;
+    const lane = take(early?.core ?? [], 6);
+    const midItems = take(mid?.core ?? [], 6);
+    const lateItems = take(late?.core ?? [], 6);
+
+    // Whole-team counters first, then the strongest single-enemy counters.
+    const counterEntries: BuildEntry[] = [];
+    for (const c of counter.counterItems) {
+      if (seen.has(c.item.id)) continue;
+      seen.add(c.item.id);
+      const enemies = against.get(c.item.id)?.enemies ?? (c.bestAgainst != null ? [c.bestAgainst] : []);
+      counterEntries.push({ item: c.item, winRate: c.winRate, delta: c.delta, avgBuyS: c.avgBuyS, against: enemies });
+    }
+    const single = [...against.values()].sort(
+      (a, b) => b.delta * (b.matches / (b.matches + 300)) - a.delta * (a.matches / (a.matches + 300)),
+    );
+    for (const s of single) {
+      if (counterEntries.length >= 6) break;
+      if (seen.has(s.item.id)) continue;
+      seen.add(s.item.id);
+      counterEntries.push({ item: s.item, winRate: Number.NaN, delta: s.delta, avgBuyS: null, against: s.enemies });
+    }
+
+    const optional = build.phases
+      .flatMap((p) => p.situational.map((r) => ({ r, phase: p.phase.label })))
+      .sort((a, b) => b.r.score - a.r.score)
+      .filter(({ r }) => {
+        if (seen.has(r.item.id)) return false;
+        seen.add(r.item.id);
+        return true;
+      })
+      .slice(0, 6)
+      .map(({ r, phase }) => entry(r, phase));
+
+    return { lane, mid: midItems, late: lateItems, counter: counterEntries.slice(0, 6), optional };
+  }, [heroId, build.phases, build.isPending, counter.counterItems, counter.byEnemy]);
+
+  return {
+    build: rec,
+    isPending: build.isPending,
+    countersPending: counter.isPending,
+    error: build.error ?? counter.error,
+  };
+}
+
+export type ClosestBuild = {
+  id: number;
+  name: string;
+  /** 0..1: how well the published build covers the recommendation. */
+  match: number;
+  weeklyFavorites: number | null;
+  winRate: number | null;
+  matches: number;
+  categories: { name: string; itemIds: number[] }[];
+  missing: number[];
+};
+
+const SECTION_WEIGHT: Record<keyof RecommendedBuild, number> = { lane: 1, mid: 1, late: 1, counter: 1.5, optional: 0.5 };
+
+/**
+ * Deadlock keeps builds on Valve's servers, and writing one needs a Steam login. Instead the
+ * app looks for the published build that comes closest to the recommendation; the player
+ * then picks it in game by its ID.
+ */
+export function useClosestBuilds(heroId: number | null, rec: RecommendedBuild | null) {
+  const search = useQuery({
+    queryKey: ["builds-search", heroId],
+    enabled: heroId != null,
+    queryFn: () =>
+      apiGet(
+        `/v1/builds${query({
+          hero_id: heroId ?? undefined,
+          only_latest: "true",
+          sort_by: "weekly_favorites",
+          limit: 100,
+          min_unix_timestamp: sinceDays(60),
+        })}`,
+        z.array(buildSearchSchema),
+      ),
+  });
+  const stats = useQuery({
+    queryKey: ["hero-build-stats-all", heroId],
+    enabled: heroId != null,
+    queryFn: () =>
+      apiGet(
+        `/v1/analytics/hero-build-stats${query({ hero_ids: heroId ?? undefined, min_matches: 50, min_unix_timestamp: sinceDays(30) })}`,
+        z.array(heroBuildStatsSchema),
+      ),
+  });
+
+  const closest: ClosestBuild[] = useMemo(() => {
+    if (!rec || !search.data) return [];
+    const weights = new Map<number, number>();
+    for (const key of Object.keys(SECTION_WEIGHT) as (keyof RecommendedBuild)[]) {
+      for (const e of rec[key]) weights.set(e.item.id, SECTION_WEIGHT[key]);
+    }
+    const total = [...weights.values()].reduce((a, b) => a + b, 0);
+    if (total === 0) return [];
+    const statById = new Map((stats.data ?? []).map((r) => [r.hero_build_id, r]));
+    return search.data
+      .map((b) => {
+        const hb = b.hero_build;
+        const categories = (hb.details?.mod_categories ?? []).map((c) => ({
+          name: (c.name ?? "").replace(/^#?Citadel_HeroBuilds_/, ""),
+          itemIds: [...new Set((c.mods ?? []).map((m) => m.ability_id))],
+        }));
+        const items = new Set(categories.flatMap((c) => c.itemIds));
+        let covered = 0;
+        let hits = 0;
+        for (const [id, w] of weights) {
+          if (items.has(id)) {
+            covered += w;
+            hits += 1;
+          }
+        }
+        const recall = covered / total;
+        const precision = items.size ? hits / items.size : 0;
+        const match = recall + precision ? (2 * recall * precision) / (recall + precision) : 0;
+        const stat = statById.get(hb.hero_build_id);
+        return {
+          id: hb.hero_build_id,
+          name: hb.name?.trim() || `Build ${hb.hero_build_id}`,
+          match,
+          weeklyFavorites: (b as { num_weekly_favorites?: number | null }).num_weekly_favorites ?? null,
+          winRate: stat && stat.matches ? stat.wins / stat.matches : null,
+          matches: stat?.matches ?? 0,
+          categories: categories.filter((c) => c.itemIds.length > 0),
+          missing: [...weights.entries()].filter(([id, w]) => w >= 1 && !items.has(id)).map(([id]) => id),
+        };
+      })
+      .filter((b) => b.match > 0)
+      .map((b) => {
+        // Prefer builds that have proven themselves: a few points of fit for a win rate
+        // that holds up over many matches, a small malus for untested ones.
+        const stat = statById.get(b.id);
+        const proven = stat && stat.matches >= 300 ? (wilsonLower(stat.wins, stat.matches) - 0.5) * 2 : -0.02;
+        return { ...b, rank: b.match + proven };
+      })
+      .sort((a, b) => b.rank - a.rank)
+      .slice(0, 3)
+      .map(({ rank: _rank, ...b }) => b);
+  }, [rec, search.data, stats.data]);
+
+  return { closest, isPending: heroId != null && search.isPending, error: search.error };
+}

@@ -1,0 +1,207 @@
+import { useMemo } from "react";
+import { HeroIcon, HeroPortrait, ProfileButton, RankBadge, SteamButton, WinRate } from "../components/ui";
+import { call, type GameState, type LiveRoster, type PlayerHeroStats, type RosterPlayer } from "../lib/api";
+import { indexById, rankLabel, useHeroes, useRanks } from "../lib/assets";
+import { errorText } from "../lib/format";
+import { useHistoryWith, useRosterStats } from "../lib/live";
+
+type Props = {
+  game: GameState;
+  live: LiveRoster | null;
+  onOpenProfile?: (accountId: number) => void;
+  compact?: boolean;
+};
+
+type PlayerView = RosterPlayer & {
+  badge: number | null;
+  onHero: PlayerHeroStats | undefined;
+  total: { matches: number; wins: number };
+  main: PlayerHeroStats | undefined;
+  withMe: { matches: number; wins: number } | null;
+  againstMe: { matches: number; wins: number } | null;
+};
+
+function kda(s: { kills: number; deaths: number; assists: number }): string {
+  return ((s.kills + s.assists) / Math.max(1, s.deaths)).toFixed(1);
+}
+
+/** Players split into teams, the local player's team first. */
+export function rosterTeams(live: LiveRoster | null, ownAccountId: number | null) {
+  const players = live?.roster?.players ?? [];
+  const myTeam = players.find((p) => p.accountId === ownAccountId)?.team ?? null;
+  const order = myTeam === 1 ? [1, 0] : [0, 1];
+  const allies = players.filter((p) => myTeam != null && p.team === myTeam).map((p) => p.heroId);
+  const enemies = players.filter((p) => myTeam != null && p.team !== myTeam).map((p) => p.heroId);
+  return { players, myTeam, order, allies, enemies };
+}
+
+export function RosterStatus({ live, expected }: { live: LiveRoster | null; expected: number }) {
+  const count = live?.roster?.players.length ?? 0;
+  if (live?.roster?.complete) return null;
+  let text: string;
+  if (live?.loading) text = count ? `Only ${count} of ${expected} players known, still loading …` : "Loading players from the live broadcast …";
+  else if (live?.error && !count) text = `Players not available yet: ${errorText(live.error)}`;
+  else if (count) text = `Only ${count} of ${expected} players known. The broadcast starts with a delay.`;
+  else text = "Waiting for the live broadcast …";
+  return (
+    <div className={`notice${live?.error && !count ? " error" : ""} row`} style={{ justifyContent: "space-between" }}>
+      <span>
+        {text}
+        {live?.nextRetryS != null && !live.loading && <span className="muted"> Next try in ~{live.nextRetryS} s.</span>}
+      </span>
+      {!live?.loading && (
+        <button className="btn tiny" type="button" onClick={() => call("refresh_live_roster").catch(() => {})}>
+          Load now
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function RosterView({ game, live, onOpenProfile, compact }: Props) {
+  const own = game.localAccountId;
+  const { players, myTeam, order } = rosterTeams(live, own);
+  const { ranks: playerRanks, heroStats, names } = useRosterStats(players.map((p) => p.accountId));
+  const history = useHistoryWith(own);
+  const heroes = useHeroes();
+  const rankAssets = useRanks();
+  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
+
+  const views: PlayerView[] = useMemo(() => {
+    const badgeOf = new Map((playerRanks.data ?? []).map((r) => [r.account_id, r.badge ?? null]));
+    const mates = new Map((history.mates.data ?? []).map((m) => [m.mate_id, m]));
+    const enemies = new Map((history.enemies.data ?? []).map((m) => [m.enemy_id, m]));
+    const steamName = new Map((names.data ?? []).map((n) => [n.account_id, n.personaname ?? null]));
+    return players.map((p) => {
+      const all = (heroStats.data ?? []).filter((s) => s.account_id === p.accountId);
+      const total = all.reduce((acc, s) => ({ matches: acc.matches + s.matches_played, wins: acc.wins + s.wins }), { matches: 0, wins: 0 });
+      const mate = p.accountId !== own ? mates.get(p.accountId) : undefined;
+      const enemy = p.accountId !== own ? enemies.get(p.accountId) : undefined;
+      return {
+        ...p,
+        name: p.name ?? steamName.get(p.accountId) ?? null,
+        badge: badgeOf.get(p.accountId) ?? null,
+        onHero: all.find((s) => s.hero_id === p.heroId),
+        total,
+        main: all.slice().sort((a, b) => b.matches_played - a.matches_played)[0],
+        withMe: mate ? { matches: mate.matches_played, wins: mate.wins } : null,
+        againstMe: enemy ? { matches: enemy.matches_played, wins: enemy.wins } : null,
+      };
+    });
+  }, [players, playerRanks.data, heroStats.data, names.data, history.mates.data, history.enemies.data, own]);
+
+  if (players.length === 0) return null;
+
+  const teamAverage = (team: PlayerView[]) => {
+    const badges = team.map((p) => p.badge).filter((b): b is number => b != null && b > 0);
+    const avgBadge = badges.length ? Math.round(badges.reduce((a, b) => a + b, 0) / badges.length) : null;
+    const onHero = team.map((p) => p.onHero).filter((s): s is PlayerHeroStats => !!s && s.matches_played > 0);
+    const wr = onHero.length ? onHero.reduce((a, s) => a + s.wins / s.matches_played, 0) / onHero.length : null;
+    return { avgBadge, wr };
+  };
+
+  const known = (p: PlayerView) => {
+    const tags: string[] = [];
+    if (p.withMe) tags.push(`${p.withMe.matches}× with you`);
+    if (p.againstMe) tags.push(`${p.againstMe.matches}× against you`);
+    return tags.length ? <span className="tag" title="From your match history">{tags.join(" · ")}</span> : null;
+  };
+
+  const fullRow = (p: PlayerView) => {
+    const hero = heroById.get(p.heroId);
+    const mainHero = p.main && p.main.hero_id !== p.heroId ? heroById.get(p.main.hero_id) : undefined;
+    const isMe = p.accountId === own;
+    return (
+      <div key={p.accountId} className={`player-row${isMe ? " me" : ""}`}>
+        <HeroPortrait hero={hero} height={56} />
+        <div className="player-main">
+          <div className="row" style={{ gap: 6, flexWrap: "nowrap", minWidth: 0 }}>
+            {onOpenProfile ? (
+              <button type="button" className="link name" onClick={() => onOpenProfile(p.accountId)} title="Open profile">
+                {p.name ?? `Account ${p.accountId}`}
+              </button>
+            ) : (
+              <span className="name">{p.name ?? `Account ${p.accountId}`}</span>
+            )}
+            {isMe && <span className="tag accent">You</span>}
+            {known(p)}
+          </div>
+          <div className="small muted hero-cell" style={{ gap: 6 }}>
+            {hero?.name ?? "Unknown hero"}
+            {mainHero && p.main && (
+              <>
+                · main <HeroIcon hero={mainHero} size={16} /> {p.main.matches_played}
+              </>
+            )}
+          </div>
+        </div>
+        <div className="rank-cell">
+          <RankBadge ranks={rankAssets.data} badge={p.badge} size={34} />
+          <span className="stat-label">{rankLabel(rankAssets.data, p.badge)}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-value">{p.onHero ? <WinRate rate={p.onHero.wins / p.onHero.matches_played} /> : <span className="muted">new</span>}</span>
+          <span className="stat-label">{p.onHero ? `${p.onHero.matches_played} on hero` : "on hero"}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-value tabular">{p.onHero ? kda(p.onHero) : "–"}</span>
+          <span className="stat-label">KDA</span>
+        </div>
+        <div className="stat">
+          <span className="stat-value">{p.total.matches ? <WinRate rate={p.total.wins / p.total.matches} /> : "–"}</span>
+          <span className="stat-label">{p.total.matches ? `${p.total.matches} total` : "total"}</span>
+        </div>
+        <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+          {onOpenProfile && <ProfileButton onClick={() => onOpenProfile(p.accountId)} />}
+          <SteamButton accountId={p.accountId} />
+        </div>
+      </div>
+    );
+  };
+
+  const compactRow = (p: PlayerView) => {
+    const hero = heroById.get(p.heroId);
+    const isMe = p.accountId === own;
+    return (
+      <div key={p.accountId} className={`player-compact${isMe ? " me" : ""}`}>
+        <HeroIcon hero={hero} size={30} />
+        <RankBadge ranks={rankAssets.data} badge={p.badge} size={24} />
+        <div style={{ minWidth: 0 }}>
+          <div className="name">{p.name ?? `Account ${p.accountId}`}</div>
+          <div className="small muted ellipsis">
+            {p.onHero ? `${p.onHero.matches_played}× ${hero?.name ?? "hero"}` : `new on ${hero?.name ?? "hero"}`}
+            {(p.withMe || p.againstMe) && " · met before"}
+          </div>
+        </div>
+        <span className="small">{p.onHero ? <WinRate rate={p.onHero.wins / p.onHero.matches_played} /> : ""}</span>
+        <span className="tabular small muted" title="KDA on this hero">{p.onHero ? kda(p.onHero) : ""}</span>
+      </div>
+    );
+  };
+
+  return (
+    <div className={compact ? "teams compact" : "teams"}>
+      {order.map((team) => {
+        const members = views.filter((p) => p.team === team);
+        const avg = teamAverage(members);
+        const kind = myTeam == null ? `t${team}` : team === myTeam ? "mine" : "enemy";
+        return (
+          <div key={team} className={`${compact ? "" : "card "}team team-${kind}`}>
+            <div className="team-head">
+              <h2>{team === myTeam ? "Your team" : myTeam == null ? `Team ${team + 1}` : "Enemies"}</h2>
+              <span className="row small muted" style={{ gap: 6 }}>
+                avg <RankBadge ranks={rankAssets.data} badge={avg.avgBadge} size={compact ? 18 : 22} label={!compact} />
+                {avg.wr != null && (
+                  <>
+                    · hero WR <WinRate rate={avg.wr} />
+                  </>
+                )}
+              </span>
+            </div>
+            {members.map(compact ? compactRow : fullRow)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
