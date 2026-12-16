@@ -2,6 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
 import {
+  abilityOrderStatsSchema,
   apiGet,
   buildSearchSchema,
   heroBuildStatsSchema,
@@ -10,7 +11,8 @@ import {
   type Item,
   type ItemStatsRow,
 } from "./api";
-import { indexById, shopItems, useItems } from "./assets";
+import { heroAbilities, pickAbilityOrder } from "./abilityOrder";
+import { indexById, shopItems, useHeroes, useItems } from "./assets";
 import { filterParams, sinceDays, useCounters, useHeroStats, useSynergies, type Filters } from "./filters";
 import { wilsonLower } from "./format";
 
@@ -494,4 +496,32 @@ export function useClosestBuilds(heroId: number | null, rec: RecommendedBuild | 
   }, [rec, search.data, stats.data]);
 
   return { closest, isPending: heroId != null && search.isPending, error: search.error };
+}
+
+export type { AbilityOrder, AbilityStep } from "./abilityOrder";
+export { abilityCurrencyChanges } from "./abilityOrder";
+
+/**
+ * Best ability order for a hero; see `pickAbilityOrder` for how orders are compared.
+ */
+export function useAbilityOrder(heroId: number | null, filters: Filters) {
+  const heroes = useHeroes();
+  const items = useItems();
+  const stats = useQuery({
+    queryKey: ["ability-order", heroId, filters],
+    enabled: heroId != null,
+    queryFn: () =>
+      apiGet(
+        `/v1/analytics/ability-order-stats${query({ ...filterParams(filters), hero_id: heroId ?? undefined, min_matches: 50 })}`,
+        z.array(abilityOrderStatsSchema),
+      ),
+  });
+
+  const order = useMemo(() => {
+    const hero = heroes.data?.find((h) => h.id === heroId);
+    if (!hero || !items.data || !stats.data) return null;
+    return pickAbilityOrder(stats.data, heroAbilities(hero, items.data));
+  }, [heroes.data, items.data, stats.data, heroId]);
+
+  return { order, isPending: heroId != null && stats.isPending, error: stats.error };
 }

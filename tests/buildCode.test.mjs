@@ -45,3 +45,21 @@ test("item ids above 2^31 encode as unsigned varints", () => {
   const hex = Buffer.from(bytes).toString("hex");
   assert.ok(hex.includes("08ffffffff0f"), hex);
 });
+
+test("ability order: unlock and upgrades with negative deltas, verified with protoc", () => {
+  const code = buildCode(
+    {
+      heroId: 25,
+      name: "Warden skills",
+      categories: [{ name: "#Citadel_HeroBuilds_Lane", width: 340, height: 284, mods: [{ abilityId: 3077079169 }] }],
+      abilityOrder: [
+        { abilityId: 2656490109, currencyType: 2, delta: -1, annotation: "~1 min" },
+        { abilityId: 2656490109, currencyType: 1, delta: -1 },
+        { abilityId: 2656490109, currencyType: 1, delta: -2 },
+        { abilityId: 2656490109, currencyType: 1, delta: -5, annotation: "~10 min" },
+      ],
+    },
+    1797400000,
+  );
+  assert.equal(code, "KLUv/aCzAAAAmQUACAEQGSDAy4jZBioNV2FyZGVuIHNraWxsczgAUpUBCiwKBgiBgaK7CxIYI0NpdGFkZWxfSGVyb0J1aWxkc19MYW5lJQAAqkMtAACOQxJlChsI/aTb8gkQAhj///////////8BIgZ+MSBtaW4KEwj9pNvyCRABGP///////////wEKEwj9pNvyCRABGP7//////////wEKHAj9pNvyCRABGPv//////////wEiB34xMCBtaW4=");
+});

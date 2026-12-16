@@ -211,3 +211,15 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 .closest-category { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .closest-category .dim { opacity: 0.35; }
 .paste-build { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 10px; border-radius: 6px; background: var(--bg); border: 1px solid #d6a04866; }
+
+/* Skill order */
+.ability-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 50%; background: #2a2620; overflow: hidden; }
+.ability-icon img { width: 100%; height: 100%; object-fit: contain; }
+.skill-grid { display: grid; gap: 3px; overflow-x: auto; }
+.skill-row { display: contents; }
+.skill-name { min-width: 0; }
+.skill-cell { display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 4px; background: var(--bg); font-size: 12px; font-variant-numeric: tabular-nums; }
+.skill-cell.unlock { border: 1px solid var(--accent); color: var(--accent); }
+.skill-cell.tier1 { background: #d6a04855; color: var(--text); }
+.skill-cell.tier2 { background: #d6a04899; color: #17130b; }
+.skill-cell.tier3 { background: var(--accent); color: #17130b; font-weight: 600; }

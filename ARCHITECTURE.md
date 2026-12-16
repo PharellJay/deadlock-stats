@@ -34,6 +34,7 @@ Alle HTTP-Anfragen laufen über Rust (`api.rs`). Das Frontend hat per CSP keinen
 | `src-tauri/src/steam.rs` | Findet Deadlock über `steamapps/libraryfolders.vdf`. |
 | `src-tauri/src/settings.rs` | `settings.json` im App-Konfigordner (nur der Spielpfad). |
 | `src-tauri/src/bin/roster_spike.rs` | Kommandozeilen-Test für den Live-Abruf. |
+| `src/lib/abilityOrder.ts` | Wählt die Skill-Reihenfolge aus der Statistik und übersetzt sie ins Build-Format. |
 | `src/lib/builds.ts` | Build-Logik: Items je Phase, Konter-Items, Matchups, Community-Builds. `useRecommendedBuild` baut daraus einen Build (Lane, Mid, Late, Counter, Optional, jedes Item einmal), `useClosestBuilds` sucht den veröffentlichten Build mit der besten Übereinstimmung. |
 | `src/pages/*` | Live, Profil, Builds, Meta, Einstellungen, Overlay. |
 
@@ -49,6 +50,7 @@ Geprüft gegen `https://api.deadlock-api.com/openapi.json` (Stand 15.12.2026).
 | `/v1/analytics/item-stats?hero_id=&enemy_hero_ids=<ein Held>` | Konter-Items, eine Anfrage je Gegner plus eine ohne Filter | ClickHouse-Budget | 1 h |
 | `/v1/analytics/hero-build-stats?hero_ids=`, `/v1/builds?build_id=` | Community-Builds mit Namen und Items | ClickHouse-Budget / – | 1 h |
 | `/v1/builds?hero_id=&sort_by=weekly_favorites&limit=100&only_latest=true` | Kandidaten für „Use it in game“ | – | 1 h |
+| `/v1/analytics/ability-order-stats?hero_id=` | Skill-Reihenfolge (verglichen nur unter Reihenfolgen gleicher Länge, Wilson-Untergrenze) | ClickHouse-Budget | 1 h |
 | `/v1/players/{id}/mate-stats`, `/enemy-stats` | „X× mit dir / gegen dich“, häufigste Mitspieler | ClickHouse-Budget | 10 min |
 | `/v1/matches/{id}/metadata?disable_steam=true` | Scoreboard eines Matches | – | 10 min |
 | `/v1/matches/metadata?match_ids=` | Eigene Matches melden (unbekannte landen in der Warteschlange) und frische Ergebnisse vor der Historie | ClickHouse-Budget (2,7×) | 10 min |
@@ -85,7 +87,8 @@ Deadlock speichert Builds beim Game Coordinator von Valve. Drei Wege wurden gepr
    - `hero_build_id` ungleich 0, sonst lehnt das Spiel den Code ab (deadlock-api/deadlock-api#699).
    - Kategorien Lane, Mid game, Late game (Spiel-eigene Namen `#Citadel_HeroBuilds_*`), Counter und Optional; die Zahlen stehen als Anmerkung am Item.
    - Kopiert wird über das Backend (`copy_text`, unter Windows `clip.exe`), weil das Overlay nie den Fokus hat und die Browser-Zwischenablage dann nicht schreibt.
-   Geprüft: Python-zstd und `protoc --decode=CMsgHeroBuild` lesen den Code; `pnpm test:web` hält ihn fest. Der Paste im Spiel selbst ist noch nicht ausprobiert.
+   - Fähigkeiten-Reihenfolge in `details.ability_order`: je Punkt ein Eintrag, Freischalten `currency_type 2, delta -1`, Aufwertungen `currency_type 1, delta -1/-2/-5` (wie in veröffentlichten Builds).
+   Geprüft: Python-zstd und `protoc --decode=CMsgHeroBuild` lesen den Code; `pnpm test:web` hält ihn fest. Der Paste im Spiel funktioniert (am 16.12.2026 im Spiel getestet).
 2. **Veröffentlichter Build per ID (umgesetzt, Ausweichweg).** Tracklock „importiert“ Builds, indem ein eigenes Steam-Konto („Tracklock“, 48 Builds) sie beim Game Coordinator veröffentlicht. Das braucht ein Konto und einen Server. Die App sucht stattdessen unter den 100 beliebtesten aktuellen Builds des Helden den passendsten (Kern 1, Counter 1,5, Optional 0,5; F1 aus Abdeckung und Anteil; belegte Winrate bevorzugt).
 3. **Direkt schreiben (zurückgestellt).** Mit Steam-Login beim Game Coordinator speichern oder den Cache `Steam/userdata/<id>/1422450/remote/cfg/cached_hero_builds.kv3` (Binär-KV3, komprimiert, Steam-Cloud) umschreiben. Beides verstößt gegen die Regeln der App und bleibt nur Option, falls Weg 1 wegfällt.
 

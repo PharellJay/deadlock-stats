@@ -68,6 +68,8 @@ export const heroSchema = z.object({
       top_bar_vertical_image: z.string().nullish(),
     })
     .loose(),
+  /** Slot name (`signature1` … `signature4`) to item class name. */
+  items: z.record(z.string(), z.string()).nullish(),
 });
 export type Hero = z.infer<typeof heroSchema>;
 
@@ -112,6 +114,19 @@ export type ItemStatsRow = z.infer<typeof itemStatsRowSchema>;
 
 export const heroBuildStatsSchema = z.object({ hero_id: num, hero_build_id: num, wins: num, losses: num, matches: num, players: optNum }).loose();
 export type HeroBuildStats = z.infer<typeof heroBuildStatsSchema>;
+
+/** One ability point per entry, unlocks included: the first entry of an ability unlocks it. */
+export const abilityOrderStatsSchema = z
+  .object({
+    abilities: z.array(num),
+    avg_upgrade_times_s: z.array(z.number()).nullish(),
+    wins: num,
+    losses: num,
+    matches: num,
+    players: optNum,
+  })
+  .loose();
+export type AbilityOrderStats = z.infer<typeof abilityOrderStatsSchema>;
 
 export const buildSearchSchema = z.object({
   hero_build: z

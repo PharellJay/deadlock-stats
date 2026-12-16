@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BuildPanel } from "../components/BuildPanel";
 import { FilterBar } from "../components/FilterBar";
-import { CopyBuildButton } from "../components/RecommendedBuild";
+import { AbilityOrderView, CopyBuildButton } from "../components/RecommendedBuild";
 import { HeroIcon, ItemIcon, WinRate } from "../components/ui";
 import { indexById, shopItems, useHeroes, useItems } from "../lib/assets";
 import { useCommunityBuilds } from "../lib/builds";
@@ -113,6 +113,10 @@ export function BuildsPage({ preset }: { preset: BuildPreset | null }) {
             </span>
           </div>
           <BuildPanel heroId={heroId} enemyIds={enemyIds} allyIds={allyIds} filters={filters} heroById={heroById} />
+          <div className="card">
+            <h2>Skill order</h2>
+            <AbilityOrderView heroId={heroId} filters={filters} />
+          </div>
           <CommunityBuilds heroId={heroId} />
         </div>
       )}

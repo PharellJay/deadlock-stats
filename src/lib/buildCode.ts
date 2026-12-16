@@ -9,7 +9,15 @@
 
 export type GameBuildMod = { abilityId: number; annotation?: string };
 export type GameBuildCategory = { name: string; mods: GameBuildMod[]; optional?: boolean; width: number; height: number };
-export type GameBuild = { heroId: number; name: string; description?: string; categories: GameBuildCategory[] };
+/** One ability point: currency 2 = unlock (delta -1), currency 1 = upgrade (delta -1, -2, -5). */
+export type GameBuildAbilityStep = { abilityId: number; currencyType: number; delta: number; annotation?: string };
+export type GameBuild = {
+  heroId: number;
+  name: string;
+  description?: string;
+  categories: GameBuildCategory[];
+  abilityOrder?: GameBuildAbilityStep[];
+};
 
 const WIRE_VARINT = 0;
 const WIRE_LEN = 2;
@@ -28,6 +36,17 @@ class ProtoWriter {
     this.bytes.push(n);
   }
 
+  /** int32 as protobuf writes it: negative values as 10-byte two's complement. */
+  private signedVarint(value: number) {
+    if (value >= 0) return this.varint(value);
+    let n = (1n << 64n) + BigInt(Math.trunc(value));
+    while (n >= 0x80n) {
+      this.bytes.push(Number(n & 0x7fn) | 0x80);
+      n >>= 7n;
+    }
+    this.bytes.push(Number(n));
+  }
+
   private key(field: number, wire: number) {
     this.varint(field * 8 + wire);
   }
@@ -35,6 +54,12 @@ class ProtoWriter {
   uint(field: number, value: number) {
     this.key(field, WIRE_VARINT);
     this.varint(value);
+    return this;
+  }
+
+  int32(field: number, value: number) {
+    this.key(field, WIRE_VARINT);
+    this.signedVarint(value);
     return this;
   }
 
@@ -80,6 +105,15 @@ export function encodeHeroBuild(build: GameBuild, now = Math.floor(Date.now() / 
     c.float(5, category.height);
     if (category.optional) c.bool(6, true);
     details.bytesField(1, c.finish());
+  }
+  if (build.abilityOrder?.length) {
+    const order = new ProtoWriter();
+    for (const step of build.abilityOrder) {
+      const change = new ProtoWriter().uint(1, step.abilityId).int32(2, step.currencyType).int32(3, step.delta);
+      if (step.annotation) change.string(4, step.annotation);
+      order.bytesField(1, change.finish());
+    }
+    details.bytesField(2, order.finish());
   }
 
   const msg = new ProtoWriter()

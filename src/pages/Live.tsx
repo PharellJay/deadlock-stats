@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { MatchupStrip } from "../components/BuildPanel";
-import { BuildImport, RecommendedBuildView } from "../components/RecommendedBuild";
+import { AbilityOrderView, BuildImport, RecommendedBuildView } from "../components/RecommendedBuild";
 import { HeroPortrait } from "../components/ui";
 import { call, type GamePhase, type GameState } from "../lib/api";
 import { heroByCodename, indexById, useHeroes } from "../lib/assets";
@@ -107,6 +107,10 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
               </div>
             )}
             <RecommendedBuildView heroId={hero.id} enemyIds={enemies} filters={defaultFilters} heroById={heroById} />
+          </div>
+          <div className="card">
+            <h2>Skill order</h2>
+            <AbilityOrderView heroId={hero.id} filters={defaultFilters} />
           </div>
           <div className="card">
             <h2>Use it in game</h2>

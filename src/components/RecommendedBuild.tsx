@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
-import { call, type Hero } from "../lib/api";
+import { call, type Hero, type Item } from "../lib/api";
 import { indexById, shopItems, useHeroes, useItems } from "../lib/assets";
 import { buildCode, type GameBuild, type GameBuildCategory } from "../lib/buildCode";
 import {
+  abilityCurrencyChanges,
   BUILD_SECTIONS,
+  useAbilityOrder,
   useClosestBuilds,
   useRecommendedBuild,
+  type AbilityOrder,
   type BuildEntry,
   type RecommendedBuild,
 } from "../lib/builds";
@@ -105,7 +108,13 @@ const minutes = (s: number | null) => (s == null ? null : `~${Math.max(1, Math.r
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
 /** The recommendation as an in-game build, with the numbers as item notes. */
-export function toGameBuild(build: RecommendedBuild, hero: Hero, enemyIds: number[], heroById: Map<number, Hero>): GameBuild {
+export function toGameBuild(
+  build: RecommendedBuild,
+  hero: Hero,
+  enemyIds: number[],
+  heroById: Map<number, Hero>,
+  abilityOrder?: AbilityOrder | null,
+): GameBuild {
   const names = (ids: number[]) => ids.map((id) => heroById.get(id)?.name).filter(Boolean).join(", ");
   const core = (name: string, entries: BuildEntry[]): GameBuildCategory => ({
     name,
@@ -146,6 +155,7 @@ export function toGameBuild(build: RecommendedBuild, hero: Hero, enemyIds: numbe
       ? `Made by Deadlock Companion against ${enemyNames}. Counter: items that win more often than usual against them.`
       : "Made by Deadlock Companion from recent match statistics.",
     categories,
+    abilityOrder: abilityOrder ? abilityCurrencyChanges(abilityOrder) : undefined,
   };
 }
 
@@ -166,12 +176,13 @@ export function CopyBuildButton({
   const heroes = useHeroes();
   const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
   const { build, countersPending } = useRecommendedBuild(heroId, enemyIds, filters);
+  const abilities = useAbilityOrder(heroId, filters);
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const hero = heroById.get(heroId);
-  const ready = build != null && hero != null;
+  const ready = build != null && hero != null && !abilities.isPending;
   const copy = async () => {
     if (!build || !hero) return;
-    const ok = await copyText(buildCode(toGameBuild(build, hero, enemyIds, heroById)));
+    const ok = await copyText(buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order)));
     setState(ok ? "copied" : "failed");
     window.setTimeout(() => setState("idle"), 2500);
   };
@@ -282,9 +293,67 @@ function recommendedIds(build: RecommendedBuild | null) {
   return ids;
 }
 
+function AbilityIcon({ ability, size = 28 }: { ability: Item; size?: number }) {
+  return (
+    <span className="ability-icon" style={{ width: size, height: size }} title={ability.name ?? ""}>
+      {ability.image && <img src={ability.image} alt={ability.name ?? ""} />}
+    </span>
+  );
+}
+
+/** Skill order as a grid: one row per ability, one column per ability point. */
+export function AbilityOrderView({ heroId, filters }: { heroId: number; filters: Filters }) {
+  const { order, isPending, error } = useAbilityOrder(heroId, filters);
+  if (isPending) return <p className="muted">Loading skill order …</p>;
+  if (error) return <p className="notice error">{errorText(error)}</p>;
+  if (!order) return <p className="muted">Not enough data for a skill order.</p>;
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <span className="muted small">Max order</span>
+        {order.maxOrder.map((a, i) => (
+          <span key={a.id} className="row" style={{ gap: 6 }}>
+            {i > 0 && <span className="muted">›</span>}
+            <AbilityIcon ability={a} size={26} />
+            <span className="small">{a.name}</span>
+          </span>
+        ))}
+        <span className="muted small" style={{ marginLeft: "auto" }}>
+          <WinRate rate={order.winRate} digits={1} /> in {compact(order.matches)} matches ·{" "}
+          {(order.share * 100).toFixed(0)}% of players who reached {order.steps.length} points
+        </span>
+      </div>
+      <div className="skill-grid" style={{ gridTemplateColumns: `minmax(120px, 170px) repeat(${order.steps.length}, minmax(22px, 1fr))` }}>
+        {order.abilities.map((a) => (
+          <div key={a.id} className="skill-row">
+            <span className="row skill-name" style={{ gap: 6 }}>
+              <AbilityIcon ability={a} size={24} />
+              <span className="small ellipsis">{a.name}</span>
+            </span>
+            {order.steps.map((s, i) => (
+              <span
+                key={i}
+                className={`skill-cell${s.ability.id === a.id ? (s.level === 0 ? " unlock" : ` tier${s.level}`) : ""}`}
+                title={s.ability.id === a.id && s.avgTimeS != null ? `~${Math.max(1, Math.round(s.avgTimeS / 60))} min` : undefined}
+              >
+                {s.ability.id === a.id ? i + 1 : ""}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+      <span className="muted small">
+        Numbers are ability points in order. Outline: unlock; filled: upgrade 1–3. The win rate only compares orders of the same
+        length, since only long games reach the last points. Included when you copy the build.
+      </span>
+    </div>
+  );
+}
+
 /** Item rows for the overlay, same build as the Live page. */
 export function CompactBuild({ heroId, enemyIds, filters }: { heroId: number; enemyIds: number[]; filters: Filters }) {
   const { build, isPending } = useRecommendedBuild(heroId, enemyIds, filters);
+  const { order } = useAbilityOrder(heroId, filters);
   if (isPending || !build) return <span className="muted small">Loading build …</span>;
   return (
     <div className="compact-build">
@@ -300,6 +369,17 @@ export function CompactBuild({ heroId, enemyIds, filters }: { heroId: number; en
             ))}
           </div>
         ) : null,
+      )}
+      {order && (
+        <div className="row" style={{ gap: 4 }}>
+          <span className="muted small label">Max order</span>
+          {order.maxOrder.map((a, i) => (
+            <span key={a.id} className="row" style={{ gap: 4 }}>
+              {i > 0 && <span className="muted small">›</span>}
+              <AbilityIcon ability={a} size={26} />
+            </span>
+          ))}
+        </div>
       )}
     </div>
   );
