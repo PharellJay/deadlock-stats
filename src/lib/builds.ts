@@ -2,7 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
 import {
-  abilityOrderStatsSchema,
+  abilityTreeNodeSchema,
   apiGet,
   buildSearchSchema,
   heroBuildStatsSchema,
@@ -505,26 +505,67 @@ export type { AbilityOrder, AbilityStep } from "./abilityOrder";
 export { abilityCurrencyChanges } from "./abilityOrder";
 
 /**
- * Best ability order for a hero; see `pickAbilityOrder` for how orders are compared.
+ * Recommended ability order for a hero; see `pickAbilityOrder` for how the tree is walked.
  */
 export function useAbilityOrder(heroId: number | null, filters: Filters) {
   const heroes = useHeroes();
   const items = useItems();
-  const stats = useQuery({
-    queryKey: ["ability-order", heroId, filters],
+  const tree = useQuery({
+    queryKey: ["ability-tree", heroId, filters],
     enabled: heroId != null,
     queryFn: () =>
       apiGet(
-        `/v1/analytics/ability-order-stats${query({ ...filterParams(filters), hero_id: heroId ?? undefined, min_matches: 50 })}`,
-        z.array(abilityOrderStatsSchema),
+        `/v1/analytics/ability-order-tree${query({ ...filterParams(filters), hero_id: heroId ?? undefined, min_matches: 100 })}`,
+        z.array(abilityTreeNodeSchema),
       ),
   });
 
   const order = useMemo(() => {
     const hero = heroes.data?.find((h) => h.id === heroId);
-    if (!hero || !items.data || !stats.data) return null;
-    return pickAbilityOrder(stats.data, heroAbilities(hero, items.data));
+    if (!hero || !items.data || !tree.data) return null;
+    return pickAbilityOrder(tree.data, heroAbilities(hero, items.data));
+  }, [heroes.data, items.data, tree.data, heroId]);
+
+  return { order, isPending: heroId != null && tree.isPending, error: tree.error };
+}
+
+export type ImbueTarget = { ability: Item; share: number; winRate: number; matches: number };
+
+/**
+ * Which ability players bind items like Quicksilver Reload to. The most common target per
+ * item: these items are built around one ability, and players settle on it quickly.
+ */
+export function useImbueTargets(heroId: number | null, filters: Filters) {
+  const heroes = useHeroes();
+  const items = useItems();
+  const stats = useQuery({
+    queryKey: ["item-imbue", heroId, filters],
+    enabled: heroId != null,
+    queryFn: () => itemStats({ ...filterParams(filters), hero_id: heroId ?? undefined, bucket: "imbued_ability", min_matches: 20 }),
+  });
+
+  const targets = useMemo(() => {
+    const result = new Map<number, ImbueTarget>();
+    const hero = heroes.data?.find((h) => h.id === heroId);
+    if (!hero || !items.data || !stats.data) return result;
+    const abilityById = new Map(heroAbilities(hero, items.data).map((a) => [a.id, a]));
+    const byItem = new Map<number, ItemStatsRow[]>();
+    for (const r of stats.data) {
+      if (r.bucket == null || !abilityById.has(r.bucket) || r.matches <= 0) continue;
+      byItem.set(r.item_id, [...(byItem.get(r.item_id) ?? []), r]);
+    }
+    for (const [itemId, rows] of byItem) {
+      const total = rows.reduce((sum, r) => sum + r.matches, 0);
+      const top = [...rows].sort((a, b) => b.matches - a.matches)[0] as ItemStatsRow;
+      result.set(itemId, {
+        ability: abilityById.get(top.bucket as number) as Item,
+        share: top.matches / total,
+        winRate: top.wins / top.matches,
+        matches: top.matches,
+      });
+    }
+    return result;
   }, [heroes.data, items.data, stats.data, heroId]);
 
-  return { order, isPending: heroId != null && stats.isPending, error: stats.error };
+  return { targets, isPending: heroId != null && stats.isPending };
 }

@@ -7,7 +7,7 @@
  * Nothing here talks to the game: the player pastes the code in the game's own editor.
  */
 
-export type GameBuildMod = { abilityId: number; annotation?: string };
+export type GameBuildMod = { abilityId: number; annotation?: string; imbueAbilityId?: number };
 export type GameBuildCategory = { name: string; mods: GameBuildMod[]; optional?: boolean; width: number; height: number };
 /** One ability point: currency 2 = unlock (delta -1), currency 1 = upgrade (delta -1, -2, -5). */
 export type GameBuildAbilityStep = { abilityId: number; currencyType: number; delta: number; annotation?: string };
@@ -98,6 +98,7 @@ export function encodeHeroBuild(build: GameBuild, now = Math.floor(Date.now() / 
     for (const mod of category.mods) {
       const m = new ProtoWriter().uint(1, mod.abilityId);
       if (mod.annotation) m.string(2, mod.annotation);
+      if (mod.imbueAbilityId) m.uint(5, mod.imbueAbilityId); // imbue_target_ability_id
       c.bytesField(1, m.finish());
     }
     c.string(2, category.name);

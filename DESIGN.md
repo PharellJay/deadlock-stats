@@ -21,6 +21,7 @@ colors:
   sapphire: "#5d8ff0"
   good: "#5ccb8b"
   good-ink: "#08160e"
+  close: "#c42b1c"
   bad: "#ef6b61"
   warn: "#e8b24a"
   slot-weapon: "#7a4a1c"

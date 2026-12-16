@@ -50,11 +50,13 @@ Geprüft gegen `https://api.deadlock-api.com/openapi.json` (Stand 15.12.2026).
 | `/v1/analytics/item-stats?hero_id=&enemy_hero_ids=<ein Held>` | Konter-Items, eine Anfrage je Gegner plus eine ohne Filter | ClickHouse-Budget | 1 h |
 | `/v1/analytics/hero-build-stats?hero_ids=`, `/v1/builds?build_id=` | Community-Builds mit Namen und Items | ClickHouse-Budget / – | 1 h |
 | `/v1/builds?hero_id=&sort_by=weekly_favorites&limit=100&only_latest=true` | Kandidaten für „Use it in game“ | – | 1 h |
-| `/v1/analytics/ability-order-stats?hero_id=` | Skill-Reihenfolge (verglichen nur unter Reihenfolgen gleicher Länge, Wilson-Untergrenze) | ClickHouse-Budget | 1 h |
+| `/v1/analytics/ability-order-tree?hero_id=&min_matches=100` | Skill-Reihenfolge: Punkt für Punkt die häufigste Wahl; eine seltenere nur mit mindestens 30 % der Spiele und klar höherer Wilson-Untergrenze an derselben Stelle | ClickHouse-Budget | 1 h |
+| `/v1/analytics/item-stats?hero_id=&bucket=imbued_ability` | Auf welche Fähigkeit Imbue-Items wie Quicksilver Reload gelegt werden (häufigstes Ziel, kommt auch in den kopierten Build) | ClickHouse-Budget | 1 h |
 | `/v1/players/{id}/mate-stats`, `/enemy-stats` | „X× mit dir / gegen dich“, häufigste Mitspieler | ClickHouse-Budget | 10 min |
 | `/v1/matches/{id}/metadata?disable_steam=true` | Scoreboard eines Matches | – | 10 min |
 | `/v1/matches/metadata?match_ids=` | Eigene Matches melden (unbekannte landen in der Warteschlange) und frische Ergebnisse vor der Historie | ClickHouse-Budget (2,7×) | 10 min |
-| `/v1/players/{id}/match-history?force_refetch=true` | „Mit Steam abgleichen“, höchstens 1× pro Stunde | **1/h pro IP, 10/h global** | ersetzt den Historien-Cache |
+| `/v1/players/{id}/match-history?force_refetch=true` | „Refresh“ im Profil, höchstens 1× pro Stunde, sonst normal neu geladen | **1/h pro IP, 10/h global** | ersetzt den Historien-Cache |
+| `/v1/players/steam?account_ids=&refresh=true` | „Refresh“ im Profil: Steam-Name und Avatar neu von Steam, höchstens alle 5 min | **3/min, 15/h pro IP** | ersetzt den Profil-Cache |
 | `/v1/analytics/hero-counter-stats` | Matchups (ohne Hero-Filter, gilt für alle Helden) | ClickHouse-Budget | 1 h |
 | `/v1/analytics/hero-synergy-stats` | Partner | ClickHouse-Budget | 1 h |
 | `/v1/players/steam-search`, `/v1/players/steam` | Spielersuche, Profil | – | 10 min |

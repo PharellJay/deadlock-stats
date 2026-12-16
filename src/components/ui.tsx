@@ -34,6 +34,26 @@ export function ItemIcon({ item, size = 34, children }: { item: Item | undefined
   );
 }
 
+export function AbilityIcon({ ability, size = 28 }: { ability: Item; size?: number }) {
+  return (
+    <span className="ability-icon" style={{ width: size, height: size }} title={ability.name ?? ""}>
+      {ability.image && <img src={ability.image} alt={ability.name ?? ""} />}
+    </span>
+  );
+}
+
+/** The ability an item like Quicksilver Reload is usually bound to. */
+export function ImbueLine({ target }: { target: { ability: Item; share: number } | undefined }) {
+  if (!target) return null;
+  return (
+    <span className="item-stats imbue" title={`Imbue on ${target.ability.name ?? ""}: ${(target.share * 100).toFixed(0)}% of buyers pick it`}>
+      on <AbilityIcon ability={target.ability} size={16} />
+      <span className="imbue-name">{target.ability.name}</span>
+      <span className="num sample">{(target.share * 100).toFixed(0)}%</span>
+    </span>
+  );
+}
+
 export function RankBadge({ ranks, badge, size = 26, label }: { ranks: Rank[] | undefined; badge: number | null | undefined; size?: number; label?: boolean }) {
   const src = rankImage(ranks, badge);
   const text = rankLabel(ranks, badge);
@@ -59,6 +79,9 @@ const ICONS = {
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4",
   refresh: "M20 11a8 8 0 0 0-14.7-4.3L4 8M4 4v4h4M4 13a8 8 0 0 0 14.7 4.3L20 16M20 20v-4h-4",
   close: "M6 6l12 12M18 6L6 18",
+  minimize: "M6 12h12",
+  maximize: "M6.5 6.5h11v11h-11z",
+  restore: "M9 9V6h9v9h-3M6 9h9v9H6z",
   pin: "M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v7",
   alert: "M12 8v5M12 16.5v.5M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z",
   info: "M12 11v6M12 7.5v.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",

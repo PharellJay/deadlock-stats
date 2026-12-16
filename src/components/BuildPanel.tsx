@@ -1,7 +1,7 @@
 import type { Hero } from "../lib/api";
-import { useCounterItems, useMatchups, usePhaseBuild, type RatedItem } from "../lib/builds";
+import { useCounterItems, useImbueTargets, useMatchups, usePhaseBuild, type ImbueTarget, type RatedItem } from "../lib/builds";
 import type { Filters } from "../lib/filters";
-import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ItemIcon, Panel, Sample, Skeleton, WinRate } from "./ui";
+import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ImbueLine, ItemIcon, Panel, Sample, Skeleton, WinRate } from "./ui";
 
 type Props = {
   heroId: number;
@@ -11,7 +11,7 @@ type Props = {
   heroById: Map<number, Hero>;
 };
 
-function ItemCard({ r, extra }: { r: RatedItem; extra?: React.ReactNode }) {
+function ItemCard({ r, imbue }: { r: RatedItem; imbue?: ImbueTarget }) {
   return (
     <div className="build-item">
       <ItemIcon item={r.item} size={36} />
@@ -23,7 +23,7 @@ function ItemCard({ r, extra }: { r: RatedItem; extra?: React.ReactNode }) {
         <span className="item-stats">
           bought in {(r.pickRate * 100).toFixed(0)}% {r.avgBuyS != null && `· ${buyTime(r.avgBuyS)}`}
         </span>
-        {extra}
+        <ImbueLine target={imbue} />
       </div>
     </div>
   );
@@ -61,6 +61,7 @@ export function BuildPanel(props: Props) {
   const { heroId, enemyIds, filters, heroById } = props;
   const build = usePhaseBuild(heroId, filters);
   const counter = useCounterItems(heroId, enemyIds, filters);
+  const { targets } = useImbueTargets(heroId, filters);
 
   return (
     <div className="stack">
@@ -86,10 +87,10 @@ export function BuildPanel(props: Props) {
                   <span>{phase.range}</span>
                 </div>
                 <span className="label">Core</span>
-                {core.length ? core.map((r) => <ItemCard key={r.item.id} r={r} />) : <span className="col-empty">Not enough matches yet.</span>}
+                {core.length ? core.map((r) => <ItemCard key={r.item.id} r={r} imbue={targets.get(r.item.id)} />) : <span className="col-empty">Not enough matches yet.</span>}
                 {situational.length > 0 && <span className="label">Situational</span>}
                 {situational.map((r) => (
-                  <ItemCard key={r.item.id} r={r} />
+                  <ItemCard key={r.item.id} r={r} imbue={targets.get(r.item.id)} />
                 ))}
               </div>
             ))}

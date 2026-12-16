@@ -16,7 +16,8 @@ Some calls are scarce for everyone on the user's IP:
 | Call | Limit | Rule |
 | --- | --- | --- |
 | Live broadcast (`/v1/matches/demo/live/query` …) | 6 per hour without a key | Only the roster service calls it, once per match, with backoff |
-| `match-history?force_refetch=true` | 1 per hour | Only behind the "Sync with Steam" button, guarded in `lib.rs` |
+| `match-history?force_refetch=true` | 1 per hour | Only behind the profile's "Refresh" button (`refresh_profile` in `lib.rs`), which falls back to a plain reload inside the hour |
+| `players/steam?refresh=true` | 3 per minute, 15 per hour | Same button, at most every 5 minutes |
 | Match metadata Steam fallback | shared, small | Always send `disable_steam=true` when a user opens a match |
 
 ## Statistics

@@ -1,15 +1,22 @@
-import type { AbilityOrderStats, Hero, Item } from "./api";
+import type { AbilityTreeNode, Hero, Item } from "./api";
 import { wilsonLower } from "./format";
 
 /** After the unlock, the three upgrades cost 1, 2 and 5 ability points. */
 const UPGRADE_COST = [1, 2, 5] as const;
-const ABILITY_POINTS = 4 * (1 + UPGRADE_COST.length);
+const MAX_LEVEL = UPGRADE_COST.length;
+const ABILITY_POINTS = 4 * (1 + MAX_LEVEL);
+/** A less common pick replaces the most common one only with this many games behind it … */
+const ALT_MIN_SHARE = 0.3;
+/** … and a win rate lower bound this much higher, at the same point. */
+const ALT_MIN_GAIN = 0.01;
 
 export type AbilityStep = {
   ability: Item;
   /** 0 = unlock, 1..3 = upgrade tier. */
   level: number;
   avgTimeS: number | null;
+  /** Share of the players at this point who picked this step; null where the data ran out. */
+  pickShare: number | null;
 };
 
 export type AbilityOrder = {
@@ -18,10 +25,10 @@ export type AbilityOrder = {
   steps: AbilityStep[];
   /** Abilities by the step at which they get their last upgrade. */
   maxOrder: Item[];
-  winRate: number;
+  /** Matches whose order follows every step that has data. */
   matches: number;
-  /** Share of comparable orders (same length) that follow exactly this one. */
-  share: number;
+  /** How many steps come from match data; the rest finish the abilities already started. */
+  dataSteps: number;
 };
 
 /** The hero's four abilities, in the order the game shows them. */
@@ -33,55 +40,75 @@ export function heroAbilities(hero: Hero, items: Item[]): Item[] {
 }
 
 /**
- * Win rates of orders of different length can't be compared: only long, mostly won games
- * reach the last points. Orders are compared within the longest length that still has
- * enough games, by the lower bound of their win rate.
+ * Walks the ability order tree one point at a time and takes the pick most players make
+ * there. Comparing whole orders by win rate misleads: only long, mostly won games reach
+ * the last points, so rare orders that happen to sit in long games look best. At one
+ * point of the tree every pick has reached the same point, so a less common pick may
+ * replace the most common one when it has plenty of games and clearly wins more.
  */
-export function pickAbilityOrder(stats: AbilityOrderStats[], abilities: Item[]): AbilityOrder | null {
+export function pickAbilityOrder(nodes: AbilityTreeNode[], abilities: Item[]): AbilityOrder | null {
   if (abilities.length !== 4) return null;
-  const known = new Set(abilities.map((a) => a.id));
-  const valid = stats.filter(
-    (r) => r.abilities.length <= ABILITY_POINTS && r.abilities.every((id) => known.has(id)) && isValidOrder(r.abilities),
-  );
-  const byLength = new Map<number, AbilityOrderStats[]>();
-  for (const r of valid) byLength.set(r.abilities.length, [...(byLength.get(r.abilities.length) ?? []), r]);
-  const lengths = [...byLength.keys()].sort((a, b) => b - a);
-  const games = (l: number) => (byLength.get(l) ?? []).reduce((n, r) => n + r.matches, 0);
-  const length = lengths.find((l) => games(l) >= 2000) ?? lengths[0];
-  if (length == null) return null;
-  const group = byLength.get(length) ?? [];
-  const total = games(length);
-  const best = group
-    .filter((r) => r.matches >= Math.max(100, total * 0.02))
-    .sort((a, b) => wilsonLower(b.wins, b.matches) - wilsonLower(a.wins, a.matches))[0];
-  if (!best) return null;
-
   const abilityById = new Map(abilities.map((a) => [a.id, a]));
+  const children = new Map<string, AbilityTreeNode[]>();
+  for (const n of nodes) {
+    if (n.abilities.length === 0 || n.matches <= 0) continue;
+    const parent = n.abilities.slice(0, -1).join(",");
+    children.set(parent, [...(children.get(parent) ?? []), n]);
+  }
+
   const level = new Map<number, number>();
-  const steps: AbilityStep[] = best.abilities.map((id, i) => {
-    const n = level.get(id) ?? 0;
-    level.set(id, n + 1);
-    return { ability: abilityById.get(id) as Item, level: n, avgTimeS: best.avg_upgrade_times_s?.[i] ?? null };
-  });
+  const steps: AbilityStep[] = [];
+  const path: number[] = [];
+  let matches = 0;
+  while (path.length < ABILITY_POINTS) {
+    const options = (children.get(path.join(",")) ?? []).filter((n) => {
+      const id = n.abilities[n.abilities.length - 1] as number;
+      return abilityById.has(id) && (level.get(id) ?? -1) < MAX_LEVEL;
+    });
+    if (options.length === 0) break;
+    options.sort((a, b) => b.matches - a.matches);
+    const top = options[0] as AbilityTreeNode;
+    const pick = options
+      .filter((n) => n !== top && n.matches >= top.matches * ALT_MIN_SHARE)
+      .reduce(
+        (best, n) => (wilsonLower(n.wins, n.matches) > wilsonLower(best.wins, best.matches) + ALT_MIN_GAIN ? n : best),
+        top,
+      );
+    const total = options.reduce((sum, n) => sum + n.matches, 0);
+    const id = pick.abilities[pick.abilities.length - 1] as number;
+    const next = (level.get(id) ?? -1) + 1;
+    level.set(id, next);
+    path.push(id);
+    steps.push({
+      ability: abilityById.get(id) as Item,
+      level: next,
+      avgTimeS: pick.avg_upgrade_time_s ?? null,
+      pickShare: pick.matches / total,
+    });
+    matches = pick.matches;
+  }
+  if (steps.length === 0) return null;
+  const dataSteps = steps.length;
+
+  // Too few games reach the last points: finish the abilities furthest along first.
+  while (steps.length < ABILITY_POINTS) {
+    const next = [...abilities]
+      .filter((a) => (level.get(a.id) ?? -1) < MAX_LEVEL)
+      .sort((a, b) => (level.get(b.id) ?? -1) - (level.get(a.id) ?? -1))[0];
+    if (!next) break;
+    const l = (level.get(next.id) ?? -1) + 1;
+    level.set(next.id, l);
+    steps.push({ ability: next, level: l, avgTimeS: null, pickShare: null });
+  }
+
   const maxedAt = new Map<number, number>();
   steps.forEach((s, i) => {
-    if (s.level === UPGRADE_COST.length) maxedAt.set(s.ability.id, i);
+    if (s.level === MAX_LEVEL) maxedAt.set(s.ability.id, i);
   });
   // Maxed abilities by when they were maxed, then the rest by how far they got.
   const rank = (a: Item) => maxedAt.get(a.id) ?? 100 - (level.get(a.id) ?? 0);
   const maxOrder = [...abilities].sort((a, b) => rank(a) - rank(b));
-  return { abilities, steps, maxOrder, winRate: best.wins / best.matches, matches: best.matches, share: total ? best.matches / total : 0 };
-}
-
-/** At most one unlock and three upgrades per ability. */
-function isValidOrder(ids: number[]) {
-  const count = new Map<number, number>();
-  for (const id of ids) {
-    const n = (count.get(id) ?? 0) + 1;
-    if (n > 1 + UPGRADE_COST.length) return false;
-    count.set(id, n);
-  }
-  return true;
+  return { abilities, steps, maxOrder, matches, dataSteps };
 }
 
 /** The order as the game's build format stores it: an unlock costs an unlock, upgrades 1, 2, 5 points. */

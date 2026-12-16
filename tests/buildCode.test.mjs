@@ -63,3 +63,21 @@ test("ability order: unlock and upgrades with negative deltas, verified with pro
   );
   assert.equal(code, "KLUv/aCzAAAAmQUACAEQGSDAy4jZBioNV2FyZGVuIHNraWxsczgAUpUBCiwKBgiBgaK7CxIYI0NpdGFkZWxfSGVyb0J1aWxkc19MYW5lJQAAqkMtAACOQxJlChsI/aTb8gkQAhj///////////8BIgZ+MSBtaW4KEwj9pNvyCRABGP///////////wEKEwj9pNvyCRABGP7//////////wEKHAj9pNvyCRABGPv//////////wEiB34xMCBtaW4=");
 });
+
+test("imbue target is written as field 5 of the build mod", () => {
+  const build = { heroId: 31, name: "t", categories: [{ name: "c", width: 1, height: 1, mods: [{ abilityId: 84321454, imbueAbilityId: 519124136 }] }] };
+  const bytes = encodeHeroBuild(build, 1);
+  // mod entry: field 1 = 84321454, field 5 = 519124136, as varints
+  const varint = (n) => {
+    const out = [];
+    while (n >= 0x80) {
+      out.push((n % 0x80) | 0x80);
+      n = Math.floor(n / 0x80);
+    }
+    out.push(n);
+    return out;
+  };
+  const mod = [0x08, ...varint(84321454), 0x28, ...varint(519124136)];
+  const hex = (a) => Buffer.from(a).toString("hex");
+  assert.ok(hex(bytes).includes(hex(mod)), "mod with imbue target");
+});

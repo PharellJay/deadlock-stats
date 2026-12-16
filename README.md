@@ -61,7 +61,7 @@ cargo run --manifest-path src-tauri/Cargo.toml --bin roster_spike -- auto
 - The roster arrives once the live broadcast runs, so a short while after the match starts. There is no roster on the loading screen like Porofessor has.
 - A player's rank is their standing after their last ranked match.
 - The overlay sits over the game only in borderless window mode.
-- deadlock-api.com picks up matches with up to a day of delay. The app reports your own matches after they end (can be turned off in Settings) and shows them from `console.log` until then. "Sync with Steam" on the profile works once per hour.
+- deadlock-api.com picks up matches with up to a day of delay. The app reports your own matches after they end (can be turned off in Settings) and shows them from `console.log` until then. "Refresh" on the profile loads name, avatar, rank and stats again; it syncs the match history with Steam at most once per hour.
 - You paste the build in game yourself (shop → Browse builds → Create new build → Paste → Save). The app writes nothing into the game. If Valve changes the format, the button stops working.
 - Build recommendations are statistics, not a coach's advice. Items are compared with purchases from the same game phase, which reduces the bias toward expensive late items but does not remove it.
 - The app depends entirely on deadlock-api.com. If the API goes down or changes, the data is missing.

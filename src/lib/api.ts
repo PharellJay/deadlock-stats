@@ -66,6 +66,8 @@ export const heroSchema = z.object({
       icon_hero_card: z.string().nullish(),
       minimap_image: z.string().nullish(),
       top_bar_vertical_image: z.string().nullish(),
+      /** Wide collage art with the hero on the right, about 4096×2312. */
+      background_image_webp: z.string().nullish(),
     })
     .loose(),
   /** Slot name (`signature1` … `signature4`) to item class name. */
@@ -85,6 +87,8 @@ export const itemSchema = z
     shop_image: z.string().nullish(),
     image: z.string().nullish(),
     shopable: z.boolean().nullish(),
+    /** Set on items that are bound to one of the hero's abilities when bought, like Quicksilver Reload. */
+    imbue: z.string().nullish(),
   })
   .loose();
 export type Item = z.infer<typeof itemSchema>;
@@ -108,25 +112,24 @@ export const counterRowSchema = z.object({
 });
 export const synergyRowSchema = z.object({ hero_id1: num, hero_id2: num, wins: num, matches_played: num });
 export const itemStatsRowSchema = z
-  .object({ item_id: num, wins: num, losses: num, matches: num, players: optNum, avg_buy_time_s: optNum, sold: optNum })
+  .object({ item_id: num, bucket: optNum, wins: num, losses: num, matches: num, players: optNum, avg_buy_time_s: optNum, sold: optNum })
   .loose();
 export type ItemStatsRow = z.infer<typeof itemStatsRowSchema>;
 
 export const heroBuildStatsSchema = z.object({ hero_id: num, hero_build_id: num, wins: num, losses: num, matches: num, players: optNum }).loose();
 export type HeroBuildStats = z.infer<typeof heroBuildStatsSchema>;
 
-/** One ability point per entry, unlocks included: the first entry of an ability unlocks it. */
-export const abilityOrderStatsSchema = z
+/** The players whose ability order starts with `abilities` (one entry per point, unlocks included). */
+export const abilityTreeNodeSchema = z
   .object({
     abilities: z.array(num),
-    avg_upgrade_times_s: z.array(z.number()).nullish(),
+    avg_upgrade_time_s: z.number().nullish(),
     wins: num,
     losses: num,
     matches: num,
-    players: optNum,
   })
   .loose();
-export type AbilityOrderStats = z.infer<typeof abilityOrderStatsSchema>;
+export type AbilityTreeNode = z.infer<typeof abilityTreeNodeSchema>;
 
 export const buildSearchSchema = z.object({
   hero_build: z

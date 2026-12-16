@@ -1,5 +1,8 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { TeamDialog } from "./components/TeamDialog";
+import { TitleBar } from "./components/TitleBar";
 import { Icon, LogoMark, type IconName } from "./components/ui";
 import type { GamePhase } from "./lib/api";
 import { useGameState } from "./lib/live";
@@ -45,6 +48,12 @@ function MainWindow() {
   const [page, setPage] = useState<PageId>("live");
   const [profileAccount, setProfileAccount] = useState<number | null>(null);
   const [buildPreset, setBuildPreset] = useState<BuildPreset | null>(null);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const [version, setVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    getVersion().then(setVersion, () => {});
+  }, []);
 
   const openProfile = (accountId: number) => {
     setProfileAccount(accountId);
@@ -61,7 +70,7 @@ function MainWindow() {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Main navigation">
-        <div className="brand">
+        <div className="brand" data-tauri-drag-region>
           <LogoMark />
           <span>Statlock</span>
         </div>
@@ -89,9 +98,17 @@ function MainWindow() {
             <span className="status-dot" aria-hidden="true" />
             {status}
           </div>
+          <div className="credit">
+            {version && <span className="num">Statlock v{version}</span>}
+            <button type="button" className="credit-link" onClick={() => setTeamOpen(true)}>
+              by the Statlock team and contributors
+            </button>
+          </div>
           <p>Data from deadlock-api.com. Not affiliated with Valve.</p>
         </div>
       </nav>
+      <div className="main-col">
+      <TitleBar />
       <main>
         {page === "live" && <LivePage game={game} onOpenProfile={openProfile} onOpenBuilds={openBuilds} />}
         {page === "profile" && (
@@ -101,6 +118,8 @@ function MainWindow() {
         {page === "meta" && <MetaPage onOpenBuilds={openBuilds} />}
         {page === "settings" && <SettingsPage />}
       </main>
+      </div>
+      <TeamDialog open={teamOpen} version={version} onClose={() => setTeamOpen(false)} />
     </div>
   );
 }

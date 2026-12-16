@@ -27,6 +27,8 @@ pub fn log_line(args: std::fmt::Arguments<'_>) {
 
 /// `force_refetch` is limited to 1 request per hour per IP (10 per hour for everyone).
 const FORCE_REFETCH_EVERY: Duration = Duration::from_secs(3600);
+/// Steam profile refreshes are limited to 3 per minute and 15 per hour per IP.
+const PROFILE_REFRESH_EVERY: Duration = Duration::from_secs(300);
 
 pub struct AppState {
     api: Arc<ApiClient>,
@@ -34,6 +36,7 @@ pub struct AppState {
     local_matches: Arc<LocalMatches>,
     report_matches: Arc<AtomicBool>,
     last_force_refetch: Mutex<Option<Instant>>,
+    last_profile_refresh: Mutex<Option<Instant>>,
     game_path: Arc<RwLock<Option<PathBuf>>>,
     game_state: Arc<RwLock<GameState>>,
     config_dir: PathBuf,
@@ -65,26 +68,64 @@ async fn local_matches(state: State<'_, AppState>) -> Result<Vec<LocalMatch>, ()
     Ok(state.local_matches.list().await)
 }
 
-/// Asks deadlock-api.com to fetch the player's history from Steam again, at most once an
-/// hour. Later plain `match-history` requests get the fresh answer from the cache.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileRefresh {
+    /// False when the history was synced with Steam less than an hour ago.
+    history_synced: bool,
+    /// Minutes until the history can be synced with Steam again.
+    history_wait_min: Option<u64>,
+}
+
+/// Loads a player's profile again past every cache: Steam name and avatar (deadlock-api.com
+/// asks Steam), rank, hero stats, mates and the match history, which deadlock-api.com
+/// fetches from Steam again at most once an hour. The answers are stored under the paths
+/// the Profile page requests, so its next requests see them.
 #[tauri::command]
-async fn refetch_history(state: State<'_, AppState>, account_id: u32) -> Result<serde_json::Value, ApiError> {
+async fn refresh_profile(state: State<'_, AppState>, account_id: u32) -> Result<ProfileRefresh, ApiError> {
     {
-        let mut last = state.last_force_refetch.lock().await;
+        let mut last = state.last_profile_refresh.lock().await;
         if let Some(at) = *last
-            && at.elapsed() < FORCE_REFETCH_EVERY
+            && at.elapsed() < PROFILE_REFRESH_EVERY
         {
+            let wait = PROFILE_REFRESH_EVERY - at.elapsed();
             return Err(ApiError {
                 status: Some(429),
-                message: "Steam sync is only possible once per hour".into(),
-                retry_after_s: Some((FORCE_REFETCH_EVERY - at.elapsed()).as_secs()),
+                message: format!("Refreshed a moment ago. Try again in {} min.", wait.as_secs().div_ceil(60)),
+                retry_after_s: Some(wait.as_secs()),
             });
         }
         *last = Some(Instant::now());
     }
-    let plain = format!("/v1/players/{account_id}/match-history");
-    let forced = format!("{plain}?force_refetch=true");
-    state.api.get_json_fresh(&forced, &plain).await.map(|body| (*body).clone())
+
+    let steam = format!("/v1/players/steam?account_ids={account_id}");
+    state.api.get_json_fresh(&format!("{steam}&refresh=true"), &steam).await?;
+    for path in [
+        format!("/v1/players/{account_id}/rank"),
+        format!("/v1/players/hero-stats?account_ids={account_id}"),
+        format!("/v1/players/{account_id}/mate-stats"),
+    ] {
+        state.api.get_json_fresh(&path, &path).await?;
+    }
+
+    let history = format!("/v1/players/{account_id}/match-history");
+    let wait = {
+        let mut last = state.last_force_refetch.lock().await;
+        match *last {
+            Some(at) if at.elapsed() < FORCE_REFETCH_EVERY => Some(FORCE_REFETCH_EVERY - at.elapsed()),
+            _ => {
+                *last = Some(Instant::now());
+                None
+            }
+        }
+    };
+    let synced = wait.is_none();
+    let fetch = if synced { format!("{history}?force_refetch=true") } else { history.clone() };
+    state.api.get_json_fresh(&fetch, &history).await?;
+    Ok(ProfileRefresh {
+        history_synced: synced,
+        history_wait_min: wait.map(|w| w.as_secs().div_ceil(60)),
+    })
 }
 
 /// Opens the player's Steam community page in the default browser. The URL is built
@@ -93,6 +134,26 @@ async fn refetch_history(state: State<'_, AppState>, account_id: u32) -> Result<
 fn open_steam_profile(account_id: u32) -> Result<(), String> {
     let url = format!("https://steamcommunity.com/profiles/{}", u64::from(account_id) + roster::STEAM_ID64_BASE);
     open_url(&url).map_err(|e| e.to_string())
+}
+
+/// Opens a GitHub profile. Only GitHub user names pass, so no caller-supplied URL is
+/// ever opened.
+#[tauri::command]
+fn open_github(login: String) -> Result<(), String> {
+    if !is_github_login(&login) {
+        return Err("not a GitHub user name".into());
+    }
+    open_url(&format!("https://github.com/{login}")).map_err(|e| e.to_string())
+}
+
+/// GitHub user names: 1 to 39 letters, digits or single hyphens, not at either end.
+fn is_github_login(login: &str) -> bool {
+    !login.is_empty()
+        && login.len() <= 39
+        && login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && !login.starts_with('-')
+        && !login.ends_with('-')
+        && !login.contains("--")
 }
 
 #[cfg(windows)]
@@ -311,6 +372,7 @@ pub fn run() {
                 local_matches,
                 report_matches,
                 last_force_refetch: Mutex::new(None),
+                last_profile_refresh: Mutex::new(None),
                 game_path,
                 game_state,
                 config_dir,
@@ -323,8 +385,9 @@ pub fn run() {
             get_live_roster,
             refresh_live_roster,
             local_matches,
-            refetch_history,
+            refresh_profile,
             open_steam_profile,
+            open_github,
             copy_text,
             get_settings,
             set_game_path,
@@ -333,4 +396,21 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_github_login;
+
+    #[test]
+    fn github_logins() {
+        assert!(is_github_login("PharellJay"));
+        assert!(is_github_login("zenbiscuitslol"));
+        assert!(is_github_login("a-b"));
+        assert!(!is_github_login(""));
+        assert!(!is_github_login("-a"));
+        assert!(!is_github_login("a--b"));
+        assert!(!is_github_login("a/b"));
+        assert!(!is_github_login("evil.com"));
+    }
 }

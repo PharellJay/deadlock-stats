@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { call, type Hero, type Item } from "../lib/api";
+import { call, type Hero } from "../lib/api";
 import { indexById, shopItems, useHeroes, useItems } from "../lib/assets";
 import { buildCode, type GameBuild, type GameBuildCategory } from "../lib/buildCode";
 import {
@@ -7,14 +7,16 @@ import {
   BUILD_SECTIONS,
   useAbilityOrder,
   useClosestBuilds,
+  useImbueTargets,
   useRecommendedBuild,
   type AbilityOrder,
   type BuildEntry,
+  type ImbueTarget,
   type RecommendedBuild,
 } from "../lib/builds";
 import type { Filters } from "../lib/filters";
 import { compact } from "../lib/format";
-import { buyTime, Delta, ErrorNote, HeroIcon, Icon, ItemIcon, Sample, Skeleton, WinRate } from "./ui";
+import { AbilityIcon, buyTime, Delta, ErrorNote, HeroIcon, Icon, ImbueLine, ItemIcon, Sample, Skeleton, WinRate } from "./ui";
 
 type Props = {
   heroId: number;
@@ -23,7 +25,7 @@ type Props = {
   heroById: Map<number, Hero>;
 };
 
-function Entry({ e, heroById, counter }: { e: BuildEntry; heroById: Map<number, Hero>; counter?: boolean }) {
+function Entry({ e, heroById, counter, imbue }: { e: BuildEntry; heroById: Map<number, Hero>; counter?: boolean; imbue?: ImbueTarget }) {
   const shown = e.against.slice(0, counter ? 3 : 2);
   return (
     <div className="build-item">
@@ -47,6 +49,7 @@ function Entry({ e, heroById, counter }: { e: BuildEntry; heroById: Map<number, 
             )}
           </span>
         )}
+        <ImbueLine target={imbue} />
       </div>
     </div>
   );
@@ -55,6 +58,7 @@ function Entry({ e, heroById, counter }: { e: BuildEntry; heroById: Map<number, 
 /** The build for this hero against this enemy team, laid out like an in-game build. */
 export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Props) {
   const { build, isPending, countersPending, error } = useRecommendedBuild(heroId, enemyIds, filters);
+  const { targets } = useImbueTargets(heroId, filters);
   if (error && !build) return <ErrorNote error={error} prefix="Build could not be loaded. " />;
   if (isPending || !build)
     return (
@@ -83,7 +87,7 @@ export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Pr
               <span>{s.hint}</span>
             </div>
             {entries.map((e) => (
-              <Entry key={e.item.id} e={e} heroById={heroById} counter={isCounter} />
+              <Entry key={e.item.id} e={e} heroById={heroById} counter={isCounter} imbue={targets.get(e.item.id)} />
             ))}
             {entries.length === 0 && (
               <span className="col-empty">
@@ -128,16 +132,15 @@ export function toGameBuild(
   enemyIds: number[],
   heroById: Map<number, Hero>,
   abilityOrder?: AbilityOrder | null,
+  imbue: Map<number, ImbueTarget> = new Map(),
 ): GameBuild {
+  const mod = (e: BuildEntry, annotation: string) => ({ abilityId: e.item.id, annotation, imbueAbilityId: imbue.get(e.item.id)?.ability.id });
   const names = (ids: number[]) => ids.map((id) => heroById.get(id)?.name).filter(Boolean).join(", ");
   const core = (name: string, entries: BuildEntry[]): GameBuildCategory => ({
     name,
     width: 340,
     height: 284,
-    mods: entries.map((e) => ({
-      abilityId: e.item.id,
-      annotation: join(minutes(e.avgBuyS), pct(e.winRate), e.against.length ? `strong vs ${names(e.against)}` : null),
-    })),
+    mods: entries.map((e) => mod(e, join(minutes(e.avgBuyS), pct(e.winRate), e.against.length ? `strong vs ${names(e.against)}` : null))),
   });
   const categories: GameBuildCategory[] = [
     core("#Citadel_HeroBuilds_Lane", build.lane),
@@ -147,17 +150,16 @@ export function toGameBuild(
       name: "Counter",
       width: 520,
       height: 164,
-      mods: build.counter.map((e) => ({
-        abilityId: e.item.id,
-        annotation: `${e.delta >= 0 ? "+" : ""}${(e.delta * 100).toFixed(1)} pts${e.against.length ? ` vs ${names(e.against)}` : ""}`,
-      })),
+      mods: build.counter.map((e) =>
+        mod(e, `${e.delta >= 0 ? "+" : ""}${(e.delta * 100).toFixed(1)} pts${e.against.length ? ` vs ${names(e.against)}` : ""}`),
+      ),
     },
     {
       name: "Optional",
       width: 520,
       height: 164,
       optional: true,
-      mods: build.optional.map((e) => ({ abilityId: e.item.id, annotation: join(e.phase, pct(e.winRate)) })),
+      mods: build.optional.map((e) => mod(e, join(e.phase, pct(e.winRate)))),
     },
   ].filter((c) => c.mods.length > 0);
   const enemyNames = names(enemyIds);
@@ -191,12 +193,13 @@ export function CopyBuildButton({
   const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
   const { build, countersPending } = useRecommendedBuild(heroId, enemyIds, filters);
   const abilities = useAbilityOrder(heroId, filters);
+  const imbue = useImbueTargets(heroId, filters);
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const hero = heroById.get(heroId);
-  const ready = build != null && hero != null && !abilities.isPending;
+  const ready = build != null && hero != null && !abilities.isPending && !imbue.isPending;
   const copy = async () => {
     if (!build || !hero) return;
-    const ok = await copyText(buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order)));
+    const ok = await copyText(buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order, imbue.targets)));
     setState(ok ? "copied" : "failed");
     window.setTimeout(() => setState("idle"), 3000);
   };
@@ -335,14 +338,6 @@ function recommendedIds(build: RecommendedBuild | null) {
   return ids;
 }
 
-function AbilityIcon({ ability, size = 28 }: { ability: Item; size?: number }) {
-  return (
-    <span className="ability-icon" style={{ width: size, height: size }} title={ability.name ?? ""}>
-      {ability.image && <img src={ability.image} alt={ability.name ?? ""} />}
-    </span>
-  );
-}
-
 /** Skill order as a grid: one row per ability, one column per ability point. */
 export function AbilityOrderView({ heroId, filters }: { heroId: number; filters: Filters }) {
   const { order, isPending, error } = useAbilityOrder(heroId, filters);
@@ -363,8 +358,8 @@ export function AbilityOrderView({ heroId, filters }: { heroId: number; filters:
           ))}
         </div>
         <span className="skill-result small muted">
-          <WinRate rate={order.winRate} digits={1} /> in <span className="num">{compact(order.matches)}</span> matches ·{" "}
-          <span className="num">{(order.share * 100).toFixed(0)}%</span> of players who reached {order.steps.length} points
+          The pick most players make at each point · <span className="num">{compact(order.matches)}</span> matches follow it to point{" "}
+          {order.dataSteps}
         </span>
       </div>
       <div className="skill-grid" style={{ gridTemplateColumns: `minmax(96px, 150px) repeat(${order.steps.length}, minmax(18px, 1fr))` }}>
@@ -378,7 +373,7 @@ export function AbilityOrderView({ heroId, filters }: { heroId: number; filters:
               <span
                 key={i}
                 className={`skill-cell${s.ability.id === a.id ? (s.level === 0 ? " unlock" : ` tier${s.level}`) : ""}`}
-                title={s.ability.id === a.id && s.avgTimeS != null ? `~${Math.max(1, Math.round(s.avgTimeS / 60))} min` : undefined}
+                title={s.ability.id === a.id ? stepTitle(s) : undefined}
               >
                 {s.ability.id === a.id ? i + 1 : ""}
               </span>
@@ -387,11 +382,19 @@ export function AbilityOrderView({ heroId, filters }: { heroId: number; filters:
         ))}
       </div>
       <p className="card-intro" style={{ margin: 0 }}>
-        Numbers are ability points in order. Outline: unlock; darker fill: upgrade 1 to 3. The win rate only compares orders of the
-        same length, since only long games reach the last points. Copying the build includes this order.
+        Numbers are ability points in order. Outline: unlock; darker fill: upgrade 1 to 3. Hover a point to see how many players
+        pick it. A less common pick only wins when it clearly wins more at that point. Copying the build includes this order.
       </p>
     </div>
   );
+}
+
+function stepTitle(s: AbilityOrder["steps"][number]) {
+  const parts = [
+    s.pickShare != null ? `${Math.round(s.pickShare * 100)}% of players pick this here` : "finishes the abilities already started",
+    s.avgTimeS != null ? `~${Math.max(1, Math.round(s.avgTimeS / 60))} min` : null,
+  ];
+  return parts.filter(Boolean).join(" · ");
 }
 
 /** Item rows for the overlay, same build as the Live page. */

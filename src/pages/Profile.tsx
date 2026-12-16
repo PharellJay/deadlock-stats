@@ -301,13 +301,21 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
   const steam = profile.data?.[0];
   const pendingCount = rows.filter((r) => r.source === "pending").length;
 
-  const refetch = async () => {
+  const refresh = async () => {
     setRefetching(true);
     setRefetchMsg(null);
     try {
-      await call("refetch_history", { accountId });
-      await queryClient.invalidateQueries({ queryKey: ["match-history", accountId] });
-      setRefetchMsg("Match history synced with Steam.");
+      const result = await call<{ historySynced: boolean; historyWaitMin: number | null }>("refresh_profile", { accountId });
+      await Promise.all(
+        [["steam-profile", accountId], ["rank", accountId], ["match-history", accountId], ["player-hero-stats", String(accountId)], ["mate-stats", accountId]].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
+      setRefetchMsg(
+        result.historySynced
+          ? "Profile refreshed. Steam name, avatar, rank and match history are up to date."
+          : `Profile refreshed. The match history was synced with Steam recently; it can sync again in ${result.historyWaitMin ?? 60} min.`,
+      );
     } catch (e) {
       setRefetchMsg(errorText(e));
     } finally {
@@ -328,8 +336,18 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
             Account ID {accountId}
             {steam?.countrycode ? ` · ${steam.countrycode}` : ""}
           </span>
-          <div>
+          <div className="row" style={{ gap: 6 }}>
             <SteamButton accountId={accountId} label="Open Steam profile" />
+            <button
+              className="btn tiny"
+              type="button"
+              disabled={refetching}
+              onClick={refresh}
+              title="Loads Steam name, avatar, rank and stats again, and syncs the match history with Steam (once per hour)"
+            >
+              <Icon name="refresh" size={13} />
+              {refetching ? "Refreshing …" : "Refresh"}
+            </button>
           </div>
         </div>
         <div className="profile-rank">
@@ -370,14 +388,6 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
         <Panel
           title="Recent matches"
           flush
-          aside={
-            isOwn && (
-              <button className="btn tiny" type="button" disabled={refetching} onClick={refetch} title="deadlock-api.com fetches the history from Steam again (once per hour)">
-                <Icon name="refresh" size={13} />
-                {refetching ? "Syncing …" : "Sync with Steam"}
-              </button>
-            )
-          }
         >
           {(refetchMsg || (isOwn && pendingCount > 0)) && (
             <div className="stack tight" style={{ padding: "4px 16px 8px" }}>

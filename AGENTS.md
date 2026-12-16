@@ -19,6 +19,7 @@ Key directories:
 - `src-tauri/src/` — Rust backend. `api.rs` HTTP client with cache and rate limiting, `log/` console.log watcher, parser and game state, `roster.rs` live roster from the broadcast, `matches.rs` local matches and match reporting, `steam.rs` game folder detection, `settings.rs`, `lib.rs` commands, events and windows.
 - `src-tauri/tests/` — fixture tests against a recorded `console.log`.
 - `tests/` — Node tests for the build-code encoder.
+- `src/lib/team.ts` and `src/data/contributors.json` — the team and contributors in the sidebar's credit dialog. New team members go into `CORE_TEAM`; `pnpm contributors` rewrites the JSON through the GitHub CLI (the repository is private). The app itself never calls GitHub.
 
 ## Hard Rules
 
