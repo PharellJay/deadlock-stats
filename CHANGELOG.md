@@ -1,0 +1,20 @@
+# Changelog
+
+## 0.2.0 (2026-12-16)
+
+The first release with installers: a setup for Windows, and .deb, .rpm and AppImage for Linux.
+
+### New
+
+- **Build loader (optional):** a small mod, installed and removed from Settings, adds a "Load Statlock build" button to the shop. In every match it loads the build for your hero into one Statlock build per hero as soon as you open the shop; older Statlock builds of that hero are deleted.
+- **Counters before the first purchase:** the mod reads the enemy heroes from the game's top bar a few seconds after the match starts, so the build already counters the enemy team when you first open the shop. Without the mod, the enemy team still comes from the live broadcast.
+- **Your clipboard stays yours:** the game only takes builds from the clipboard, so Statlock borrows it for about a second and then puts back what was on it. On Windows that includes images and files.
+- **Setup on the first start:** game folder, the `-condebug` launch option, the build loader, and the start options, one step at a time. It can be run again from Settings.
+- **Start with your computer:** Statlock can start minimized when you sign in.
+- **High elo builds:** community builds from matches at Phantom and above, in their own tab.
+- **Team dialog:** the Statlock team and contributors with their GitHub profile pictures.
+
+### Fixed
+
+- Seven heroes whose model folder differs from their name (Lady Geist, Abrams, McGinnis, Grey Talon, Mo & Krill, Ivy, Pocket) were not detected from the game log.
+- Old build requests from before the app started are no longer answered.

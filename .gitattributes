@@ -1,0 +1,2 @@
+# The build loader mod is packed byte for byte; keep its files the same on every OS.
+src-tauri/buildmod/* text eol=lf

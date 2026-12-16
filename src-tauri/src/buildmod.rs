@@ -152,6 +152,8 @@ fn free_slot(addons: &Path) -> Option<String> {
 // ---------------------------------------------------------------- packing
 
 fn inject_include(xml: &str, script_src: &str) -> String {
+    // A checkout with CRLF line endings (Git on Windows) must give the same layout.
+    let xml = &xml.replace("\r\n", "\n");
     let tag = format!("\t\t<include src=\"{script_src}\" />\n");
     if xml.contains(script_src) {
         xml.to_string()
@@ -274,6 +276,14 @@ mod tests {
         assert!(layout.contains("<scripts>"));
         assert!(vpk.len() < SCAN_BYTES as usize);
         assert_eq!(vpk, package());
+    }
+
+    #[test]
+    fn include_ignores_line_endings() {
+        let src = "s2r://panorama/scripts/statlock/load_build.vts";
+        let crlf = inject_include(&LAYOUT.replace('\n', "\r\n").replace("\r\r\n", "\r\n"), src);
+        assert_eq!(crlf.matches("statlock/load_build.vts").count(), 1);
+        assert_eq!(crlf, inject_include(&LAYOUT.replace("\r\n", "\n"), src));
     }
 
     #[test]
