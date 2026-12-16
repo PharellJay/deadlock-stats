@@ -240,6 +240,10 @@ export function BuildImport({ heroId, enemyIds, filters }: Omit<Props, "heroById
         </li>
       </ol>
       <p className="card-intro" style={{ margin: 0 }}>
+        Quicker: install the build loader under Settings. Its <strong>Load Statlock build</strong> button in the shop does both steps, and
+        in a match it loads the build on its own.
+      </p>
+      <p className="card-intro" style={{ margin: 0 }}>
         The build arrives with the sections Lane, Mid game, Late game, Counter and Optional, each item with its numbers as a note,
         plus the skill order.
       </p>

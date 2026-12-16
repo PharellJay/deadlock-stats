@@ -4,8 +4,9 @@ import { CompactBuild } from "../components/RecommendedBuild";
 import { HeroIcon, Icon, LogoMark } from "../components/ui";
 import { heroByCodename, useHeroes } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
+import { useMatchTeams } from "../lib/enemies";
 import { isMatchPhase, useGameState, useLiveRoster } from "../lib/live";
-import { RosterStatus, RosterView, rosterTeams } from "./RosterView";
+import { RosterStatus, RosterView } from "./RosterView";
 
 const WIDTH = 400;
 
@@ -23,7 +24,7 @@ export function OverlayPage() {
   const heroById = useMemo(() => new Map((heroes.data ?? []).map((h) => [h.id, h])), [heroes.data]);
   const myHero = heroByCodename(heroes.data, game?.heroKey ?? null);
   const inMatch = isMatchPhase(game);
-  const { enemies } = rosterTeams(live, game?.localAccountId ?? null);
+  const { enemies } = useMatchTeams(game);
   const expected = game?.matchMode === "StreetBrawl" ? 8 : 12;
 
   useLayoutEffect(() => {

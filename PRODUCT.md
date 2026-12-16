@@ -22,8 +22,8 @@ Statlock shows public Deadlock statistics where they help a decision: the player
 ## Positioning
 
 - No Overwolf and no other overlay SDK.
-- It never touches the game process: no memory reading, injection, hooking or screen capture. It only reads the game's `console.log` and Steam's library files, and calls `api.deadlock-api.com`.
-- The build is built for this enemy team, not a generic tier build, and it reaches the game through the game's own "paste build" button. The build code is written locally; nothing is published.
+- It never touches the game process: no memory reading, injection, hooking or screen capture. It reads the game's `console.log` and Steam's library files and calls `api.deadlock-api.com`. Its only file in the game folder is the optional build loader mod, which the player installs and removes in Settings.
+- The build is built for this enemy team, not a generic tier build, and it reaches the game through the game's own "paste build" button: pressed by the player, or by the optional build loader mod, which the player installs from Settings. The build code is written locally; nothing is published.
 - No accounts, no login, no backend, no telemetry.
 
 ## Operating Context
@@ -31,7 +31,7 @@ Statlock shows public Deadlock statistics where they help a decision: the player
 - The game is detected from `console.log` (requires the launch option `-condebug`): main menu, queue, match intro, in match, post match.
 - The roster arrives from the live broadcast some seconds after the match starts; until then the Live page waits.
 - The overlay only sits above the game in borderless windowed mode.
-- In-game flow for builds: shop (B) → Browse builds → Create new build → paste → save.
+- In-game flow for builds: shop (B) → Browse builds → Create new build → paste → save. With the build loader: the shop's "Load Statlock build" button, or nothing at all, since it loads the build once per match on its own.
 - Data comes from deadlock-api.com, a community API that is not from Valve. It has rate limits (6 live lookups per hour per IP without a key) and picks up matches with up to a day of delay.
 
 ## Capabilities and Constraints

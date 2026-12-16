@@ -1,0 +1,228 @@
+//! Build loading, the app's half. In a match Statlock keeps the live build ready. When the build
+//! loader mod (`buildmod`) is about to load, it logs "[Statlock] want build (auto)" or
+//! "(button)" to console.log; Statlock then puts the build on the clipboard for that one load,
+//! the mod pastes it and logs "[Statlock] done ok" (or "done failed"), and Statlock puts back
+//! what the player had on the clipboard. So the clipboard is borrowed for a few seconds only.
+//! When no build is ready yet, Statlock remembers the request for a few seconds and answers it
+//! as soon as the build is offered.
+//!
+//! The mod also logs the enemy team's heroes from the game's top bar ("[Statlock] enemies 6/6:
+//! Abrams, Haze, ..."); Statlock uses them for the counters, long before the live broadcast
+//! names the players.
+//!
+//! Only text can be put back, so a clipboard holding anything else (an image, files) is left
+//! alone and nothing is loaded.
+
+use crate::clipboard::{self, Content};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// The longest the clipboard stays borrowed when the mod never reports back.
+const LEND_TIMEOUT: Duration = Duration::from_secs(45);
+/// How long a request without a ready build is remembered; the mod waits up to 30 s.
+const WANT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The enemy team as the mod read it from the top bar: hero names as the game shows them.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModTeam {
+    pub enemies: Vec<String>,
+    /// Enemy players in the top bar, also those whose hero is not shown yet.
+    pub total: u32,
+}
+
+/// Parses "[Statlock] enemies 5/6: Abrams, Haze, ..." (the part after "enemies").
+pub fn parse_team(line: &str) -> Option<ModTeam> {
+    let rest = line.split("[Statlock] enemies ").nth(1)?;
+    let (count, names) = rest.split_once(':')?;
+    let (_, total) = count.trim().split_once('/')?;
+    let total = total.trim().parse().ok()?;
+    let enemies = names.split(',').map(str::trim).filter(|n| !n.is_empty()).map(String::from).collect();
+    Some(ModTeam { enemies, total })
+}
+
+/// The clipboard while it holds the build for the mod.
+struct Lent {
+    id: u64,
+    build: String,
+    original: clipboard::Saved,
+}
+
+#[derive(Default)]
+pub struct AutoLoad {
+    /// The build for the current match.
+    pending: Mutex<Option<String>>,
+    lent: Mutex<Option<Lent>>,
+    /// When the mod asked for a build that was not ready yet.
+    wanted: Mutex<Option<Instant>>,
+    next_lend: AtomicU64,
+    /// Automatic loading is on (Settings); without it only the shop button gets a build.
+    auto: AtomicBool,
+    /// A match runs; the enemy team is only taken then (the hideout has a top bar too).
+    in_match: AtomicBool,
+    team: Mutex<ModTeam>,
+}
+
+impl AutoLoad {
+    pub fn set_auto(&self, enabled: bool) {
+        self.auto.store(enabled, Ordering::Relaxed);
+    }
+
+    /// Keeps `build` ready for the automatic load and for the shop button. A newer build (the
+    /// enemy team became known) replaces the older one; the match end clears it.
+    pub fn offer(self: &Arc<Self>, build: String) {
+        let len = build.len();
+        let old = self.pending.lock().expect("lock").replace(build);
+        if old.is_none() {
+            crate::log_line(format_args!("[autoload] build ready ({len} characters)"));
+        }
+        let waiting = self.wanted.lock().expect("lock").take().is_some_and(|at| at.elapsed() < WANT_TIMEOUT);
+        if waiting {
+            self.lend();
+        }
+    }
+
+    /// The enemy team the mod reported for this match (empty before it did).
+    pub fn team(&self) -> ModTeam {
+        self.team.lock().expect("lock").clone()
+    }
+
+    /// Called on every game state change.
+    pub fn set_in_match(&self, in_match: bool) {
+        self.in_match.store(in_match, Ordering::Relaxed);
+    }
+
+    /// Called for every "[Statlock] ..." line of console.log. Returns the enemy team when the
+    /// line changed it.
+    pub fn on_mod_line(self: &Arc<Self>, line: &str) -> Option<ModTeam> {
+        if line.contains("[Statlock] enemies ") {
+            let team = parse_team(line)?;
+            if !self.in_match.load(Ordering::Relaxed) {
+                return None;
+            }
+            let mut current = self.team.lock().expect("lock");
+            if *current == team {
+                return None;
+            }
+            *current = team.clone();
+            return Some(team);
+        }
+        if line.contains("[Statlock] want build") {
+            if line.contains("(auto)") && !self.auto.load(Ordering::Relaxed) {
+                return None;
+            }
+            self.lend();
+        } else if line.contains("[Statlock] done ") {
+            *self.wanted.lock().expect("lock") = None;
+            self.take_back();
+        }
+        None
+    }
+
+    /// The match is over (or the game closed): no build is kept for it any more. Returns true
+    /// when this cleared a reported enemy team.
+    pub fn on_match_over(&self) -> bool {
+        if self.pending.lock().expect("lock").take().is_some() {
+            crate::log_line(format_args!("[autoload] match over, build dropped"));
+        }
+        *self.wanted.lock().expect("lock") = None;
+        self.take_back();
+        let mut team = self.team.lock().expect("lock");
+        let had = *team != ModTeam::default();
+        *team = ModTeam::default();
+        had
+    }
+
+    /// Puts the build on the clipboard for the mod and remembers what the player had there.
+    fn lend(self: &Arc<Self>) {
+        let ready = self.pending.lock().expect("lock").clone();
+        let Some(build) = ready else {
+            crate::log_line(format_args!("[autoload] the mod asked for a build, none is ready yet"));
+            *self.wanted.lock().expect("lock") = Some(Instant::now());
+            return;
+        };
+        let mut lent = self.lent.lock().expect("lock");
+        if lent.as_ref().is_some_and(|l| l.build == build) {
+            return; // Still on the clipboard from an earlier request.
+        }
+        let original = match lent.take() {
+            Some(old) => old.original,
+            None => match clipboard::save() {
+                Ok(saved) => saved,
+                Err(error) => {
+                    crate::log_line(format_args!("[autoload] saving the clipboard: {error}; the build is not loaded"));
+                    return;
+                }
+            },
+        };
+        if let Err(error) = clipboard::write(&build) {
+            crate::log_line(format_args!("[autoload] copying the build: {error}"));
+            let _ = clipboard::put_back(&original);
+            return;
+        }
+        let id = self.next_lend.fetch_add(1, Ordering::Relaxed);
+        crate::log_line(format_args!("[autoload] build on the clipboard for the mod"));
+        *lent = Some(Lent { id, build, original });
+        drop(lent);
+
+        // Takes the clipboard back if the mod never reports.
+        let this = self.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(LEND_TIMEOUT).await;
+            let expired = {
+                let mut lent = this.lent.lock().expect("lock");
+                if lent.as_ref().is_some_and(|l| l.id == id) { lent.take() } else { None }
+            };
+            if let Some(lent) = expired {
+                give_back(lent);
+            }
+        });
+    }
+
+    fn take_back(&self) {
+        let lent = self.lent.lock().expect("lock").take();
+        if let Some(lent) = lent {
+            give_back(lent);
+        }
+    }
+}
+
+/// Puts the player's clipboard back, unless they copied something new in the meantime.
+fn give_back(lent: Lent) {
+    match clipboard::read() {
+        Ok(Content::Text(text)) if text == lent.build => {
+            match clipboard::put_back(&lent.original) {
+                Ok(()) => crate::log_line(format_args!("[autoload] clipboard given back")),
+                Err(error) => crate::log_line(format_args!("[autoload] putting the clipboard back: {error}")),
+            }
+        }
+        Ok(_) => {}
+        Err(error) => crate::log_line(format_args!("[autoload] reading the clipboard: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_enemy_team() {
+        let team = parse_team("12/16 18:59:41 [PanoramaScript] [Statlock] enemies 2/6: Abrams, Mo & Krill").unwrap();
+        assert_eq!(team, ModTeam { enemies: vec!["Abrams".into(), "Mo & Krill".into()], total: 6 });
+        let none = parse_team("[Statlock] enemies 0/6: ").unwrap();
+        assert_eq!(none, ModTeam { enemies: vec![], total: 6 });
+        assert!(parse_team("[Statlock] want build (auto)").is_none());
+    }
+
+    #[test]
+    fn takes_the_team_only_in_a_match() {
+        let load = Arc::new(AutoLoad::default());
+        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams").is_none());
+        load.set_in_match(true);
+        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams").is_some());
+        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams").is_none());
+        assert!(load.on_match_over());
+        assert_eq!(load.team(), ModTeam::default());
+    }
+}

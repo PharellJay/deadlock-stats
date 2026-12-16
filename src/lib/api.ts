@@ -72,6 +72,8 @@ export const heroSchema = z.object({
     .loose(),
   /** Slot name (`signature1` … `signature4`) to item class name. */
   items: z.record(z.string(), z.string()).nullish(),
+  /** `hero_select` lies in the hero's model folder, the name console.log uses for the hero. */
+  models: z.object({ hero_select: z.string().nullish() }).loose().nullish(),
 });
 export type Hero = z.infer<typeof heroSchema>;
 
@@ -289,6 +291,9 @@ export type GameState = {
 };
 
 export type RosterPlayer = { accountId: number; name: string | null; team: number; heroId: number };
+/** The enemy team as the build loader mod read it from the game's top bar (hero names). */
+export type ModTeam = { enemies: string[]; total: number };
+
 export type LiveRoster = {
   matchId: number | null;
   roster: Roster | null;
@@ -324,4 +329,8 @@ export type SettingsView = {
   consoleLogExists: boolean;
   apiKeySet: boolean;
   reportMatches: boolean;
+  buildMod: { state: "noGame" | "notInstalled" | "installed" | "outdated"; file: string | null };
+  autoLoad: boolean;
+  autostart: boolean;
+  setupDone: boolean;
 };

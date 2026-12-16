@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tokio::sync::RwLock;
 
-const POLL_INTERVAL: Duration = Duration::from_millis(1000);
+/// Short, because the build loader mod waits on Statlock's answer to its log lines.
+const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const RESYNC_MAX_BYTES: u64 = 10 * 1024 * 1024;
 /// A log written to this recently belongs to a running game. A normal exit logs a
 /// shutdown line; this only catches crashes, so it is generous to survive idle menus.
@@ -28,6 +29,11 @@ pub struct LogFollower {
     pub state: GameState,
     offset: u64,
     partial: String,
+    /// Lines of the build loader mod ("[Statlock] ..."), waiting for `take_mod_lines`.
+    mod_lines: Vec<String>,
+    /// False until the first poll. What that poll reads was written before Statlock started,
+    /// so its mod lines are old requests that nobody waits for anymore.
+    started: bool,
 }
 
 impl LogFollower {
@@ -37,6 +43,8 @@ impl LogFollower {
             state: GameState::new(),
             offset: 0,
             partial: String::new(),
+            mod_lines: Vec::new(),
+            started: false,
         }
     }
 
@@ -47,7 +55,9 @@ impl LogFollower {
         while let Some(pos) = self.partial.find('\n') {
             let line: String = self.partial.drain(..=pos).collect();
             let line = line.trim();
-            if !line.is_empty() {
+            if line.contains("[Statlock] ") {
+                self.mod_lines.push(line.to_string());
+            } else if !line.is_empty() {
                 changed |= self.parser.process_line(line, &mut self.state);
             }
         }
@@ -59,12 +69,15 @@ impl LogFollower {
         let meta = match std::fs::metadata(path) {
             Ok(meta) => meta,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                self.started = true;
                 return Ok(self.mark_not_running());
             }
             Err(error) => return Err(error),
         };
         let size = meta.len();
         let first_read = self.offset == 0;
+        let replay = !self.started;
+        self.started = true;
 
         if size < self.offset {
             // The game rewrites the log at startup: a new session begins.
@@ -93,6 +106,9 @@ impl LogFollower {
 
         let before = self.state.clone();
         self.feed_text(&String::from_utf8_lossy(&bytes));
+        if replay {
+            self.mod_lines.clear();
+        }
 
         // The parser only leaves NotRunning on specific lines; fresh output means the
         // game runs, so show at least the main menu.
@@ -100,6 +116,10 @@ impl LogFollower {
             self.state.enter_main_menu();
         }
         Ok(self.state != before)
+    }
+
+    pub fn take_mod_lines(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.mod_lines)
     }
 
     pub fn take_ended_match(&mut self) -> Option<u64> {
@@ -155,6 +175,7 @@ pub async fn run(
     shared_state: Arc<RwLock<GameState>>,
     on_change: impl Fn(&GameState) + Send + 'static,
     on_match_end: impl Fn(EndedMatch) + Send + 'static,
+    on_mod_line: impl Fn(&str) + Send + 'static,
 ) {
     let mut follower = LogFollower::new();
     let mut current_path: Option<PathBuf> = None;
@@ -177,6 +198,9 @@ pub async fn run(
                 }
                 Ok(false) => {}
                 Err(error) => crate::log_line(format_args!("[watcher] reading {}: {error}", path.display())),
+            }
+            for line in follower.take_mod_lines() {
+                on_mod_line(&line);
             }
             let state = &follower.state;
             if let Some(match_id) = state.match_id
@@ -230,5 +254,29 @@ pub async fn run(
         }
 
         tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignores_mod_lines_written_before_start() {
+        let dir = std::env::temp_dir().join(format!("statlock-watcher-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("console.log");
+        std::fs::write(&path, "12/16 17:34:14 [PanoramaScript] [Statlock] want build (auto)\n").unwrap();
+
+        let mut follower = LogFollower::new();
+        follower.poll(&path).unwrap();
+        assert!(follower.take_mod_lines().is_empty());
+
+        let mut file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        std::io::Write::write_all(&mut file, b"12/16 17:40:00 [PanoramaScript] [Statlock] want build (button)\n").unwrap();
+        follower.poll(&path).unwrap();
+        assert_eq!(follower.take_mod_lines().len(), 1);
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

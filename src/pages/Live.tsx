@@ -8,8 +8,9 @@ import { apiGet, call, matchHistorySchema, type GamePhase, type GameState, type 
 import { heroByCodename, indexById, useHeroes } from "../lib/assets";
 import { defaultFilters, useHeroStats } from "../lib/filters";
 import { duration, timeAgo, wilsonLower } from "../lib/format";
+import { useMatchTeams } from "../lib/enemies";
 import { isMatchPhase, useLiveRoster } from "../lib/live";
-import { RosterStatus, RosterView, rosterTeams } from "./RosterView";
+import { RosterStatus, RosterView } from "./RosterView";
 
 const phaseText: Record<GamePhase, string> = {
   NotRunning: "Game not running",
@@ -50,7 +51,7 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
   const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
   const hero = useMemo(() => heroByCodename(heroes.data, game?.heroKey ?? null), [heroes.data, game?.heroKey]);
   const inMatch = isMatchPhase(game);
-  const { allies, enemies } = rosterTeams(live, game?.localAccountId ?? null);
+  const { allies, enemies } = useMatchTeams(game);
   const expected = game?.matchMode === "StreetBrawl" ? 8 : 12;
 
   const overlayButton = (

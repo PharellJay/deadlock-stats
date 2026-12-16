@@ -1,10 +1,11 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
+import { AutoLoadBuild } from "./components/AutoLoadBuild";
 import { TeamDialog } from "./components/TeamDialog";
 import { TitleBar } from "./components/TitleBar";
 import { Icon, LogoMark, type IconName } from "./components/ui";
-import type { GamePhase } from "./lib/api";
+import { call, type GamePhase, type SettingsView } from "./lib/api";
 import { useGameState } from "./lib/live";
 import { BuildsPage } from "./pages/Builds";
 import { LivePage, type BuildPreset } from "./pages/Live";
@@ -12,6 +13,7 @@ import { MetaPage } from "./pages/Meta";
 import { OverlayPage } from "./pages/Overlay";
 import { ProfilePage } from "./pages/Profile";
 import { SettingsPage } from "./pages/Settings";
+import { SetupPage } from "./pages/Setup";
 
 type PageId = "live" | "profile" | "builds" | "meta" | "settings";
 
@@ -39,6 +41,27 @@ const isOverlay = getCurrentWindow().label === "overlay";
 
 export function App() {
   if (isOverlay) return <OverlayPage />;
+  return <FirstStart />;
+}
+
+/** The setup on the first start (and when Settings asks for it), the app after that. */
+function FirstStart() {
+  const [setup, setSetup] = useState<boolean | null>(null);
+  useEffect(() => {
+    call<SettingsView>("get_settings").then((v) => setSetup(!v.setupDone), () => setSetup(false));
+    const again = () => setSetup(true);
+    window.addEventListener("statlock:setup", again);
+    return () => window.removeEventListener("statlock:setup", again);
+  }, []);
+  if (setup == null) return null;
+  if (setup) {
+    return (
+      <div className="setup-shell">
+        <TitleBar />
+        <SetupPage onDone={() => setSetup(false)} />
+      </div>
+    );
+  }
   return <MainWindow />;
 }
 
@@ -120,6 +143,7 @@ function MainWindow() {
       </main>
       </div>
       <TeamDialog open={teamOpen} version={version} onClose={() => setTeamOpen(false)} />
+      <AutoLoadBuild game={game} />
     </div>
   );
 }

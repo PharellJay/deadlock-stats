@@ -11,11 +11,22 @@ pub struct Settings {
     /// Report finished matches to deadlock-api.com so they show up sooner. None = on.
     #[serde(default)]
     pub report_matches: Option<bool>,
+    /// Copy the live build for the build loader mod when a match starts. None = on; it only
+    /// does something while the mod is installed.
+    #[serde(default)]
+    pub auto_load: Option<bool>,
+    /// The first-start setup was finished or skipped.
+    #[serde(default)]
+    pub setup_done: bool,
 }
 
 impl Settings {
     pub fn report_matches(&self) -> bool {
         self.report_matches.unwrap_or(true)
+    }
+
+    pub fn auto_load(&self) -> bool {
+        self.auto_load.unwrap_or(true)
     }
 }
 

@@ -16,7 +16,7 @@ Statlock is a Deadlock companion app in the style of Blitz.gg or Porofessor, wit
 Key directories:
 
 - `src/` — React frontend. `pages/` one file per page (Live, Profile, Builds, Meta, Settings, Overlay, RosterView), `components/` shared UI, `lib/` data hooks, schemas and pure logic.
-- `src-tauri/src/` — Rust backend. `api.rs` HTTP client with cache and rate limiting, `log/` console.log watcher, parser and game state, `roster.rs` live roster from the broadcast, `matches.rs` local matches and match reporting, `steam.rs` game folder detection, `settings.rs`, `lib.rs` commands, events and windows.
+- `src-tauri/src/` — Rust backend. `api.rs` HTTP client with cache and rate limiting, `log/` console.log watcher, parser and game state, `roster.rs` live roster from the broadcast, `matches.rs` local matches and match reporting, `steam.rs` game folder detection, `settings.rs`, `buildmod.rs` the in-game build loader mod (packed from `src-tauri/buildmod/`), `clipboard.rs`, `autoload.rs` copying the live build and putting the player's clipboard back, `lib.rs` commands, events and windows.
 - `src-tauri/tests/` — fixture tests against a recorded `console.log`.
 - `tests/` — Node tests for the build-code encoder.
 - `src/lib/team.ts` and `src/data/contributors.json` — the team and contributors in the sidebar's credit dialog. New team members go into `CORE_TEAM`; `pnpm contributors` rewrites the JSON through the GitHub CLI (the repository is private). The app itself never calls GitHub.
@@ -27,7 +27,7 @@ These hold for every change. When one fights the task, stop and ask the user bef
 
 - No Overwolf, and no other overlay SDK.
 - Never touch the game process: no memory reading, injection, hooking, input simulation or screen capture. Allowed: reading `console.log`, reading Steam files, HTTP to `api.deadlock-api.com`.
-- Never write into game or Steam files. Builds reach the game through the clipboard and the game's own paste button (see "Build ins Spiel bringen" in ARCHITECTURE.md). Writing builds directly is shelved as a last resort and needs the user's go-ahead.
+- Write into the game folder only through the build loader (`src-tauri/src/buildmod.rs`): one VPK in `game/citadel/addons`, installed and removed by the user from Settings (decided by the user on 2026-12-16). Nothing else in game or Steam files. Builds reach the game through the clipboard and the game's own paste button, pressed by the player or by the build loader (see "Build ins Spiel bringen" in ARCHITECTURE.md).
 - No accounts, no login, no backend, no telemetry, no analytics, no crash upload. Nothing about the user leaves the machine except requests to deadlock-api.com, and match IDs when match reporting is on.
 - No API keys, tokens or secrets in code. The optional key comes only from the `DEADLOCK_API_KEY` environment variable.
 - Every API request goes through the Rust client in `api.rs`: cached, rate limited, `Retry-After` respected. Read [data and API rules](.claude/context/DATA.md) before adding or changing a request.

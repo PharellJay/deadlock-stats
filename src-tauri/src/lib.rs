@@ -1,4 +1,9 @@
 pub mod api;
+pub mod autoload;
+pub mod autostart;
+pub mod buildmod;
+pub mod clipboard;
+pub mod github;
 pub mod log;
 pub mod matches;
 pub mod roster;
@@ -6,6 +11,8 @@ pub mod settings;
 pub mod steam;
 
 use api::{ApiClient, ApiError};
+use autoload::AutoLoad;
+use buildmod::{ModState, ModStatus};
 use log::state::GameState;
 use log::watcher::EndedMatch;
 use matches::{LocalMatch, LocalMatches};
@@ -40,6 +47,10 @@ pub struct AppState {
     game_path: Arc<RwLock<Option<PathBuf>>>,
     game_state: Arc<RwLock<GameState>>,
     config_dir: PathBuf,
+    autoload: Arc<AutoLoad>,
+    github: github::Github,
+    /// Last known state of the build loader mod; scanning the addons folder takes a moment.
+    build_mod: std::sync::Mutex<ModStatus>,
 }
 
 #[tauri::command]
@@ -55,6 +66,12 @@ async fn get_game_state(state: State<'_, AppState>) -> Result<GameState, ()> {
 #[tauri::command]
 async fn get_live_roster(state: State<'_, AppState>) -> Result<LiveRoster, ()> {
     Ok(state.roster.live().await)
+}
+
+/// The enemy team as the build loader mod read it from the game's top bar.
+#[tauri::command]
+fn get_mod_team(state: State<'_, AppState>) -> autoload::ModTeam {
+    state.autoload.team()
 }
 
 #[tauri::command]
@@ -146,6 +163,15 @@ fn open_github(login: String) -> Result<(), String> {
     open_url(&format!("https://github.com/{login}")).map_err(|e| e.to_string())
 }
 
+/// A public GitHub profile (name, avatar, bio) for the team dialog.
+#[tauri::command]
+async fn github_user(state: State<'_, AppState>, login: String) -> Result<github::GithubUser, String> {
+    if !is_github_login(&login) {
+        return Err("not a GitHub user name".into());
+    }
+    state.github.user(&state.api.http, &login).await
+}
+
 /// GitHub user names: 1 to 39 letters, digits or single hyphens, not at either end.
 fn is_github_login(login: &str) -> bool {
     !login.is_empty()
@@ -180,57 +206,7 @@ fn copy_text(text: String) -> Result<(), String> {
     if text.len() > 64 * 1024 || !text.is_ascii() {
         return Err("Only short ASCII text can be copied".into());
     }
-    copy_to_clipboard(&text).map_err(|e| e.to_string())
-}
-
-fn pipe_to(mut command: std::process::Command, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut child = command.stdin(std::process::Stdio::piped()).spawn()?;
-    child.stdin.take().expect("stdin is piped").write_all(text.as_bytes())?;
-    let status = child.wait()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(std::io::Error::other(format!("clipboard tool exited with {status}")))
-    }
-}
-
-#[cfg(windows)]
-fn copy_to_clipboard(text: &str) -> std::io::Result<()> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut command = std::process::Command::new("clip");
-    command.creation_flags(CREATE_NO_WINDOW);
-    pipe_to(command, text)
-}
-
-#[cfg(target_os = "macos")]
-fn copy_to_clipboard(text: &str) -> std::io::Result<()> {
-    pipe_to(std::process::Command::new("pbcopy"), text)
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn copy_to_clipboard(text: &str) -> std::io::Result<()> {
-    // Wayland first when it runs, then the X11 tools; whichever is installed wins.
-    let mut tools = Vec::new();
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        tools.push(std::process::Command::new("wl-copy"));
-    }
-    let mut xclip = std::process::Command::new("xclip");
-    xclip.args(["-selection", "clipboard"]);
-    tools.push(xclip);
-    let mut xsel = std::process::Command::new("xsel");
-    xsel.args(["--clipboard", "--input"]);
-    tools.push(xsel);
-    let mut last = std::io::Error::other("no clipboard tool found: install wl-clipboard, xclip or xsel");
-    for tool in tools {
-        match pipe_to(tool, text) {
-            Ok(()) => return Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => last = e,
-        }
-    }
-    Err(last)
+    clipboard::write(&text).map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
@@ -243,6 +219,10 @@ struct SettingsView {
     console_log_exists: bool,
     api_key_set: bool,
     report_matches: bool,
+    build_mod: ModStatus,
+    auto_load: bool,
+    autostart: bool,
+    setup_done: bool,
 }
 
 fn settings_view(state: &AppState) -> SettingsView {
@@ -257,12 +237,68 @@ fn settings_view(state: &AppState) -> SettingsView {
         console_log_path: log_path.map(|p| p.display().to_string()),
         api_key_set: state.api.has_api_key(),
         report_matches: stored.report_matches(),
+        build_mod: state.build_mod.lock().expect("lock").clone(),
+        auto_load: stored.auto_load(),
+        autostart: autostart::is_enabled(),
+        setup_done: stored.setup_done,
     }
 }
 
 #[tauri::command]
 async fn get_settings(state: State<'_, AppState>) -> Result<SettingsView, ()> {
+    refresh_build_mod(&state).await;
     Ok(settings_view(&state))
+}
+
+async fn refresh_build_mod(state: &AppState) -> ModStatus {
+    let game = state.game_path.read().await.clone();
+    let status = buildmod::status(game.as_deref());
+    *state.build_mod.lock().expect("lock") = status.clone();
+    status
+}
+
+/// Installs or updates the build loader mod in game/citadel/addons.
+#[tauri::command]
+async fn install_build_mod(state: State<'_, AppState>) -> Result<SettingsView, String> {
+    let game = state.game_path.read().await.clone().ok_or("Deadlock was not found. Set the game folder first.")?;
+    let status = buildmod::install(&game)?;
+    *state.build_mod.lock().expect("lock") = status;
+    Ok(settings_view(&state))
+}
+
+#[tauri::command]
+async fn remove_build_mod(state: State<'_, AppState>) -> Result<SettingsView, String> {
+    let game = state.game_path.read().await.clone().ok_or("Deadlock was not found.")?;
+    let status = buildmod::remove(&game)?;
+    *state.build_mod.lock().expect("lock") = status;
+    Ok(settings_view(&state))
+}
+
+#[tauri::command]
+async fn set_auto_load(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
+    let new_settings = settings::Settings {
+        auto_load: Some(enabled),
+        ..settings::load(&state.config_dir)
+    };
+    settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
+    state.autoload.set_auto(enabled);
+    Ok(settings_view(&state))
+}
+
+/// The live build for the build loader mod. Kept only while the mod is installed; it goes on
+/// the clipboard when the mod asks for it (see `autoload`).
+#[tauri::command]
+async fn offer_live_build(state: State<'_, AppState>, text: String) -> Result<bool, String> {
+    let installed = matches!(state.build_mod.lock().expect("lock").state, ModState::Installed | ModState::Outdated);
+    if !installed {
+        crate::log_line(format_args!("[autoload] build not kept: the build loader mod is not installed"));
+        return Ok(false);
+    }
+    if text.len() > 64 * 1024 || !text.is_ascii() {
+        return Err("Only short ASCII text can be copied".into());
+    }
+    state.autoload.offer(text);
+    Ok(true)
 }
 
 #[tauri::command]
@@ -279,6 +315,24 @@ async fn set_game_path(state: State<'_, AppState>, path: Option<String>) -> Resu
     };
     settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
     *state.game_path.write().await = settings::effective_game_path(&new_settings);
+    Ok(settings_view(&state))
+}
+
+/// Starts Statlock at sign-in (minimized), or stops doing so.
+#[tauri::command]
+async fn set_autostart(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
+    autostart::set_enabled(enabled).map_err(|e| format!("Could not change the autostart entry: {e}"))?;
+    Ok(settings_view(&state))
+}
+
+/// The first-start setup is done (or skipped) and is not shown again.
+#[tauri::command]
+async fn finish_setup(state: State<'_, AppState>) -> Result<SettingsView, String> {
+    let new_settings = settings::Settings {
+        setup_done: true,
+        ..settings::load(&state.config_dir)
+    };
+    settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
     Ok(settings_view(&state))
 }
 
@@ -325,6 +379,11 @@ fn emit_local_matches(handle: AppHandle, store: Arc<LocalMatches>) {
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            if autostart::started_by_system()
+                && let Some(window) = app.get_webview_window("main")
+            {
+                let _ = window.minimize();
+            }
             let config_dir = app.path().app_config_dir()?;
             let stored = settings::load(&config_dir);
             let game_path = Arc::new(RwLock::new(settings::effective_game_path(&stored)));
@@ -334,14 +393,25 @@ pub fn run() {
             let local_matches = Arc::new(LocalMatches::load(&config_dir));
             let report_matches = Arc::new(AtomicBool::new(stored.report_matches()));
 
+            let autoload = Arc::new(AutoLoad::default());
+            autoload.set_auto(stored.auto_load());
+            let build_mod = buildmod::status(game_path.try_read().ok().and_then(|p| p.clone()).as_deref());
             let handle = app.handle().clone();
             let match_handle = app.handle().clone();
+            let state_autoload = autoload.clone();
+            let line_autoload = autoload.clone();
+            let team_handle = app.handle().clone();
             let match_store = local_matches.clone();
             tauri::async_runtime::spawn(log::watcher::run(
                 game_path.clone(),
                 game_state.clone(),
                 move |state| {
                     let _ = handle.emit("game-state", state);
+                    let in_match = matches!(state.phase, log::state::GamePhase::MatchIntro | log::state::GamePhase::InMatch);
+                    state_autoload.set_in_match(in_match);
+                    if !in_match && state_autoload.on_match_over() {
+                        let _ = handle.emit("mod-team", autoload::ModTeam::default());
+                    }
                 },
                 move |ended: EndedMatch| {
                     let store = match_store.clone();
@@ -362,6 +432,11 @@ pub fn run() {
                             emit_local_matches(handle, store);
                         }
                     });
+                },
+                move |line: &str| {
+                    if let Some(team) = line_autoload.on_mod_line(line) {
+                        let _ = team_handle.emit("mod-team", team);
+                    }
                 },
             ));
 
@@ -390,6 +465,9 @@ pub fn run() {
                 game_path,
                 game_state,
                 config_dir,
+                autoload,
+                github: github::Github::default(),
+                build_mod: std::sync::Mutex::new(build_mod),
             });
             Ok(())
         })
@@ -397,15 +475,23 @@ pub fn run() {
             api_get,
             get_game_state,
             get_live_roster,
+            get_mod_team,
             refresh_live_roster,
             local_matches,
             refresh_profile,
             open_steam_profile,
             open_github,
+            github_user,
             copy_text,
             get_settings,
             set_game_path,
             set_report_matches,
+            set_autostart,
+            finish_setup,
+            set_auto_load,
+            install_build_mod,
+            remove_build_mod,
+            offer_live_build,
             open_overlay
         ])
         .run(tauri::generate_context!())

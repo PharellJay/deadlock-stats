@@ -37,15 +37,38 @@ export function indexById<T extends { id: number }>(rows: T[] | undefined): Map<
  * Resolves a log codename (`inferno`, `mirage_v2`, `gigawatt_prisoner`) to a hero, by
  * trying `hero_<key>` and then ever shorter `_` prefixes — as the fork's HeroDataStore did.
  */
+/**
+ * The hero for a codename from console.log. The log names the hero's model folder
+ * (`models/heroes_wip/geist/…`), which is often the class name without `hero_` (`inferno`), sometimes
+ * with a suffix (`kelvin_v2`), and for some heroes a different word (Lady Geist is `hero_ghost`).
+ */
 export function heroByCodename(heroes: Hero[] | undefined, key: string | null): Hero | undefined {
   if (!heroes || !key) return undefined;
   const byClass = new Map(heroes.map((h) => [h.class_name.toLowerCase(), h]));
+  const byFolder = new Map<string, Hero>();
+  for (const h of heroes) {
+    const folder = modelFolder(h);
+    if (folder) byFolder.set(folder, h);
+  }
   const parts = key.toLowerCase().split("_");
   for (let i = parts.length; i > 0; i--) {
-    const hero = byClass.get(`hero_${parts.slice(0, i).join("_")}`);
+    const name = parts.slice(0, i).join("_");
+    const hero = byClass.get(`hero_${name}`) ?? byFolder.get(name);
     if (hero) return hero;
   }
   return heroes.find((h) => h.name.toLowerCase() === key.toLowerCase());
+}
+
+/** The hero for a name as the game shows it ("Grey Talon", "GREY TALON"). */
+export function heroByName(heroes: Hero[] | undefined, name: string): Hero | undefined {
+  const key = name.trim().toLowerCase();
+  return heroes?.find((h) => h.name.toLowerCase() === key);
+}
+
+/** The hero's model folder, from the path of its hero select model: `geist` for Lady Geist. */
+function modelFolder(hero: Hero): string | null {
+  const url = hero.models?.hero_select ?? "";
+  return /\/models\/heroes(?:_wip|_staging)?\/(\w+)\//.exec(url)?.[1]?.toLowerCase() ?? null;
 }
 
 /** Badges encode tier and subrank: 116 = tier 11, subrank 6. */

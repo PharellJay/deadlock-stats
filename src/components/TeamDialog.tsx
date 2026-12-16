@@ -1,11 +1,61 @@
-import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { call } from "../lib/api";
-import { CONTRIBUTORS, CORE_TEAM, ROLE_LABEL } from "../lib/team";
+import { CONTRIBUTORS, CORE_TEAM, ROLE_LABEL, type CoreMember } from "../lib/team";
 import { Icon, LogoMark } from "./ui";
 
 const openGithub = (login: string) => {
   call("open_github", { login }).catch(() => {});
 };
+
+type GithubUser = { login: string; name: string | null; bio: string | null; avatarUrl: string; publicRepos: number; followers: number };
+
+/** The public GitHub profile, fetched by the Rust side once per session. */
+function useGithubUser(login: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["github-user", login],
+    queryFn: () => call<GithubUser>("github_user", { login }),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+/** The GitHub profile picture; the first letter while it loads or when it fails. */
+function Avatar({ login, size }: { login: string; size: number }) {
+  const [state, setState] = useState<"loading" | "ok" | "failed">("loading");
+  return (
+    <span className="avatar" style={{ width: size, height: size }} aria-hidden="true">
+      {state !== "ok" && <span className="avatar-letter">{login.charAt(0).toUpperCase()}</span>}
+      {state !== "failed" && (
+        <img
+          src={`https://avatars.githubusercontent.com/${login}?s=${size * 2}`}
+          alt=""
+          width={size}
+          height={size}
+          className={state === "ok" ? "loaded" : ""}
+          onLoad={() => setState("ok")}
+          onError={() => setState("failed")}
+        />
+      )}
+    </span>
+  );
+}
+
+function MemberCard({ member, open }: { member: CoreMember; open: boolean }) {
+  const user = useGithubUser(member.login, open).data;
+  return (
+    <button type="button" className="member" onClick={() => openGithub(member.login)} title={`Open @${member.login} on GitHub`}>
+      <Avatar login={member.login} size={40} />
+      <span className="member-text">
+        <strong className="ellipsis">{user?.name ?? member.name}</strong>
+        <span className="small muted ellipsis">@{member.login}</span>
+        {user?.bio && <span className="small faint member-bio">{user.bio}</span>}
+      </span>
+      <span className="tag accent">{ROLE_LABEL[member.role]}</span>
+    </button>
+  );
+}
 
 /** Version, the team and everyone with accepted commits. */
 export function TeamDialog({ open, version, onClose }: { open: boolean; version: string | null; onClose: () => void }) {
@@ -45,16 +95,7 @@ export function TeamDialog({ open, version, onClose }: { open: boolean; version:
         <span className="label">Team</span>
         <div className="team-grid">
           {CORE_TEAM.map((m) => (
-            <button key={m.login} type="button" className="member" onClick={() => openGithub(m.login)} title={`Open @${m.login} on GitHub`}>
-              <span className="monogram" aria-hidden="true">
-                {m.name.charAt(0).toUpperCase()}
-              </span>
-              <span className="member-text">
-                <strong className="ellipsis">{m.name}</strong>
-                <span className="small muted ellipsis">@{m.login}</span>
-              </span>
-              <span className="tag accent">{ROLE_LABEL[m.role]}</span>
-            </button>
+            <MemberCard key={m.login} member={m} open={open} />
           ))}
         </div>
 
@@ -68,9 +109,7 @@ export function TeamDialog({ open, version, onClose }: { open: boolean; version:
             {CONTRIBUTORS.map((c) => (
               <li key={c.login}>
                 <button type="button" className="contributor" onClick={() => openGithub(c.login)} title={`Open @${c.login} on GitHub`}>
-                  <span className="monogram small" aria-hidden="true">
-                    {c.login.charAt(0).toUpperCase()}
-                  </span>
+                  <Avatar login={c.login} size={26} />
                   <span className="ellipsis">{c.login}</span>
                   <span className="small muted num">
                     {c.commits} {c.commits === 1 ? "commit" : "commits"}

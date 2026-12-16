@@ -3,6 +3,7 @@
 A desktop app for Deadlock in the style of Blitz.gg, Porofessor or MetaTFT, **without Overwolf**. It shows the meta, player profiles and, during a match, the players on both teams with their rank and win rate.
 
 - **Live:** detects main menu, queue, match and post-match from the game's `console.log`. At the top is the build for your hero against the enemy team, split into Lane, Mid Game, Late Game, Counter and Optional, plus the skill order. "Copy build for Deadlock" puts the build on the clipboard, and the game's build editor takes it with its Paste button. The app also suggests the closest published build, with its ID to copy. Below that are the 12 players: portrait, rank, win rate and KDA on their hero, main hero, games played with you, and links to their profile in the app and on Steam.
+- **Build loader (optional):** a small mod, installed from Settings, that adds a "Load Statlock build" button to the shop. In a match the mod reads the enemy heroes from the top bar at match start and loads the build with counters against them when you open the shop, into one Statlock build per hero. The game only takes builds from the clipboard, so Statlock borrows it for about a second and puts your text back.
 - **Overlay:** a borderless window over the game, with no scrolling, that never takes focus from the game. Shows both teams and the build (Lane, Mid, Late, Counter) with a copy button.
 - **Profile:** opens your own profile automatically. Tiles (win rate, KDA, souls per minute, streak), form curve, recent matches including today's from `console.log`, a scoreboard per match, most played heroes, most frequent teammates, Steam link.
 - **Builds:** pick a hero, enemies and allies, then see the skill order, core and situational items per game phase, items against the whole team and against single enemies, matchup win rates and community builds: the most successful ones of all ranks, and a High elo builds tab with only matches from Phantom up. Every build has its ID to copy and search in game.
@@ -12,7 +13,7 @@ The data comes from the community API [deadlock-api.com](https://deadlock-api.co
 
 ## Fair play
 
-The app only reads files (`console.log`, Steam's `libraryfolders.vdf`) and only calls `api.deadlock-api.com`. It does not read game memory, inject anything into the game or change game files. Everything it shows is public through the API.
+The app reads files (`console.log`, Steam's `libraryfolders.vdf`) and only calls `api.deadlock-api.com`, plus `api.github.com` for the public profiles of the Statlock team when you open the team dialog. It does not read game memory or inject anything into the game. The only file it puts into the game folder is the optional build loader mod (`game/citadel/addons/pakNN_dir.vpk`), and only when you install it in Settings; Remove takes it out again. The mod is plain Panorama UI script: it presses the shop's own buttons, nothing else. Everything the app shows is public through the API.
 
 ## Setup
 
@@ -41,6 +42,8 @@ Without this option Deadlock writes no `console.log` and the Live page stays emp
 3. Restart Deadlock
 
 The app finds the game folder through Steam. If Deadlock is installed elsewhere, set the folder in Settings.
+
+On the first start, a short setup walks through these settings: the game folder, `-condebug`, the build loader, and whether Statlock starts minimized when you sign in. It can be run again from Settings.
 
 ### Optional: API key
 
@@ -72,7 +75,8 @@ cargo run --manifest-path src-tauri/Cargo.toml --bin roster_spike -- auto
 - A player's rank is their standing after their last ranked match.
 - The overlay sits over the game only in borderless window mode. On Linux under Wayland the compositor decides whether a window may stay on top; under X11 it does.
 - deadlock-api.com picks up matches with up to a day of delay. The app reports your own matches after they end (can be turned off in Settings) and shows them from `console.log` until then. "Refresh" on the profile loads name, avatar, rank and stats again; it syncs the match history with Steam at most once per hour.
-- You paste the build in game yourself (shop → Browse builds → Create new build → Paste → Save). The app writes nothing into the game. If Valve changes the format, the button stops working.
+- Without the build loader you paste the build in game yourself (shop → Browse builds → Create new build → Paste → Save). If Valve changes the format, the button stops working.
+- The build loader needs Deadlock to start once after installing. The mod asks for the build through `console.log`, and the build reaches the game through the clipboard, because Panorama has no network access and the game's own Paste button is the only way to import a build. On Windows, whatever was on the clipboard (text, images, files) is put back afterwards; on Linux and macOS only text, so with an image or files on it nothing is loaded there. A game patch that changes the shop layout can hide the button until Statlock ships an update.
 - Build recommendations are statistics, not a coach's advice. Items are compared with purchases from the same game phase, which reduces the bias toward expensive late items but does not remove it.
 - The app depends entirely on deadlock-api.com. If the API goes down or changes, the data is missing.
 

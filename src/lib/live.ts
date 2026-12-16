@@ -12,6 +12,7 @@ import {
   steamProfileSchema,
   type GameState,
   type LiveRoster,
+  type ModTeam,
 } from "./api";
 
 /** Follows a Rust-side value: initial read via `command`, then every `event`. */
@@ -31,6 +32,11 @@ export function useBackendValue<T>(command: string, event: string): T | null {
 
 export function useGameState(): GameState | null {
   return useBackendValue<GameState>("get_game_state", "game-state");
+}
+
+/** The enemy team from the build loader mod, read in game; empty until the mod reports it. */
+export function useModTeam(): ModTeam | null {
+  return useBackendValue<ModTeam>("get_mod_team", "mod-team");
 }
 
 /** The roster is fetched by the Rust side (with retries) and shared by all windows. */
