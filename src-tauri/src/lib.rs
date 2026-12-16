@@ -211,12 +211,26 @@ fn copy_to_clipboard(text: &str) -> std::io::Result<()> {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn copy_to_clipboard(text: &str) -> std::io::Result<()> {
+    // Wayland first when it runs, then the X11 tools; whichever is installed wins.
+    let mut tools = Vec::new();
     if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        return pipe_to(std::process::Command::new("wl-copy"), text);
+        tools.push(std::process::Command::new("wl-copy"));
     }
-    let mut x11 = std::process::Command::new("xclip");
-    x11.args(["-selection", "clipboard"]);
-    pipe_to(x11, text)
+    let mut xclip = std::process::Command::new("xclip");
+    xclip.args(["-selection", "clipboard"]);
+    tools.push(xclip);
+    let mut xsel = std::process::Command::new("xsel");
+    xsel.args(["--clipboard", "--input"]);
+    tools.push(xsel);
+    let mut last = std::io::Error::other("no clipboard tool found: install wl-clipboard, xclip or xsel");
+    for tool in tools {
+        match pipe_to(tool, text) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 #[derive(Serialize)]
@@ -257,7 +271,7 @@ async fn set_game_path(state: State<'_, AppState>, path: Option<String>) -> Resu
     if let Some(p) = &path
         && !steam::is_game_dir(std::path::Path::new(p))
     {
-        return Err(format!("Not a Deadlock folder (game\\citadel is missing): {p}"));
+        return Err(format!("Not a Deadlock folder (game/citadel is missing): {p}"));
     }
     let new_settings = settings::Settings {
         game_path: path,

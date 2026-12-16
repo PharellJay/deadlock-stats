@@ -245,14 +245,26 @@ export type CommunityBuild = {
   itemIds: number[];
 };
 
-/** The most successful in-game builds for a hero, with their names and items. */
-export function useCommunityBuilds(heroId: number | null) {
+/** Average badge of both teams from which a match counts as high elo: Phantom 1. */
+export const HIGH_ELO_BADGE = 91;
+
+/**
+ * The most successful in-game builds for a hero, with their names and items. With
+ * `highElo`, only matches from Phantom up count; there are fewer of those, so the window
+ * is 30 days instead of 14 and a build needs fewer matches.
+ */
+export function useCommunityBuilds(heroId: number | null, highElo = false) {
   const stats = useQuery({
-    queryKey: ["hero-build-stats", heroId],
+    queryKey: ["hero-build-stats", heroId, highElo],
     enabled: heroId != null,
     queryFn: () =>
       apiGet(
-        `/v1/analytics/hero-build-stats${query({ hero_ids: heroId ?? undefined, min_matches: 300, min_unix_timestamp: sinceDays(14) })}`,
+        `/v1/analytics/hero-build-stats${query({
+          hero_ids: heroId ?? undefined,
+          min_matches: highElo ? 100 : 300,
+          min_unix_timestamp: sinceDays(highElo ? 30 : 14),
+          min_average_badge: highElo ? HIGH_ELO_BADGE : undefined,
+        })}`,
         z.array(heroBuildStatsSchema),
       ),
   });

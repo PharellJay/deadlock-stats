@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { BuildPanel, MatchupStrip } from "../components/BuildPanel";
 import { FilterBar } from "../components/FilterBar";
 import { AbilityOrderView, CopyBuildButton } from "../components/RecommendedBuild";
-import { Empty, ErrorNote, HeroIcon, ItemIcon, Note, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
+import { Empty, ErrorNote, HeroIcon, Icon, ItemIcon, Note, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
+import { call } from "../lib/api";
 import { indexById, shopItems, useHeroes, useItems } from "../lib/assets";
 import { useCommunityBuilds } from "../lib/builds";
 import { defaultFilters, type Filters } from "../lib/filters";
@@ -146,14 +147,57 @@ export function BuildsPage({ preset }: { preset: BuildPreset | null }) {
   );
 }
 
+type BuildTab = "all" | "high-elo";
+
 function CommunityBuilds({ heroId }: { heroId: number }) {
-  const { builds, isPending, error } = useCommunityBuilds(heroId);
+  const [tab, setTab] = useState<BuildTab>("all");
+  const highElo = tab === "high-elo";
+  const { builds, isPending, error } = useCommunityBuilds(heroId, highElo);
   const items = useItems();
   const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
+  const [copied, setCopied] = useState<number | null>(null);
+
+  const copy = async (id: number) => {
+    try {
+      await call("copy_text", { text: String(id) });
+      setCopied(id);
+      window.setTimeout(() => setCopied((c) => (c === id ? null : c)), 2000);
+    } catch {
+      setCopied(null);
+    }
+  };
+
+  const tabs: { id: BuildTab; label: string }[] = [
+    { id: "all", label: "Most successful" },
+    { id: "high-elo", label: "High elo builds" },
+  ];
+
   return (
-    <Panel title="Most successful community builds" aside={<span>last 14 days</span>} flush>
+    <Panel
+      title="Community builds"
+      aside={
+        <div className="tabs" role="tablist" aria-label="Community builds">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className="tab"
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      }
+      flush
+    >
       <p className="card-intro" style={{ padding: "0 16px" }}>
-        Builds players had selected when the match started. Find them in game under Browse builds by name or ID.
+        {highElo
+          ? "Builds players from Phantom up had selected when the match started, last 30 days."
+          : "Builds players had selected when the match started, all ranks, last 14 days."}{" "}
+        Copy the ID and search it in game under <strong>Browse builds</strong>.
       </p>
       {isPending ? (
         <div style={{ padding: "0 16px 10px" }}>
@@ -165,19 +209,23 @@ function CommunityBuilds({ heroId }: { heroId: number }) {
         </div>
       ) : builds.length === 0 ? (
         <div style={{ padding: "0 16px" }}>
-          <Empty>No community build has enough matches yet.</Empty>
+          <Empty>{highElo ? "No build has enough high elo matches for this hero yet." : "No community build has enough matches yet."}</Empty>
         </div>
       ) : (
         builds.map((b) => (
           <div key={b.id} className="community-build">
-            <div className="row between">
-              <span className="inline">
-                <strong>{b.name}</strong> <span className="muted small num">ID {b.id}</span>
-              </span>
-              <span className="small muted">
-                <WinRate rate={b.wins / b.matches} digits={1} /> · <span className="num">{compact(b.matches)}</span> matches ·{" "}
-                <span className="num">{compact(b.players)}</span> players
-              </span>
+            <div className="row between nowrap">
+              <div className="stack tight" style={{ gap: 2, minWidth: 0 }}>
+                <strong className="ellipsis">{b.name}</strong>
+                <span className="small muted">
+                  ID <span className="num">{b.id}</span> · <WinRate rate={b.wins / b.matches} digits={1} /> ·{" "}
+                  <span className="num">{compact(b.matches)}</span> matches · <span className="num">{compact(b.players)}</span> players
+                </span>
+              </div>
+              <button className="btn tiny" type="button" onClick={() => copy(b.id)}>
+                <Icon name={copied === b.id ? "check" : "copy"} size={13} />
+                {copied === b.id ? "Copied" : "Copy ID"}
+              </button>
             </div>
             <div className="tiles-row">
               {b.itemIds

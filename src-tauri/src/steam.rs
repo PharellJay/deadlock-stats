@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 static LIBRARY_PATH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#""path"\s+"([^"]+)""#).expect("regex"));
 
+#[cfg(windows)]
 fn steam_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     for var in ["ProgramFiles(x86)", "ProgramFiles"] {
@@ -16,6 +17,43 @@ fn steam_roots() -> Vec<PathBuf> {
     }
     roots.push(PathBuf::from(r"C:\Program Files (x86)\Steam"));
     roots.dedup();
+    roots
+}
+
+/// Every place Steam lives on Linux: native, the Debian package, Flatpak and Snap. The
+/// list follows deadlock-mod-manager (`mod_manager/steam_manager.rs`,
+/// `linux_steam_dir_candidates`), GPL-3.0. `~/.steam/steam` is often a symlink to one of
+/// the others, so resolved duplicates are dropped.
+#[cfg(not(windows))]
+fn steam_roots() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let snap = std::env::var_os("SNAP_USER_DATA")
+        .map(PathBuf::from)
+        .and_then(|p| p.parent()?.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| home.join("snap"));
+    let candidates = [
+        home.join(".local/share/Steam"),
+        home.join(".steam/steam"),
+        home.join(".steam/root"),
+        home.join(".steam/debian-installation"),
+        home.join(".var/app/com.valvesoftware.Steam/data/Steam"),
+        home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        home.join(".var/app/com.valvesoftware.Steam/.steam/steam"),
+        home.join(".var/app/com.valvesoftware.Steam/.steam/root"),
+        snap.join("steam/common/.local/share/Steam"),
+        snap.join("steam/common/.steam/steam"),
+    ];
+    let mut seen = Vec::new();
+    let mut roots = Vec::new();
+    for root in candidates {
+        let resolved = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+        if !seen.contains(&resolved) {
+            seen.push(resolved);
+            roots.push(root);
+        }
+    }
     roots
 }
 
