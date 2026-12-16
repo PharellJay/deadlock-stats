@@ -84,7 +84,9 @@ export const itemSchema = z
     item_slot_type: z.string().nullish(),
     item_tier: optNum,
     cost: optNum,
+    /** The item's current shop art. `image` is the old mod symbol, shared by several items. */
     shop_image: z.string().nullish(),
+    shop_image_webp: z.string().nullish(),
     image: z.string().nullish(),
     shopable: z.boolean().nullish(),
     /** Set on items that are bound to one of the hero's abilities when bought, like Quicksilver Reload. */

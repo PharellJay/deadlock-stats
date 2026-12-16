@@ -214,6 +214,9 @@ tr.selected td { background: var(--gold-soft); }
 .avatar { width: 64px; height: 64px; border-radius: var(--r-card); background: var(--panel-3); display: block; flex: none; }
 .item-tile { position: relative; display: inline-grid; place-items: center; flex: none; border-radius: var(--r-sm); background: var(--panel-3); border: 1px solid var(--line-strong); }
 .item-tile img { width: 72%; height: 72%; object-fit: contain; }
+/* Shop art fills the tile; the slot colour stays as the frame. */
+.item-tile.art { overflow: hidden; border-width: 1.5px; }
+.item-tile.art img { width: 100%; height: 100%; object-fit: cover; }
 .item-tile.slot-weapon { background: #7a4a1c; border-color: #b4712f; }
 .item-tile.slot-vitality { background: #3a5a22; border-color: #5f8f37; }
 .item-tile.slot-spirit { background: #4b2f6b; border-color: #7b55a8; }

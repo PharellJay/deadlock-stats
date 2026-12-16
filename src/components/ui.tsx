@@ -26,9 +26,11 @@ export function HeroPortrait({ hero, height = 52 }: { hero: Hero | undefined; he
 export function ItemIcon({ item, size = 34, children }: { item: Item | undefined; size?: number; children?: ReactNode }) {
   const slot = item?.item_slot_type ?? "none";
   const title = item ? `${item.name ?? ""}${item.cost ? `, ${item.cost} souls` : ""}` : "";
+  const art = item?.shop_image_webp ?? item?.shop_image;
+  const src = art ?? item?.image;
   return (
-    <span className={`item-tile slot-${slot}`} style={{ width: size, height: size }} title={title}>
-      {(item?.image ?? item?.shop_image) && <img src={item?.image ?? item?.shop_image ?? ""} alt={item?.name ?? ""} />}
+    <span className={`item-tile slot-${slot}${art ? " art" : ""}`} style={{ width: size, height: size }} title={title}>
+      {src && <img src={src} alt={item?.name ?? ""} loading="lazy" />}
       {children}
     </span>
   );
