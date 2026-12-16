@@ -1,0 +1,249 @@
+---
+name: git-conventions
+description: "Repository conventions for commit messages, branch names, and version control. Use when writing a commit message, naming or creating a branch, or deciding which branch to commit on."
+---
+
+# Git Commit and Version Control Conventions
+
+## Commit Message Format
+
+This project follows the [Conventional Commits](https://www.conventionalcommits.org/) specification for commit messages. This keeps the history easy to scan and makes release notes easy to write.
+
+### Structure
+
+```text
+<type>(<scope>): <subject>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+### Type
+
+The type must be one of the following:
+
+- `feat` - A new feature for the user
+- `fix` - A bug fix
+- `docs` - Documentation only changes
+- `style` - Changes that don't affect the meaning of code (white-space, formatting, etc.)
+- `refactor` - Code change that neither fixes a bug nor adds a feature
+- `perf` - Code change that improves performance
+- `test` - Adding missing tests or correcting existing tests
+- `build` - Changes that affect the build system or external dependencies
+- `ci` - Changes to CI configuration files and scripts
+- `chore` - Other changes that don't modify src or test files
+- `revert` - Reverts a previous commit
+
+### Scope
+
+The scope names the area affected:
+
+- `live` - Live page and roster view
+- `overlay` - In-game overlay window
+- `profile` - Profile page and match history
+- `builds` - Builds page, build logic, build code export
+- `meta` - Meta page
+- `settings` - Settings page and settings file
+- `log` - console.log watcher and parser
+- `roster` - Live roster lookup
+- `matches` - Local matches and match reporting
+- `api` - deadlock-api client, cache and rate limits
+- `deps` - Dependency updates
+- `repo` - Repository-wide changes
+- `release` - Release-related changes
+
+### Subject
+
+The subject contains a succinct description of the change:
+
+- Use the imperative, present tense: "change" not "changed" nor "changes"
+- Don't capitalize the first letter
+- No period (.) at the end
+- Keep it under 72 characters
+
+### Body (Optional)
+
+The body should include the motivation for the change and contrast this with previous behavior.
+
+- Use the imperative, present tense
+- Wrap at 72 characters
+- Separate from subject with a blank line
+
+### Footer (Optional)
+
+The footer should contain information about Breaking Changes and reference issues that this commit closes.
+
+**Breaking Changes** should start with `BREAKING CHANGE:` followed by a description.
+
+**Closes** references should be on a separate line and use the format: `Closes #123, #456`
+
+## Examples
+
+### Feature Addition
+
+```text
+feat(builds): add skill order to copied builds
+
+Write the recommended ability order into the build code, so the
+pasted build in Deadlock shows it next to the items.
+
+Closes #142
+```
+
+### Bug Fix
+
+```text
+fix(roster): retry when the live broadcast starts late
+
+Keep the fuller roster and retry with backoff instead of showing a
+partial team until the user reloads.
+```
+
+### Breaking Change
+
+```text
+feat(settings)!: move settings to a new file format
+
+BREAKING CHANGE: settings.json from earlier versions is not read.
+The game path has to be set again if it is not detected.
+```
+
+### Dependency Update
+
+```text
+chore(deps): update @tauri-apps/api to v2.1.0
+```
+
+### Documentation
+
+```text
+docs(readme): describe the build paste flow
+```
+
+### Multiple Scopes
+
+```text
+refactor(builds,live): share the recommended build between pages
+```
+
+### Simple Fix
+
+```text
+fix(overlay): keep the build rows inside the window
+```
+
+## Branch Naming Conventions
+
+### Branch Format
+
+```text
+<type>/<ticket-or-description>
+```
+
+### Types
+
+- `feature/` - New features
+- `bugfix/` - Bug fixes
+- `hotfix/` - Critical fixes that need immediate deployment
+- `refactor/` - Code refactoring
+- `chore/` - Maintenance tasks
+- `docs/` - Documentation updates
+
+### Branch Naming Rules
+
+- Use kebab-case for descriptions
+- Include ticket/issue numbers when applicable
+- Keep names descriptive but concise
+- Use lowercase letters
+
+### Branch Examples
+
+```bash
+# With ticket number
+feature/12-skill-order
+bugfix/34-roster-retry
+hotfix/56-api-rate-limit
+
+# Without ticket number
+feature/item-timings
+bugfix/overlay-height
+refactor/extract-ability-order
+chore/update-dependencies
+docs/add-api-limits
+```
+
+## Gathering Git Context
+
+Run this single command to gather all necessary information:
+
+```bash
+echo "=== BRANCH ===" && git rev-parse --abbrev-ref HEAD && echo "=== STAGED FILES ===" && git diff --staged --stat && echo "=== STAGED CHANGES ===" && git diff --staged
+```
+
+This provides:
+
+- Current branch name
+- Staged files summary → determine scope (which area)
+- Actual changes → determine commit type and write description
+
+### Attribution
+
+Never add Claude attribution: no `Co-Authored-By: Claude` trailer and no
+"Generated with Claude Code" line, in commits, PR bodies, issues or comments.
+
+### Author
+
+If git has no user identity configured, commit as the author of the previous
+commit instead of asking or inventing one:
+
+```bash
+git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit ...
+```
+
+### Current branch (agents)
+
+When running `/commit` or creating commits for the user, use the **checked-out
+branch** as-is. Do not create, switch to, or require a feature branch only
+because the current branch is `main` or `master`, unless the user explicitly
+asks for a different branch.
+
+## Parallel work and recovery
+
+Separate worktrees are preferred when tasks need independent branches or Git
+operations. Shared-checkout parallel work is also supported; follow the user's
+preference rather than requiring isolation.
+
+- Assign each writer files or hunks. Coordinate overlapping edits while other
+  tasks continue. Read-only reviews can share either checkout arrangement.
+- In a shared checkout, coordinate operations that change HEAD, the index, or
+  working files: staging, commits, branch switches, merges, rebases, resets,
+  restores, cleans, and stash application. Recheck status and HEAD immediately
+  before acting; a status snapshot is not a lock.
+- Stage only the task's files or hunks, inspect the staged diff, and commit only
+  that scope. Preserve other tasks' staged and unstaged changes. Avoid blanket
+  staging or whole-file commits when ownership is split within a file.
+- Before a branch switch, history rewrite, cleanup, or recovery, preserve all
+  affected work in scoped commits or a verified backup. Include untracked files
+  and record the source HEAD and backup identifier. A dirty checkout is not
+  permission to discard changes or stash another task's work.
+- Stashes are shared across worktrees. Identify a stash by its exact commit SHA,
+  check its contents, and apply that SHA rather than whichever stash is newest.
+  Verify the restored work before dropping a stash; resolve its current selector
+  to the recorded SHA immediately before dropping it.
+- Resolve conflicts against the current target branch, preserving each change's
+  intent. Before restoring an older whole file, inspect every newer change it
+  would remove and carry forward the ones outside the intended recovery.
+- Treat commit ancestry and patch equivalence as leads. Before skipping work as
+  already merged, verify its implementation and intended behavior in the target
+  tree, including changes that remained uncommitted beside that commit.
+- Before integration, review the final diff against the current target, explain
+  unrelated deletions or reversals, and run the relevant checks. Use the existing
+  merge queue for PRs; coordinate direct integration into the same branch. A
+  rejected push calls for inspecting new remote work, not force-pushing over it.
+
+## References
+
+- [Conventional Commits Specification](https://www.conventionalcommits.org/)
+- [Semantic Versioning](https://semver.org/)
+- [Keep a Changelog](https://keepachangelog.com/)
