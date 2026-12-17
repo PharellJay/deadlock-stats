@@ -193,6 +193,19 @@ pub async fn track(
                 live.loading = false;
                 live.attempts += 1;
                 let mut delay = retry_delay(live.attempts);
+                match &result {
+                    Ok(roster) => crate::log_line(format_args!(
+                        "[roster] attempt {}: {} players from {:?}{}",
+                        live.attempts,
+                        roster.players.len(),
+                        roster.source,
+                        if roster.complete { ", complete" } else { "" }
+                    )),
+                    Err(error) => crate::log_line(format_args!(
+                        "[roster] attempt {}: {} ({:?})",
+                        live.attempts, error.message, error.status
+                    )),
+                }
                 match result {
                     Ok(roster) => {
                         // A later, smaller answer must not replace a fuller one.

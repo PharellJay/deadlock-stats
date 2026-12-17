@@ -1,4 +1,4 @@
-//! Finds the Deadlock install through Steam's library list. Read-only.
+//! Finds Steam and the Deadlock install through Steam's library list. Read-only.
 
 use regex::Regex;
 use std::path::{Path, PathBuf};
@@ -72,6 +72,11 @@ pub fn parse_library_paths(vdf: &str) -> Vec<PathBuf> {
         .captures_iter(vdf)
         .map(|caps| PathBuf::from(caps[1].replace(r"\\", r"\")))
         .collect()
+}
+
+/// The Steam folder: the first candidate that holds Steam's `config` folder.
+pub fn steam_root() -> Option<PathBuf> {
+    steam_roots().into_iter().find(|root| root.join("config").is_dir())
 }
 
 pub fn is_game_dir(path: &Path) -> bool {

@@ -13,7 +13,7 @@ The data comes from the community API [deadlock-api.com](https://deadlock-api.co
 
 ## Fair play
 
-The app reads files (`console.log`, Steam's `libraryfolders.vdf`, the game's hero name translations) and only calls `api.deadlock-api.com`, plus `api.github.com` for the public profiles of the Statlock team when you open the team dialog. It does not read game memory or inject anything into the game. The only file it puts into the game folder is the optional build loader mod (`game/citadel/addons/pakNN_dir.vpk`), and only when you install it in Settings; Remove takes it out again. The mod is plain Panorama UI script: it presses the shop's own buttons, nothing else. Everything the app shows is public through the API.
+The app reads files (`console.log`, Steam's `libraryfolders.vdf` and `loginusers.vdf`, Deadlock's launch options, the game's hero name translations) and only calls `api.deadlock-api.com`, plus `api.github.com` for the public profiles of the Statlock team when you open the team dialog. It does not read game memory or inject anything into the game. The only file it puts into the game folder is the optional build loader mod (`game/citadel/addons/pakNN_dir.vpk`), and only when you install it in Settings; Remove takes it out again. When you click "Add -condebug in Steam", it also adds that launch option to Steam's `localconfig.vdf` (with Steam closed, after a backup). The mod is plain Panorama UI script: it presses the shop's own buttons, nothing else. Everything the app shows is public through the API.
 
 ## Setup
 
@@ -35,7 +35,9 @@ On Linux the app finds Steam in the native, Debian, Flatpak and Snap locations, 
 
 ### Launch option `-condebug`
 
-Without this option Deadlock writes no `console.log` and the Live page stays empty:
+Without this option Deadlock writes no `console.log` and the Live page stays empty. Settings (and the setup) can add it with one click: Steam only keeps the change while it is closed, so Statlock closes Steam, and Deadlock if it runs and you agree, backs up Steam's `localconfig.vdf` to its own folder, adds `-condebug` to Deadlock's launch options and starts Steam again. The Deadlock Mod Manager adds the option only when you start the game with its Play button and never changes this file, so the two get along.
+
+By hand:
 
 1. Steam → Library → right-click Deadlock → Properties
 2. Enter `-condebug` under "Launch Options"

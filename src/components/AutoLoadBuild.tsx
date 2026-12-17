@@ -50,7 +50,7 @@ function Offer({ heroId, enemyIds }: { heroId: number; enemyIds: number[] }) {
     if (!ready || sent.current || !build || !hero) return;
     sent.current = true;
     const text = buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order, imbue.targets));
-    call("offer_live_build", { text }).catch(() => {
+    call("offer_live_build", { text, enemies: enemyIds.length }).catch(() => {
       sent.current = false;
     });
   }, [ready, build, hero, enemyIds, heroById, abilities.order, imbue.targets]);

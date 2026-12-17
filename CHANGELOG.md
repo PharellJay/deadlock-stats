@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+### New
+
+- **`-condebug` with one click:** Settings and the setup can add the launch option in Steam. Steam only keeps the change while it is closed, so Statlock closes Steam (and Deadlock, after you agree), keeps a copy of Steam's `localconfig.vdf` in its own folder, adds `-condebug` to Deadlock's launch options and starts Steam again. Before, the log only existed when the game was started through the Deadlock Mod Manager or the option was set by hand.
+
 ### Fixed
+
+- **Counters against the wrong team:** at the start of a match the game's top bar can still show the hideout's bot or the previous match, and Statlock took that as the enemy team. Teams seen there are now ignored for the new match.
 
 - **Counters with the game in any language:** the game shows hero names in the language of the client, and Statlock only knew the English ones, so the enemy team stayed unknown until the live broadcast. Statlock now maps the names with the game's own translation files, and the build loader (version 12) also passes names in Cyrillic, Chinese, Japanese, Korean and Thai. Update the mod in Settings.
 

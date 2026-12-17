@@ -5,6 +5,7 @@ pub mod buildmod;
 pub mod clipboard;
 pub mod github;
 pub mod heronames;
+pub mod launchoptions;
 pub mod log;
 pub mod matches;
 pub mod roster;
@@ -286,10 +287,29 @@ async fn set_auto_load(state: State<'_, AppState>, enabled: bool) -> Result<Sett
     Ok(settings_view(&state))
 }
 
+/// Deadlock's Steam launch options for the account that plays it (`launchoptions`).
+#[tauri::command]
+async fn get_launch_options(state: State<'_, AppState>) -> Result<launchoptions::LaunchStatus, String> {
+    let played = state.game_state.read().await.local_account_id;
+    tauri::async_runtime::spawn_blocking(move || launchoptions::status(played)).await.map_err(|e| e.to_string())
+}
+
+/// Adds `-condebug` to Deadlock's Steam launch options: closes Deadlock (only with
+/// `close_game`, which the player confirmed) and Steam, backs up and changes the file, starts
+/// Steam again.
+#[tauri::command]
+async fn add_condebug(state: State<'_, AppState>, close_game: bool) -> Result<launchoptions::LaunchStatus, String> {
+    let played = state.game_state.read().await.local_account_id;
+    let backups = state.config_dir.join("backups");
+    tauri::async_runtime::spawn_blocking(move || launchoptions::add_condebug(played, close_game, &backups))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// The live build for the build loader mod. Kept only while the mod is installed; it goes on
 /// the clipboard when the mod asks for it (see `autoload`).
 #[tauri::command]
-async fn offer_live_build(state: State<'_, AppState>, text: String) -> Result<bool, String> {
+async fn offer_live_build(state: State<'_, AppState>, text: String, enemies: Option<usize>) -> Result<bool, String> {
     let installed = matches!(state.build_mod.lock().expect("lock").state, ModState::Installed | ModState::Outdated);
     if !installed {
         crate::log_line(format_args!("[autoload] build not kept: the build loader mod is not installed"));
@@ -298,7 +318,7 @@ async fn offer_live_build(state: State<'_, AppState>, text: String) -> Result<bo
     if text.len() > 64 * 1024 || !text.is_ascii() {
         return Err("Only short ASCII text can be copied".into());
     }
-    state.autoload.offer(text);
+    state.autoload.offer(text, enemies.unwrap_or(0));
     Ok(true)
 }
 
@@ -479,6 +499,8 @@ pub fn run() {
             get_game_state,
             get_live_roster,
             get_mod_team,
+            get_launch_options,
+            add_condebug,
             refresh_live_roster,
             local_matches,
             refresh_profile,

@@ -8,7 +8,8 @@
 //!
 //! The mod also logs the enemy team's heroes from the game's top bar ("[Statlock] enemies 6/6:
 //! Abrams, Haze, ..."); Statlock uses them for the counters, long before the live broadcast
-//! names the players.
+//! names the players. At the start of a match the top bar can still show the hideout (its bot)
+//! or the previous match; a team seen there is not taken for the new match.
 //!
 //! Only text can be put back, so a clipboard holding anything else (an image, files) is left
 //! alone and nothing is loaded.
@@ -32,6 +33,15 @@ pub struct ModTeam {
     pub enemies: Vec<String>,
     /// Enemy players in the top bar, also those whose hero is not shown yet.
     pub total: u32,
+}
+
+impl ModTeam {
+    /// The team as a comparable key: names ignore case (the game shows "Abrams" and "ABRAMS").
+    fn key(&self) -> String {
+        let mut names: Vec<String> = self.enemies.iter().map(|n| n.to_lowercase()).collect();
+        names.sort();
+        format!("{}:{}", self.total, names.join(","))
+    }
 }
 
 /// Parses "[Statlock] enemies 5/6: Abrams, Haze, ..." (the part after "enemies").
@@ -66,6 +76,18 @@ pub struct AutoLoad {
     /// A match runs; the enemy team is only taken then (the hideout has a top bar too).
     in_match: AtomicBool,
     team: Mutex<ModTeam>,
+    /// Teams that belong to no new match: the last one read outside a match (the hideout) and
+    /// the last match's. Keys from `ModTeam::key`, before translation.
+    stale: Mutex<Stale>,
+}
+
+#[derive(Default)]
+struct Stale {
+    outside: Option<String>,
+    previous: Option<String>,
+    /// Key of the current match's team, and the last key that was ignored (logged once).
+    current: Option<String>,
+    ignored: Option<String>,
 }
 
 impl AutoLoad {
@@ -75,12 +97,11 @@ impl AutoLoad {
 
     /// Keeps `build` ready for the automatic load and for the shop button. A newer build (the
     /// enemy team became known) replaces the older one; the match end clears it.
-    pub fn offer(self: &Arc<Self>, build: String) {
+    pub fn offer(self: &Arc<Self>, build: String, enemies: usize) {
         let len = build.len();
         let old = self.pending.lock().expect("lock").replace(build);
-        if old.is_none() {
-            crate::log_line(format_args!("[autoload] build ready ({len} characters)"));
-        }
+        let what = if old.is_none() { "ready" } else { "replaced" };
+        crate::log_line(format_args!("[autoload] build {what} ({len} characters, against {enemies} enemies)"));
         let waiting = self.wanted.lock().expect("lock").take().is_some_and(|at| at.elapsed() < WANT_TIMEOUT);
         if waiting {
             self.lend();
@@ -104,8 +125,25 @@ impl AutoLoad {
     pub fn on_mod_line(self: &Arc<Self>, line: &str, game: Option<&Path>) -> Option<ModTeam> {
         if line.contains("[Statlock] enemies ") {
             let mut team = parse_team(line)?;
-            if !self.in_match.load(Ordering::Relaxed) {
-                return None;
+            let key = team.key();
+            {
+                let mut stale = self.stale.lock().expect("lock");
+                if !self.in_match.load(Ordering::Relaxed) {
+                    stale.outside = Some(key);
+                    return None;
+                }
+                if stale.outside.as_ref() == Some(&key) || stale.previous.as_ref() == Some(&key) {
+                    if stale.ignored.as_ref() != Some(&key) {
+                        crate::log_line(format_args!(
+                            "[autoload] ignored the top bar of the hideout or the last match ({}/{})",
+                            team.enemies.len(),
+                            team.total
+                        ));
+                        stale.ignored = Some(key);
+                    }
+                    return None;
+                }
+                stale.current = Some(key);
             }
             team.enemies = self.names.to_english(game, team.enemies);
             let mut current = self.team.lock().expect("lock");
@@ -113,6 +151,12 @@ impl AutoLoad {
                 return None;
             }
             *current = team.clone();
+            crate::log_line(format_args!(
+                "[autoload] enemy team from the game: {}/{}: {}",
+                team.enemies.len(),
+                team.total,
+                team.enemies.join(", ")
+            ));
             return Some(team);
         }
         if line.contains("[Statlock] want build") {
@@ -135,6 +179,13 @@ impl AutoLoad {
         }
         *self.wanted.lock().expect("lock") = None;
         self.take_back();
+        {
+            let mut stale = self.stale.lock().expect("lock");
+            if let Some(current) = stale.current.take() {
+                stale.previous = Some(current);
+            }
+            stale.ignored = None;
+        }
         let mut team = self.team.lock().expect("lock");
         let had = *team != ModTeam::default();
         *team = ModTeam::default();
@@ -227,9 +278,27 @@ mod tests {
         let load = Arc::new(AutoLoad::default());
         assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams", None).is_none());
         load.set_in_match(true);
-        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams", None).is_some());
-        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams", None).is_none());
+        assert!(load.on_mod_line("[Statlock] enemies 2/6: Haze, Abrams", None).is_some());
+        assert!(load.on_mod_line("[Statlock] enemies 2/6: Haze, Abrams", None).is_none());
         assert!(load.on_match_over());
         assert_eq!(load.team(), ModTeam::default());
+    }
+
+    #[test]
+    fn ignores_the_hideout_and_the_last_match() {
+        let load = Arc::new(AutoLoad::default());
+        // The hideout's bot, then a match against six heroes.
+        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams", None).is_none());
+        load.set_in_match(true);
+        assert!(load.on_mod_line("[Statlock] enemies 1/1: ABRAMS", None).is_none());
+        let six = "[Statlock] enemies 6/6: Graves, Bebop, Grey Talon, Mirage, Rat King, Seven";
+        assert_eq!(load.on_mod_line(six, None).unwrap().enemies.len(), 6);
+        load.set_in_match(false);
+        load.on_match_over();
+        // The next match starts while the top bar still shows the last one.
+        load.set_in_match(true);
+        assert!(load.on_mod_line(&six.to_uppercase().replace("[STATLOCK] ENEMIES", "[Statlock] enemies"), None).is_none());
+        let next = load.on_mod_line("[Statlock] enemies 6/6: Dynamo, Haze, Calico, Vindicta, Yamato, Graves", None);
+        assert_eq!(next.unwrap().enemies[0], "Dynamo");
     }
 }

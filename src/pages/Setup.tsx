@@ -14,7 +14,7 @@ const steps: Step[] = [
   },
   {
     title: "Turn on the game log",
-    intro: "Deadlock only writes its log with one launch option. You set it once in Steam.",
+    intro: "Deadlock only writes its log with one launch option. Statlock can set it in Steam for you.",
     done: (v) => v.consoleLogExists,
   },
   {

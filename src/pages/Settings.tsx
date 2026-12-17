@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { call, type SettingsView } from "../lib/api";
-import { ErrorNote, PageHeader, Panel } from "../components/ui";
+import { call, type LaunchStatus, type SettingsView } from "../lib/api";
+import { ErrorNote, Note, PageHeader, Panel } from "../components/ui";
 import { errorText } from "../lib/format";
 
 const modTag: Record<SettingsView["buildMod"]["state"], { text: string; cls: string }> = {
@@ -138,19 +138,100 @@ export function GameFolderPanel(props: PanelProps) {
 }
 
 export function CondebugPanel({ view }: { view: SettingsView | null }) {
+  const [status, setStatus] = useState<LaunchStatus | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => call<LaunchStatus>("get_launch_options").then(setStatus, (e) => setError(errorText(e)));
+  useEffect(() => {
+    load();
+  }, []);
+
+  const add = async () => {
+    setAsking(false);
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await call<LaunchStatus>("add_condebug", { closeGame: true }));
+    } catch (e) {
+      setError(errorText(e));
+      load();
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Closing Steam (and Deadlock) needs a yes first; with both closed there is nothing to ask.
+  const start = async () => {
+    const fresh = await call<LaunchStatus>("get_launch_options").catch(() => status);
+    if (fresh) setStatus(fresh);
+    if (fresh?.steamRunning || fresh?.gameRunning) setAsking(true);
+    else add();
+  };
+
+  const set = status?.condebug ?? false;
+  const tag = set ? (
+    <span className="tag ok">set in Steam</span>
+  ) : view?.consoleLogExists ? (
+    <span className="tag">console.log found</span>
+  ) : status ? (
+    <span className="tag missing">not set</span>
+  ) : null;
+
   return (
-    <Panel
-      title="Launch option -condebug"
-      aside={view?.consoleLogExists && <span className="tag ok">console.log found</span>}
-    >
-      <p className="card-intro">Without this option Deadlock writes no console.log and the Live page stays empty.</p>
-      <ol className="steps">
-        <li>Steam › Library › right-click Deadlock › Properties</li>
-        <li>
-          Enter <code>-condebug</code> under Launch Options (separate further options with spaces)
-        </li>
-        <li>Restart Deadlock</li>
-      </ol>
+    <Panel title="Launch option -condebug" aside={tag}>
+      <div className="stack">
+        <p className="card-intro" style={{ margin: 0 }}>
+          Without this option Deadlock writes no console.log and the Live page stays empty. Set in Steam, it works however you start
+          the game. The Deadlock Mod Manager adds it only when you start the game with its Play button.
+        </p>
+        {status?.options != null && (
+          <p className="muted small" style={{ margin: 0 }}>
+            Launch options in Steam: {status.options.trim() ? <code>{status.options}</code> : "none"}
+          </p>
+        )}
+        {error && <ErrorNote error={error} />}
+        {!set && asking && status && (
+          <Note tone="warn">
+            <p style={{ margin: "0 0 8px" }}>
+              Steam only keeps the change when it is closed, so Statlock closes{" "}
+              {status.gameRunning ? (
+                <>
+                  <strong>Deadlock</strong> (a running match is left) and{" "}
+                </>
+              ) : null}
+              <strong>Steam</strong>, adds <code>-condebug</code> and starts Steam again.
+            </p>
+            <div className="row">
+              <button className="btn primary" type="button" onClick={add}>
+                {status.gameRunning ? "Close Deadlock and Steam" : "Close Steam"}
+              </button>
+              <button className="btn" type="button" onClick={() => setAsking(false)}>
+                Cancel
+              </button>
+            </div>
+          </Note>
+        )}
+        {!set && !asking && (
+          <div className="row">
+            <button className="btn primary" type="button" disabled={busy || !status || status.options == null} onClick={start}>
+              {busy ? "Waiting for Steam to close…" : "Add -condebug in Steam"}
+            </button>
+            <button className="btn ghost" type="button" disabled={busy} onClick={load}>
+              Check again
+            </button>
+          </div>
+        )}
+        {status && status.options == null && !set && (
+          <p className="muted small" style={{ margin: 0 }}>
+            Statlock found no Steam settings with Deadlock in them. Start Deadlock once from Steam, or set the option by hand.
+          </p>
+        )}
+        <p className="muted small" style={{ margin: 0 }}>
+          Statlock changes only Deadlock&apos;s launch options in Steam&apos;s <code>localconfig.vdf</code> and keeps a copy of the file
+          first. By hand: Steam › Library › right-click Deadlock › Properties › Launch Options, add <code>-condebug</code>, then restart
+          Deadlock.
+        </p>
+      </div>
     </Panel>
   );
 }

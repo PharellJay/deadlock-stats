@@ -321,6 +321,16 @@ export type Roster = {
   bytesRead: number;
 };
 
+/** Deadlock's Steam launch options (see `launchoptions.rs`). */
+export type LaunchStatus = {
+  accountId: number | null;
+  /** "" when none are set; null when Steam's settings were not found. */
+  options: string | null;
+  condebug: boolean;
+  steamRunning: boolean;
+  gameRunning: boolean;
+};
+
 export type SettingsView = {
   gamePath: string | null;
   detectedGamePath: string | null;
