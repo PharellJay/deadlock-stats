@@ -2,25 +2,23 @@ import { useEffect, useMemo, useState } from "react";
 import { BuildPanel, MatchupStrip } from "../components/BuildPanel";
 import { FilterBar } from "../components/FilterBar";
 import { AbilityOrderView, CopyBuildButton } from "../components/RecommendedBuild";
-import { Empty, ErrorNote, HeroIcon, Icon, ItemIcon, Note, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
-import { call } from "../lib/api";
-import { indexById, shopItems, useHeroes, useItems } from "../lib/assets";
-import { useCommunityBuilds } from "../lib/builds";
+import { HeroIcon, Note, PageHeader, Panel } from "../components/ui";
+import { indexById, useHeroes } from "../lib/assets";
 import { defaultFilters, type Filters } from "../lib/filters";
-import { compact } from "../lib/format";
 import type { BuildPreset } from "./Live";
 
 type Mode = "hero" | "enemy" | "ally";
 const MAX_TEAM = 6;
 
-export function BuildsPage({ preset }: { preset: BuildPreset | null }) {
+/** The build explorer. The hero is shared with the Best builds and High elo builds pages. */
+export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | null; heroId: number | null; onHero: (id: number) => void }) {
   const heroes = useHeroes();
   const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
   const sorted = useMemo(() => (heroes.data ?? []).slice().sort((a, b) => a.name.localeCompare(b.name)), [heroes.data]);
-  const [heroId, setHeroId] = useState<number | null>(preset?.heroId ?? null);
+  const setHeroId = onHero;
   const [enemyIds, setEnemyIds] = useState<number[]>(preset?.enemyIds ?? []);
   const [allyIds, setAllyIds] = useState<number[]>(preset?.allyIds.filter((id) => id !== preset.heroId) ?? []);
-  const [mode, setMode] = useState<Mode>(preset ? "enemy" : "hero");
+  const [mode, setMode] = useState<Mode>(preset || heroId != null ? "enemy" : "hero");
   const [filters, setFilters] = useState<Filters>(defaultFilters);
 
   useEffect(() => {
@@ -140,104 +138,8 @@ export function BuildsPage({ preset }: { preset: BuildPreset | null }) {
           <Panel title="Skill order">
             <AbilityOrderView heroId={heroId} filters={filters} />
           </Panel>
-          <CommunityBuilds heroId={heroId} />
         </>
       )}
     </>
-  );
-}
-
-type BuildTab = "all" | "high-elo";
-
-function CommunityBuilds({ heroId }: { heroId: number }) {
-  const [tab, setTab] = useState<BuildTab>("all");
-  const highElo = tab === "high-elo";
-  const { builds, isPending, error } = useCommunityBuilds(heroId, highElo);
-  const items = useItems();
-  const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
-  const [copied, setCopied] = useState<number | null>(null);
-
-  const copy = async (id: number) => {
-    try {
-      await call("copy_text", { text: String(id) });
-      setCopied(id);
-      window.setTimeout(() => setCopied((c) => (c === id ? null : c)), 2000);
-    } catch {
-      setCopied(null);
-    }
-  };
-
-  const tabs: { id: BuildTab; label: string }[] = [
-    { id: "all", label: "Most successful" },
-    { id: "high-elo", label: "High elo builds" },
-  ];
-
-  return (
-    <Panel
-      title="Community builds"
-      aside={
-        <div className="tabs" role="tablist" aria-label="Community builds">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              className="tab"
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      }
-      flush
-    >
-      <p className="card-intro" style={{ padding: "0 16px" }}>
-        {highElo
-          ? "Builds players from Phantom up had selected when the match started, last 30 days."
-          : "Builds players had selected when the match started, all ranks, last 14 days."}{" "}
-        Copy the ID and search it in game under <strong>Browse builds</strong>.
-      </p>
-      {isPending ? (
-        <div style={{ padding: "0 16px 10px" }}>
-          <Skeleton rows={3} height={58} />
-        </div>
-      ) : error ? (
-        <div style={{ padding: "0 16px 10px" }}>
-          <ErrorNote error={error} prefix="Community builds could not be loaded. " />
-        </div>
-      ) : builds.length === 0 ? (
-        <div style={{ padding: "0 16px" }}>
-          <Empty>{highElo ? "No build has enough high elo matches for this hero yet." : "No community build has enough matches yet."}</Empty>
-        </div>
-      ) : (
-        builds.map((b) => (
-          <div key={b.id} className="community-build">
-            <div className="row between nowrap">
-              <div className="stack tight" style={{ gap: 2, minWidth: 0 }}>
-                <strong className="ellipsis">{b.name}</strong>
-                <span className="small muted">
-                  ID <span className="num">{b.id}</span> · <WinRate rate={b.wins / b.matches} digits={1} /> ·{" "}
-                  <span className="num">{compact(b.matches)}</span> matches · <span className="num">{compact(b.players)}</span> players
-                </span>
-              </div>
-              <button className="btn tiny" type="button" onClick={() => copy(b.id)}>
-                <Icon name={copied === b.id ? "check" : "copy"} size={13} />
-                {copied === b.id ? "Copied" : "Copy ID"}
-              </button>
-            </div>
-            <div className="tiles-row">
-              {b.itemIds
-                .filter((id) => itemById.has(id))
-                .slice(0, 24)
-                .map((id) => (
-                  <ItemIcon key={id} item={itemById.get(id)} size={26} />
-                ))}
-            </div>
-          </div>
-        ))
-      )}
-    </Panel>
   );
 }

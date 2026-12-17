@@ -236,6 +236,13 @@ export function useMatchups(heroId: number | null, enemyIds: number[], allyIds: 
   return { vs, with: with_, isPending: counters.isPending || synergies.isPending };
 }
 
+export type CommunityBuildCategory = {
+  name: string;
+  description: string;
+  optional: boolean;
+  mods: { itemId: number; annotation: string; imbueId: number | null }[];
+};
+
 export type CommunityBuild = {
   id: number;
   name: string;
@@ -243,6 +250,13 @@ export type CommunityBuild = {
   matches: number;
   players: number;
   itemIds: number[];
+  description: string;
+  version: number | null;
+  updatedAt: number | null;
+  favorites: number | null;
+  categories: CommunityBuildCategory[];
+  /** The build's ability order as the game stores it (see `orderFromCurrencyChanges`). */
+  abilityChanges: { abilityId: number; currencyType: number; delta: number }[];
 };
 
 /** Average badge of both teams from which a match counts as high elo: Phantom 1. */
@@ -286,8 +300,15 @@ export function useCommunityBuilds(heroId: number | null, highElo = false) {
     })),
   });
   const builds: CommunityBuild[] = top.map((r, i) => {
-    const build = details[i]?.data?.[0]?.hero_build;
-    const itemIds = (build?.details?.mod_categories ?? []).flatMap((c) => (c.mods ?? []).map((m) => m.ability_id));
+    const entry = details[i]?.data?.[0];
+    const build = entry?.hero_build;
+    const categories: CommunityBuildCategory[] = (build?.details?.mod_categories ?? []).map((c) => ({
+      name: c.name?.trim() ?? "",
+      description: c.description?.trim() ?? "",
+      optional: c.optional === true,
+      mods: (c.mods ?? []).map((m) => ({ itemId: m.ability_id, annotation: m.annotation?.trim() ?? "", imbueId: m.imbue_target_ability_id ?? null })),
+    }));
+    const itemIds = categories.flatMap((c) => c.mods.map((m) => m.itemId));
     return {
       id: r.hero_build_id,
       name: build?.name?.trim() || `Build ${r.hero_build_id}`,
@@ -295,9 +316,24 @@ export function useCommunityBuilds(heroId: number | null, highElo = false) {
       matches: r.matches,
       players: r.players ?? 0,
       itemIds: [...new Set(itemIds)],
+      description: build?.description?.trim() ?? "",
+      version: build?.version ?? null,
+      updatedAt: build?.last_updated_timestamp ?? null,
+      favorites: entry?.num_favorites ?? null,
+      categories,
+      abilityChanges: (build?.details?.ability_order?.currency_changes ?? []).map((c) => ({
+        abilityId: c.ability_id,
+        currencyType: c.currency_type,
+        delta: c.delta,
+      })),
     };
   });
-  return { builds, isPending: heroId != null && stats.isPending, error: stats.error };
+  return {
+    builds,
+    isPending: heroId != null && stats.isPending,
+    detailsPending: details.some((d) => d.isPending),
+    error: stats.error,
+  };
 }
 
 export type BuildEntry = {

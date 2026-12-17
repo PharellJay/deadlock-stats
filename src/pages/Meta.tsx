@@ -46,7 +46,7 @@ export function MetaPage({ onOpenBuilds }: { onOpenBuilds: (preset: BuildPreset)
         actions={<FilterBar filters={filters} onChange={setFilters} />}
       />
 
-      <div className="grid-even">
+      <div className="grid-even meta-grid">
         <Panel title="Tier list" aside={rows.length > 0 && <span>{rows.length} heroes</span>} flush>
           {stats.isPending || heroes.isPending ? (
             <div style={{ padding: "8px 16px" }}>
@@ -148,7 +148,7 @@ function HeroDetail({
   };
 
   return (
-    <div className="stack">
+    <div className="stack meta-detail">
       <Panel
         title={
           <>

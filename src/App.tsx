@@ -1,6 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AutoLoadBuild } from "./components/AutoLoadBuild";
 import { TeamDialog } from "./components/TeamDialog";
 import { TitleBar } from "./components/TitleBar";
@@ -8,6 +8,7 @@ import { Icon, LogoMark, type IconName } from "./components/ui";
 import { call, type GamePhase, type SettingsView } from "./lib/api";
 import { useGameState } from "./lib/live";
 import { BuildsPage } from "./pages/Builds";
+import { CommunityBuildsPage } from "./pages/CommunityBuilds";
 import { LivePage, type BuildPreset } from "./pages/Live";
 import { MetaPage } from "./pages/Meta";
 import { OverlayPage } from "./pages/Overlay";
@@ -15,15 +16,28 @@ import { ProfilePage } from "./pages/Profile";
 import { SettingsPage } from "./pages/Settings";
 import { SetupPage } from "./pages/Setup";
 
-type PageId = "live" | "profile" | "builds" | "meta" | "settings";
+type PageId = "live" | "profile" | "builds" | "builds-best" | "builds-high-elo" | "meta" | "settings";
 
-const pages: { id: PageId; label: string; icon: IconName }[] = [
+type NavPage = { id: PageId; label: string; icon: IconName; children?: { id: PageId; label: string }[] };
+
+const pages: NavPage[] = [
   { id: "live", label: "Live", icon: "live" },
   { id: "profile", label: "Profile", icon: "profile" },
-  { id: "builds", label: "Builds", icon: "builds" },
+  {
+    id: "builds",
+    label: "Builds",
+    icon: "builds",
+    children: [
+      { id: "builds", label: "Build explorer" },
+      { id: "builds-best", label: "Best builds" },
+      { id: "builds-high-elo", label: "High elo builds" },
+    ],
+  },
   { id: "meta", label: "Meta", icon: "meta" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
+
+const isBuildsPage = (id: PageId) => id === "builds" || id === "builds-best" || id === "builds-high-elo";
 
 const statusText: Record<GamePhase, string> = {
   NotRunning: "Deadlock not running",
@@ -71,6 +85,9 @@ function MainWindow() {
   const [page, setPage] = useState<PageId>("live");
   const [profileAccount, setProfileAccount] = useState<number | null>(null);
   const [buildPreset, setBuildPreset] = useState<BuildPreset | null>(null);
+  const [buildHero, setBuildHero] = useState<number | null>(null);
+  const [buildsOpen, setBuildsOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
   const [teamOpen, setTeamOpen] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
 
@@ -84,8 +101,16 @@ function MainWindow() {
   };
   const openBuilds = (preset: BuildPreset) => {
     setBuildPreset(preset);
+    setBuildHero(preset.heroId);
     setPage("builds");
   };
+  // Each page starts at the top, not where the last one was scrolled to.
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [page, profileAccount]);
+  useEffect(() => {
+    if (isBuildsPage(page)) setBuildsOpen(true);
+  }, [page]);
 
   const status = game == null ? "Waiting for the game log" : statusText[game.phase];
   const running = game != null && game.phase !== "NotRunning";
@@ -98,23 +123,58 @@ function MainWindow() {
           <span>Statlock</span>
         </div>
         <div className="nav-list">
-          {pages.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="nav"
-              aria-current={page === p.id ? "page" : undefined}
-              onClick={() => {
-                // "Profile" in the sidebar always leads back to the own profile.
-                if (p.id === "profile") setProfileAccount(null);
-                setPage(p.id);
-              }}
-            >
-              <Icon name={p.icon} size={18} />
-              <span>{p.label}</span>
-              {p.id === "live" && inMatch && <span className="badge live">Live</span>}
-            </button>
-          ))}
+          {pages.map((p) =>
+            p.children ? (
+              <div key={p.id} className="nav-group">
+                <button
+                  type="button"
+                  className="nav"
+                  aria-expanded={buildsOpen}
+                  aria-current={!buildsOpen && isBuildsPage(page) ? "page" : undefined}
+                  onClick={() => {
+                    // Opens the list on the explorer; a second click folds it away again.
+                    if (buildsOpen && isBuildsPage(page)) {
+                      setBuildsOpen(false);
+                    } else {
+                      setBuildsOpen(true);
+                      if (!isBuildsPage(page)) setPage(p.id);
+                    }
+                  }}
+                >
+                  <Icon name={p.icon} size={18} />
+                  <span>{p.label}</span>
+                  <span className={`nav-chevron${buildsOpen ? " open" : ""}`} aria-hidden="true">
+                    <Icon name="chevron" size={14} />
+                  </span>
+                </button>
+                {buildsOpen && (
+                  <div className="nav-sub">
+                    {p.children.map((c) => (
+                      <button key={c.id} type="button" className="nav sub" aria-current={page === c.id ? "page" : undefined} onClick={() => setPage(c.id)}>
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                key={p.id}
+                type="button"
+                className="nav"
+                aria-current={page === p.id ? "page" : undefined}
+                onClick={() => {
+                  // "Profile" in the sidebar always leads back to the own profile.
+                  if (p.id === "profile") setProfileAccount(null);
+                  setPage(p.id);
+                }}
+              >
+                <Icon name={p.icon} size={18} />
+                <span>{p.label}</span>
+                {p.id === "live" && inMatch && <span className="badge live">Live</span>}
+              </button>
+            ),
+          )}
         </div>
         <div className="sidebar-foot">
           <div className={`status${inMatch ? " live" : running ? " on" : ""}`}>
@@ -132,12 +192,14 @@ function MainWindow() {
       </nav>
       <div className="main-col">
       <TitleBar />
-      <main>
+      <main ref={mainRef}>
         {page === "live" && <LivePage game={game} onOpenProfile={openProfile} onOpenBuilds={openBuilds} />}
         {page === "profile" && (
           <ProfilePage accountId={profileAccount} onSelect={setProfileAccount} ownAccountId={game?.localAccountId ?? null} />
         )}
-        {page === "builds" && <BuildsPage preset={buildPreset} />}
+        {page === "builds" && <BuildsPage preset={buildPreset} heroId={buildHero} onHero={setBuildHero} />}
+        {page === "builds-best" && <CommunityBuildsPage key="best" highElo={false} heroId={buildHero} onHero={setBuildHero} />}
+        {page === "builds-high-elo" && <CommunityBuildsPage key="high-elo" highElo heroId={buildHero} onHero={setBuildHero} />}
         {page === "meta" && <MetaPage onOpenBuilds={openBuilds} />}
         {page === "settings" && <SettingsPage />}
       </main>

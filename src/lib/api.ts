@@ -135,6 +135,15 @@ export const abilityTreeNodeSchema = z
   .loose();
 export type AbilityTreeNode = z.infer<typeof abilityTreeNodeSchema>;
 
+const buildModSchema = z
+  .object({ ability_id: num, annotation: z.string().nullish(), imbue_target_ability_id: optNum })
+  .loose();
+const buildCategorySchema = z
+  .object({ name: z.string().nullish(), description: z.string().nullish(), optional: z.boolean().nullish(), mods: z.array(buildModSchema).nullish() })
+  .loose();
+/** One step of a build's ability order: currency 2 is an unlock, 1 ability points (delta < 0 = spent). */
+const currencyChangeSchema = z.object({ ability_id: num, currency_type: num, delta: num, annotation: z.string().nullish() }).loose();
+
 export const buildSearchSchema = z.object({
   hero_build: z
     .object({
@@ -142,18 +151,19 @@ export const buildSearchSchema = z.object({
       hero_build_id: num,
       author_account_id: optNum,
       name: z.string().nullish(),
+      description: z.string().nullish(),
       version: optNum,
       last_updated_timestamp: optNum,
       details: z
         .object({
-          mod_categories: z
-            .array(z.object({ name: z.string().nullish(), mods: z.array(z.object({ ability_id: num }).loose()).nullish() }).loose())
-            .nullish(),
+          mod_categories: z.array(buildCategorySchema).nullish(),
+          ability_order: z.object({ currency_changes: z.array(currencyChangeSchema).nullish() }).loose().nullish(),
         })
         .loose()
         .nullish(),
     })
     .loose(),
+  num_favorites: optNum,
 }).loose();
 export type BuildSearch = z.infer<typeof buildSearchSchema>;
 

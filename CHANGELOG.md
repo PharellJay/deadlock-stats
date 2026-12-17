@@ -6,6 +6,13 @@
 
 - **`-condebug` with one click:** Settings and the setup can add the launch option in Steam. Steam only keeps the change while it is closed, so Statlock closes Steam (and Deadlock, after you agree), keeps a copy of Steam's `localconfig.vdf` in its own folder, adds `-condebug` to Deadlock's launch options and starts Steam again. Before, the log only existed when the game was started through the Deadlock Mod Manager or the option was set by hand.
 
+- **Builds menu:** Builds folds out in the sidebar into Build explorer, Best builds and High elo builds. The hero you pick carries over between the three.
+- **Published builds in detail:** Best builds and High elo builds open with Details into the whole build: the author's description and notes, every category with its items, notes and imbue targets, and the skill order the build sets.
+
+### Changed
+
+- **Smaller windows:** below 1000 pixels the two-column pages stack into one column and the sidebar gets slimmer. On Meta the chosen hero stays in view while the tier list scrolls, and Settings is split into Deadlock and Statlock.
+
 ### Fixed
 
 - **Counters against the wrong team:** at the start of a match the game's top bar can still show the hideout's bot or the previous match, and Statlock took that as the enemy team. Teams seen there are now ignored for the new match.

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { call, type Hero } from "../lib/api";
 import { indexById, shopItems, useHeroes, useItems } from "../lib/assets";
 import { buildCode, type GameBuild, type GameBuildCategory } from "../lib/buildCode";
@@ -349,6 +349,22 @@ export function AbilityOrderView({ heroId, filters }: { heroId: number; filters:
   if (error) return <ErrorNote error={error} prefix="Skill order could not be loaded. " />;
   if (!order) return <p className="empty">Not enough matches for a skill order yet.</p>;
   return (
+    <AbilityOrderGrid
+      order={order}
+      summary={
+        <>
+          The pick most players make at each point · <span className="num">{compact(order.matches)}</span> matches follow it to point{" "}
+          {order.dataSteps}
+        </>
+      }
+      footnote="Numbers are ability points in order. Outline: unlock; darker fill: upgrade 1 to 3. Hover a point to see how many players pick it. A less common pick only wins when it clearly wins more at that point. Copying the build includes this order."
+    />
+  );
+}
+
+/** An ability order as a grid: one row per ability, one column per ability point. */
+export function AbilityOrderGrid({ order, summary, footnote }: { order: AbilityOrder; summary?: ReactNode; footnote?: ReactNode }) {
+  return (
     <div className="stack">
       <div className="skill-head">
         <div className="skill-chain">
@@ -361,41 +377,40 @@ export function AbilityOrderView({ heroId, filters }: { heroId: number; filters:
             </span>
           ))}
         </div>
-        <span className="skill-result small muted">
-          The pick most players make at each point · <span className="num">{compact(order.matches)}</span> matches follow it to point{" "}
-          {order.dataSteps}
-        </span>
+        {summary && <span className="skill-result small muted">{summary}</span>}
       </div>
       <div className="skill-grid" style={{ gridTemplateColumns: `minmax(96px, 150px) repeat(${order.steps.length}, minmax(18px, 1fr))` }}>
-        {order.abilities.map((a) => (
-          <div key={a.id} className="skill-row">
-            <span className="skill-name">
-              <AbilityIcon ability={a} size={24} />
-              <span className="small ellipsis">{a.name}</span>
-            </span>
-            {order.steps.map((s, i) => (
-              <span
-                key={i}
-                className={`skill-cell${s.ability.id === a.id ? (s.level === 0 ? " unlock" : ` tier${s.level}`) : ""}`}
-                title={s.ability.id === a.id ? stepTitle(s) : undefined}
-              >
-                {s.ability.id === a.id ? i + 1 : ""}
+          {order.abilities.map((a) => (
+            <div key={a.id} className="skill-row">
+              <span className="skill-name">
+                <AbilityIcon ability={a} size={24} />
+                <span className="small ellipsis">{a.name}</span>
               </span>
-            ))}
-          </div>
-        ))}
+              {order.steps.map((s, i) => (
+                <span
+                  key={i}
+                  className={`skill-cell${s.ability.id === a.id ? (s.level === 0 ? " unlock" : ` tier${s.level}`) : ""}`}
+                  title={s.ability.id === a.id ? stepTitle(s, order.matches > 0) : undefined}
+                >
+                  {s.ability.id === a.id ? i + 1 : ""}
+                </span>
+              ))}
+            </div>
+          ))}
       </div>
-      <p className="card-intro" style={{ margin: 0 }}>
-        Numbers are ability points in order. Outline: unlock; darker fill: upgrade 1 to 3. Hover a point to see how many players
-        pick it. A less common pick only wins when it clearly wins more at that point. Copying the build includes this order.
-      </p>
+      {footnote && (
+        <p className="card-intro" style={{ margin: 0 }}>
+          {footnote}
+        </p>
+      )}
     </div>
   );
 }
 
-function stepTitle(s: AbilityOrder["steps"][number]) {
+function stepTitle(s: AbilityOrder["steps"][number], fromStats: boolean) {
   const parts = [
-    s.pickShare != null ? `${Math.round(s.pickShare * 100)}% of players pick this here` : "finishes the abilities already started",
+    s.level === 0 ? "Unlock" : `Upgrade ${s.level}`,
+    s.pickShare != null ? `${Math.round(s.pickShare * 100)}% of players pick this here` : fromStats ? "finishes the abilities already started" : null,
     s.avgTimeS != null ? `~${Math.max(1, Math.round(s.avgTimeS / 60))} min` : null,
   ];
   return parts.filter(Boolean).join(" · ");

@@ -306,9 +306,11 @@ export function SettingsPage() {
 
       <div className="stack settings">
         {error && <ErrorNote error={error} />}
+        <h2 className="section-label">Deadlock</h2>
         <GameFolderPanel {...props} />
         <CondebugPanel view={view} />
         <BuildLoaderPanel {...props} />
+        <h2 className="section-label">Statlock</h2>
         <StartupPanel {...props} />
         <ReportPanel {...props} />
 
