@@ -6,6 +6,7 @@ pub mod clipboard;
 pub mod github;
 pub mod heronames;
 pub mod launchoptions;
+pub mod overlay;
 pub mod log;
 pub mod matches;
 pub mod roster;
@@ -24,7 +25,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, RwLock};
 
 /// Writes a diagnostic line to stderr. Unlike `eprintln!` it never panics, which matters
@@ -50,6 +51,7 @@ pub struct AppState {
     game_state: Arc<RwLock<GameState>>,
     config_dir: PathBuf,
     autoload: Arc<AutoLoad>,
+    auto_overlay: Arc<overlay::AutoOverlay>,
     github: github::Github,
     /// Last known state of the build loader mod; scanning the addons folder takes a moment.
     build_mod: std::sync::Mutex<ModStatus>,
@@ -223,6 +225,7 @@ struct SettingsView {
     report_matches: bool,
     build_mod: ModStatus,
     auto_load: bool,
+    auto_overlay: bool,
     autostart: bool,
     setup_done: bool,
 }
@@ -241,6 +244,7 @@ fn settings_view(state: &AppState) -> SettingsView {
         report_matches: stored.report_matches(),
         build_mod: state.build_mod.lock().expect("lock").clone(),
         auto_load: stored.auto_load(),
+        auto_overlay: stored.auto_overlay(),
         autostart: autostart::is_enabled(),
         setup_done: stored.setup_done,
     }
@@ -284,6 +288,17 @@ async fn set_auto_load(state: State<'_, AppState>, enabled: bool) -> Result<Sett
     };
     settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
     state.autoload.set_auto(enabled);
+    Ok(settings_view(&state))
+}
+
+#[tauri::command]
+async fn set_auto_overlay(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
+    let new_settings = settings::Settings {
+        auto_overlay: Some(enabled),
+        ..settings::load(&state.config_dir)
+    };
+    settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
+    state.auto_overlay.set_enabled(enabled);
     Ok(settings_view(&state))
 }
 
@@ -368,27 +383,10 @@ async fn set_report_matches(state: State<'_, AppState>, enabled: bool) -> Result
     Ok(settings_view(&state))
 }
 
-/// The overlay: borderless, always on top, never takes focus. Taking focus away from a
-/// game in borderless windowed mode makes it drop to its background frame rate, so a
-/// click on the overlay must not activate it.
+/// Opens the overlay by hand (see `overlay`); it then stays after the match.
 #[tauri::command]
-async fn open_overlay(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("overlay") {
-        return window.show().map_err(|e| e.to_string());
-    }
-    WebviewWindowBuilder::new(&app, "overlay", WebviewUrl::App("index.html".into()))
-        .title("Statlock – Overlay")
-        .inner_size(400.0, 520.0)
-        .min_inner_size(320.0, 160.0)
-        .decorations(false)
-        .shadow(true)
-        .skip_taskbar(true)
-        .always_on_top(true)
-        .focused(false)
-        .focusable(false)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+async fn open_overlay(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.auto_overlay.open_by_hand(&app)
 }
 
 fn emit_local_matches(handle: AppHandle, store: Arc<LocalMatches>) {
@@ -414,6 +412,8 @@ pub fn run() {
             let local_matches = Arc::new(LocalMatches::load(&config_dir));
             let report_matches = Arc::new(AtomicBool::new(stored.report_matches()));
 
+            let auto_overlay = Arc::new(overlay::AutoOverlay::new(stored.auto_overlay()));
+            let state_overlay = auto_overlay.clone();
             let autoload = Arc::new(AutoLoad::default());
             autoload.set_auto(stored.auto_load());
             let build_mod = buildmod::status(game_path.try_read().ok().and_then(|p| p.clone()).as_deref());
@@ -431,6 +431,7 @@ pub fn run() {
                     let _ = handle.emit("game-state", state);
                     let in_match = matches!(state.phase, log::state::GamePhase::MatchIntro | log::state::GamePhase::InMatch);
                     state_autoload.set_in_match(in_match);
+                    state_overlay.on_game_state(&handle, in_match);
                     if !in_match && state_autoload.on_match_over() {
                         let _ = handle.emit("mod-team", autoload::ModTeam::default());
                     }
@@ -473,6 +474,8 @@ pub fn run() {
                 move || emit_local_matches(reporter_handle.clone(), reporter_store.clone()),
             ));
 
+            tauri::async_runtime::spawn(auto_overlay.clone().follow(app.handle().clone()));
+
             let roster_handle = app.handle().clone();
             tauri::async_runtime::spawn(roster::track(roster.clone(), api.clone(), game_state.clone(), move |live| {
                 let _ = roster_handle.emit("live-roster", live);
@@ -489,6 +492,7 @@ pub fn run() {
                 game_state,
                 config_dir,
                 autoload,
+                auto_overlay,
                 github: github::Github::default(),
                 build_mod: std::sync::Mutex::new(build_mod),
             });
@@ -514,6 +518,7 @@ pub fn run() {
             set_autostart,
             finish_setup,
             set_auto_load,
+            set_auto_overlay,
             install_build_mod,
             remove_build_mod,
             offer_live_build,

@@ -154,6 +154,10 @@ fn retry_delay(attempts: u32) -> Duration {
     })
 }
 const MAX_ATTEMPTS: u32 = 15;
+/// The first spectate waits this long after the game state turns to GameInProgress. The API
+/// keeps a match's broadcast address for an hour; one asked for while the lobby was still
+/// loading never starts, which left the player list empty for whole matches.
+const FIRST_TRY_AFTER_START: Duration = Duration::from_secs(30);
 
 /// Follows the game state and keeps the live roster of the current match up to date, so
 /// every window shows the same roster without fetching it itself.
@@ -164,13 +168,22 @@ pub async fn track(
     emit: impl Fn(&LiveRoster) + Send + 'static,
 ) {
     let mut next_try = Instant::now();
+    let mut in_progress_since: Option<Instant> = None;
     loop {
-        let (in_match, match_id, account_id, expected) = {
+        let (in_match, in_progress, match_id, account_id, expected) = {
             let g = game.read().await;
             let in_match = matches!(g.phase, GamePhase::MatchIntro | GamePhase::InMatch);
             let expected = if g.match_mode == MatchMode::StreetBrawl { 8 } else { 12 };
-            (in_match, g.match_id, g.local_account_id, expected)
+            (in_match, g.phase == GamePhase::InMatch, g.match_id, g.local_account_id, expected)
         };
+        if !in_progress {
+            in_progress_since = None;
+        } else if in_progress_since.is_none() {
+            in_progress_since = Some(Instant::now());
+            next_try = next_try.max(Instant::now() + FIRST_TRY_AFTER_START);
+        }
+        // Not before the game runs: neither by itself nor by "Load now".
+        let started = in_progress_since.is_some_and(|since| since.elapsed() >= FIRST_TRY_AFTER_START);
 
         if in_match && match_id.is_some() && service.live.lock().await.match_id != match_id {
             let mut live = service.live.lock().await;
@@ -182,12 +195,13 @@ pub async fn track(
             emit(&live);
         }
 
-        let manual = service.refresh.swap(false, Ordering::Relaxed);
+        // A click before the game runs is kept until it does.
+        let manual = started && service.refresh.swap(false, Ordering::Relaxed);
         let (complete, attempts) = {
             let live = service.live.lock().await;
             (live.roster.as_ref().is_some_and(|r| is_complete(r, expected)), live.attempts)
         };
-        let due = in_match && !complete && attempts < MAX_ATTEMPTS && Instant::now() >= next_try;
+        let due = started && !complete && attempts < MAX_ATTEMPTS && Instant::now() >= next_try;
 
         if let Some(match_id) = match_id.filter(|_| in_match && (due || manual)) {
             {
@@ -354,6 +368,13 @@ pub async fn from_live_broadcast(
     drop(response);
 
     let players = parser.players();
+    if players.is_empty()
+        && let Some(status) = &parser.status
+        && status.contains("not ready")
+    {
+        crate::log_line(format_args!("[roster] server: {status}"));
+        return Err(ApiError::new("Valve's broadcast of this match is not ready yet"));
+    }
     if players.is_empty() {
         return Err(ApiError::new(format!(
             "the broadcast sent no players ({} KiB in {:.0} s)",
@@ -379,6 +400,8 @@ pub struct SseRosterParser {
     data: String,
     by_entity: BTreeMap<i64, RosterPlayer>,
     pub error: Option<ApiError>,
+    /// The server's last `status` event, e.g. while Valve's broadcast relay is not ready yet.
+    pub status: Option<String>,
 }
 
 impl SseRosterParser {
@@ -418,6 +441,10 @@ impl SseRosterParser {
                 message: value["error"].as_str().unwrap_or("live query failed").to_string(),
                 retry_after_s: (status == Some(429)).then_some(LIVE_BUSY_WAIT_S),
             });
+            return;
+        }
+        if event == "status" {
+            self.status = value["message"].as_str().map(str::to_string);
             return;
         }
         if !event.is_empty() && event != "message" && event != "row" {
@@ -503,6 +530,16 @@ mod tests {
         assert_eq!(error.status, Some(429));
         assert_eq!(error.retry_after_s, Some(LIVE_BUSY_WAIT_S));
         assert!(parser.players().is_empty());
+    }
+
+    #[test]
+    fn keeps_the_last_status_message() {
+        let mut parser = SseRosterParser::default();
+        parser.push("event: status\ndata: {\"message\":\"Broadcast relay not ready yet (attempt 1), retrying...\"}\n\n");
+        parser.push("event: status\ndata: {\"message\":\"Broadcast relay not ready yet (attempt 2), retrying...\"}\n\n");
+        assert!(parser.players().is_empty());
+        assert!(parser.error.is_none());
+        assert_eq!(parser.status.as_deref(), Some("Broadcast relay not ready yet (attempt 2), retrying..."));
     }
 
     #[test]

@@ -15,6 +15,9 @@ pub struct Settings {
     /// does something while the mod is installed.
     #[serde(default)]
     pub auto_load: Option<bool>,
+    /// Open the overlay when a match starts and hide it afterwards. None = on.
+    #[serde(default)]
+    pub auto_overlay: Option<bool>,
     /// The first-start setup was finished or skipped.
     #[serde(default)]
     pub setup_done: bool,
@@ -27,6 +30,10 @@ impl Settings {
 
     pub fn auto_load(&self) -> bool {
         self.auto_load.unwrap_or(true)
+    }
+
+    pub fn auto_overlay(&self) -> bool {
+        self.auto_overlay.unwrap_or(true)
     }
 }
 

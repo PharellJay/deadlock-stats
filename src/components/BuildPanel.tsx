@@ -67,8 +67,8 @@ export function BuildPanel(props: Props) {
     <div className="stack">
       <Panel title="Build by game phase">
         <p className="card-intro">
-          Each item is only compared with purchases in the same phase: win rate, points above the phase average, purchases, how often it
-          is bought and when.
+          Each item is only compared with items of the same price bought in the same phase: win rate, points above them, purchases, how
+          often it is bought and when.
         </p>
         {build.isPending ? (
           <div className="phases">

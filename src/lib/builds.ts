@@ -17,9 +17,9 @@ import { filterParams, sinceDays, useCounters, useHeroStats, useSynergies, type 
 import { wilsonLower } from "./format";
 
 /**
- * An item's win rate depends heavily on when it was bought: late items look great because
- * whoever can afford them is already winning. Items are therefore compared only with
- * other purchases of the same game phase.
+ * An item's win rate depends heavily on when it was bought and what it cost: whoever can
+ * afford a 1600 item in lane or a 6400 item at 20 minutes is usually already winning. Items
+ * are therefore compared only with items of the same price bought in the same game phase.
  */
 export const PHASES = [
   { id: "early", label: "Early", range: "0–10 min", min: 0, max: 600 },
@@ -33,7 +33,7 @@ export type RatedItem = {
   wins: number;
   matches: number;
   winRate: number;
-  /** Win rate minus the phase average, in percentage points / 100. */
+  /** Win rate minus the average of same-price items in this phase, in percentage points / 100. */
   delta: number;
   /** Share of this hero's matches in which the item was bought in this phase. */
   pickRate: number;
@@ -41,7 +41,19 @@ export type RatedItem = {
   score: number;
 };
 
-export type PhaseBuild = { phase: (typeof PHASES)[number]; core: RatedItem[]; situational: RatedItem[]; average: number };
+export type PhaseBuild = {
+  phase: (typeof PHASES)[number];
+  core: RatedItem[];
+  situational: RatedItem[];
+  /** Every item bought in this phase, unsorted. */
+  rated: RatedItem[];
+  average: number;
+};
+
+/** Early items from this price on are bought by players who are ahead. */
+const AHEAD_MIN_COST = 1600;
+/** A price tier needs this many purchases before its own average is trusted. */
+const TIER_MIN_MATCHES = 300;
 
 export function itemStats(params: Record<string, string | number | undefined>) {
   return apiGet(`/v1/analytics/item-stats${query(params)}`, z.array(itemStatsRowSchema));
@@ -52,17 +64,30 @@ function rate(rows: ItemStatsRow[], itemById: Map<number, Item>, heroMatches: nu
   const wins = known.reduce((sum, r) => sum + r.wins, 0);
   const total = known.reduce((sum, r) => sum + r.matches, 0);
   const average = total ? wins / total : 0.5;
+  const tiers = new Map<number, { wins: number; matches: number }>();
+  for (const r of known) {
+    const cost = itemById.get(r.item_id)?.cost ?? 0;
+    const t = tiers.get(cost) ?? { wins: 0, matches: 0 };
+    t.wins += r.wins;
+    t.matches += r.matches;
+    tiers.set(cost, t);
+  }
+  const tierAverage = (cost: number) => {
+    const t = tiers.get(cost);
+    return t && t.matches >= TIER_MIN_MATCHES ? t.wins / t.matches : average;
+  };
   const rated: RatedItem[] = known.map((r) => {
     const winRate = r.wins / r.matches;
+    const base = tierAverage(itemById.get(r.item_id)?.cost ?? 0);
     return {
       item: itemById.get(r.item_id) as Item,
       wins: r.wins,
       matches: r.matches,
       winRate,
-      delta: winRate - average,
+      delta: winRate - base,
       pickRate: heroMatches ? r.matches / heroMatches : 0,
       avgBuyS: r.avg_buy_time_s ?? null,
-      score: wilsonLower(r.wins, r.matches) - average,
+      score: wilsonLower(r.wins, r.matches) - base,
     };
   });
   return { rated, average };
@@ -103,7 +128,7 @@ export function usePhaseBuild(heroId: number | null, filters: Filters) {
           .filter((r) => !coreIds.has(r.item.id) && r.pickRate >= 0.02 && r.score > 0)
           .sort((a, b) => b.score - a.score)
           .slice(0, 6);
-        return { phase, core, situational, average };
+        return { phase, core, situational, rated, average };
       }),
     [results.map((r) => r.dataUpdatedAt).join(), itemById, heroMatches],
   );
@@ -341,7 +366,7 @@ export type BuildEntry = {
   winRate: number;
   /** Purchases behind the numbers; 0 when only the per-enemy delta is known. */
   matches: number;
-  /** Win rate gain: over the phase average for core items, over the item's usual win rate for counters. */
+  /** Win rate gain: over same-price items of the phase for core items, over the item's usual win rate for counters. */
   delta: number;
   avgBuyS: number | null;
   /** Enemies this item does notably well against. */
@@ -354,6 +379,8 @@ export type RecommendedBuild = {
   mid: BuildEntry[];
   late: BuildEntry[];
   counter: BuildEntry[];
+  /** Items that pay off when bought early, which only a player who is ahead can afford. */
+  ahead: BuildEntry[];
   optional: BuildEntry[];
 };
 
@@ -362,6 +389,7 @@ export const BUILD_SECTIONS = [
   { id: "mid", label: "Mid game", hint: "10–25 min" },
   { id: "late", label: "Late game", hint: "25+ min" },
   { id: "counter", label: "Counter", hint: "vs this team" },
+  { id: "ahead", label: "If ahead", hint: "spare souls" },
   { id: "optional", label: "Optional", hint: "situational" },
 ] as const;
 
@@ -404,7 +432,12 @@ export function useRecommendedBuild(heroId: number | null, enemyIds: number[], f
           return entry(r);
         });
     const [early, mid, late] = build.phases;
-    const lane = take(early?.core ?? [], 6);
+    // The lane is what players actually start with: the most bought early items that do not
+    // lose against items of the same price, in the order they are usually bought.
+    const starters = (early?.rated ?? [])
+      .filter((r) => r.pickRate >= 0.12 && r.delta >= -0.02)
+      .sort((a, b) => b.pickRate - a.pickRate);
+    const lane = take(starters, 6).sort((a, b) => (a.avgBuyS ?? Infinity) - (b.avgBuyS ?? Infinity));
     const midItems = take(mid?.core ?? [], 6);
     const lateItems = take(late?.core ?? [], 6);
 
@@ -426,6 +459,15 @@ export function useRecommendedBuild(heroId: number | null, enemyIds: number[], f
       counterEntries.push({ item: s.item, winRate: Number.NaN, matches: s.matches, delta: s.delta, avgBuyS: null, against: s.enemies });
     }
 
+    // Bought before 10 minutes, a 1600+ item means the buyer had souls to spare. Those that win
+    // more than other early items of their price turn a lead into a win (Trophy Collector).
+    const ahead = take(
+      (early?.rated ?? [])
+        .filter((r) => (r.item.cost ?? 0) >= AHEAD_MIN_COST && r.pickRate >= 0.03 && r.score > 0)
+        .sort((a, b) => b.score - a.score),
+      3,
+    );
+
     const optional = build.phases
       .flatMap((p) => p.situational.map((r) => ({ r, phase: p.phase.label })))
       .sort((a, b) => b.r.score - a.r.score)
@@ -434,10 +476,10 @@ export function useRecommendedBuild(heroId: number | null, enemyIds: number[], f
         seen.add(r.item.id);
         return true;
       })
-      .slice(0, 6)
+      .slice(0, 4)
       .map(({ r, phase }) => entry(r, phase));
 
-    return { lane, mid: midItems, late: lateItems, counter: counterEntries.slice(0, 6), optional };
+    return { lane, mid: midItems, late: lateItems, counter: counterEntries.slice(0, 6), ahead, optional };
   }, [heroId, build.phases, build.isPending, counter.counterItems, counter.byEnemy]);
 
   return {
@@ -460,7 +502,7 @@ export type ClosestBuild = {
   missing: number[];
 };
 
-const SECTION_WEIGHT: Record<keyof RecommendedBuild, number> = { lane: 1, mid: 1, late: 1, counter: 1.5, optional: 0.5 };
+const SECTION_WEIGHT: Record<keyof RecommendedBuild, number> = { lane: 1, mid: 1, late: 1, counter: 1.5, ahead: 0.5, optional: 0.5 };
 
 /**
  * Deadlock keeps builds on Valve's servers, and writing one needs a Steam login. Instead the

@@ -55,6 +55,20 @@ function Entry({ e, heroById, counter, imbue }: { e: BuildEntry; heroById: Map<n
   );
 }
 
+type SectionId = (typeof BUILD_SECTIONS)[number]["id"];
+/** Five columns; the two small optional groups share the last one. */
+const BUILD_COLUMNS: SectionId[][] = [["lane"], ["mid"], ["late"], ["counter"], ["ahead", "optional"]];
+
+function SectionHead({ id }: { id: SectionId }) {
+  const s = BUILD_SECTIONS.find((x) => x.id === id);
+  return (
+    <div className="col-head">
+      <strong>{s?.label}</strong>
+      <span>{s?.hint}</span>
+    </div>
+  );
+}
+
 /** The build for this hero against this enemy team, laid out like an in-game build. */
 export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Props) {
   const { build, isPending, countersPending, error } = useRecommendedBuild(heroId, enemyIds, filters);
@@ -63,50 +77,46 @@ export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Pr
   if (isPending || !build)
     return (
       <div className="build-grid">
-        {BUILD_SECTIONS.map((s) => (
-          <div key={s.id} className="build-col">
-            <div className="col-head">
-              <strong>{s.label}</strong>
-              <span>{s.hint}</span>
-            </div>
+        {BUILD_COLUMNS.map((column) => (
+          <div key={column.join()} className="build-col">
+            {column.map((id) => (
+              <SectionHead key={id} id={id} />
+            ))}
             <Skeleton rows={5} height={40} />
           </div>
         ))}
       </div>
     );
+  const empty = (id: SectionId) => {
+    if (id === "counter")
+      return enemyIds.length === 0
+        ? "Shows up once the enemy team is known."
+        : countersPending
+          ? "Loading counters …"
+          : "Nothing stands out against this team.";
+    if (id === "ahead") return "No item stands out for an early lead.";
+    return "Not enough matches yet.";
+  };
   return (
     <>
     <div className="build-grid">
-      {BUILD_SECTIONS.map((s) => {
-        const entries = build[s.id];
-        const isCounter = s.id === "counter";
-        return (
-          <div key={s.id} className={`build-col ${s.id}`}>
-            <div className="col-head">
-              <strong>{s.label}</strong>
-              <span>{s.hint}</span>
-            </div>
-            {entries.map((e) => (
-              <Entry key={e.item.id} e={e} heroById={heroById} counter={isCounter} imbue={targets.get(e.item.id)} />
-            ))}
-            {entries.length === 0 && (
-              <span className="col-empty">
-                {isCounter
-                  ? enemyIds.length === 0
-                    ? "Shows up once the enemy team is known."
-                    : countersPending
-                      ? "Loading counters …"
-                      : "Nothing stands out against this team."
-                  : "Not enough matches yet."}
-              </span>
-            )}
-          </div>
-        );
-      })}
+      {BUILD_COLUMNS.map((column) => (
+        <div key={column.join()} className={`build-col ${column.join(" ")}`}>
+          {column.map((id) => (
+            <section key={id} className={`build-section ${id}`}>
+              <SectionHead id={id} />
+              {build[id].map((e) => (
+                <Entry key={e.item.id} e={e} heroById={heroById} counter={id === "counter"} imbue={targets.get(e.item.id)} />
+              ))}
+              {build[id].length === 0 && <span className="col-empty">{empty(id)}</span>}
+            </section>
+          ))}
+        </div>
+      ))}
     </div>
     <p className="build-legend">
       Per item: win rate, purchases behind it, average buy time. Counter: points above the item's usual win rate, and the enemies it
-      does best against.
+      does best against. If ahead: items that win more than others of their price when bought before 10 minutes.
     </p>
     </>
   );
@@ -153,6 +163,13 @@ export function toGameBuild(
       mods: build.counter.map((e) =>
         mod(e, `${e.delta >= 0 ? "+" : ""}${(e.delta * 100).toFixed(1)} pts${e.against.length ? ` vs ${names(e.against)}` : ""}`),
       ),
+    },
+    {
+      name: "If ahead",
+      width: 520,
+      height: 164,
+      optional: true,
+      mods: build.ahead.map((e) => mod(e, join("buy early with spare souls", minutes(e.avgBuyS), pct(e.winRate)))),
     },
     {
       name: "Optional",

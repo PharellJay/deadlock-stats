@@ -259,6 +259,30 @@ export function StartupPanel(props: PanelProps) {
   );
 }
 
+export function OverlayPanel(props: PanelProps) {
+  const { view } = props;
+  const { busy, run } = useRun(props);
+  return (
+    <Panel title="Overlay in the match">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={view?.autoOverlay ?? true}
+          disabled={!view || busy}
+          onChange={(e) => run("set_auto_overlay", { enabled: e.target.checked })}
+        />
+        <span>
+          Open the overlay when a match starts
+          <span className="muted small" style={{ display: "block" }}>
+            In a match it is only visible while Deadlock is in front, so it goes away when you tab out. It closes after the match
+            unless you opened it yourself on Live. It never takes focus from the game and needs borderless window mode.
+          </span>
+        </span>
+      </label>
+    </Panel>
+  );
+}
+
 export function ReportPanel(props: PanelProps) {
   const { view } = props;
   const { busy, run } = useRun(props);
@@ -312,6 +336,7 @@ export function SettingsPage() {
         <BuildLoaderPanel {...props} />
         <h2 className="section-label">Statlock</h2>
         <StartupPanel {...props} />
+        <OverlayPanel {...props} />
         <ReportPanel {...props} />
 
         <Panel title="API key" aside={view?.apiKeySet ? <span className="tag ok">set</span> : <span className="tag">not set</span>}>

@@ -351,6 +351,7 @@ export type SettingsView = {
   reportMatches: boolean;
   buildMod: { state: "noGame" | "notInstalled" | "installed" | "outdated"; file: string | null };
   autoLoad: boolean;
+  autoOverlay: boolean;
   autostart: boolean;
   setupDone: boolean;
 };

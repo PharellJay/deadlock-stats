@@ -8,6 +8,10 @@
 
 - **Builds menu:** Builds folds out in the sidebar into Build explorer, Best builds and High elo builds. The hero you pick carries over between the three.
 - **Items under Meta:** Meta folds out into Heroes (the tier list) and Items. Items lists every shop item with win rate, win rate against items of the same price, how often it is bought and when, filtered by slot, price and name. A click shows which heroes buy it most and on which heroes it wins most and least. Both pages share the period and rank filters.
+- **Overlay opens with the match:** when a match starts, the overlay opens by itself and closes again after the match. If you opened it yourself, it stays. You can turn this off in Settings.
+- **Overlay only over the game:** in a match the overlay is only visible while Deadlock is the window in front. Tab out and it is gone, tab back and it is there again.
+- **If ahead:** builds have a new optional group of items that win more than others of their price when bought before 10 minutes, like Trophy Collector on Drifter. Buy them when you have souls to spare. The copied in-game build has them as an optional category.
+- **Lane items are the real starting items:** the Lane part of a build now lists the items most players buy first, in the order they buy them, instead of early items that only win because whoever can afford them early is already ahead. All phases now compare an item with items of the same price.
 - **Tier lists as tiers:** Heroes and Items show rows S to F with the heroes or items as icons, so a whole list fits on about one screen. Heroes are tiered by their win rate, items by their win rate against items of the same price. The sortable table is one click away under List.
 - **Published builds in detail:** Best builds and High elo builds open with Details into the whole build: the author's description and notes, every category with its items, notes and imbue targets, and the skill order the build sets.
 
@@ -18,6 +22,7 @@
 
 ### Fixed
 
+- **Live player list stayed empty for whole matches:** Statlock asked for the match's broadcast as soon as the lobby was created, before the game had started. The API keeps that first broadcast address for an hour, and one taken that early never started. Statlock now waits until the game runs (30 seconds after it starts), and Live says so when Valve's broadcast is not ready yet.
 - **Live player list stayed empty:** when the API's live broadcast was busy it reported "too many live queries" inside the stream, and Statlock read that as a match without players. It now shows the reason, waits a minute before the next try, and says when it has stopped trying. Load now tries again at any time.
 - **Live player list stopped at 8 players:** while players load into a match, the log can count few enough of them to look like Street Brawl, and the roster counted as complete at 8. It is now checked again once the match shows its real size, and Statlock loads the missing players.
 - **Target dummies as enemy team:** the top bar of the hideout or practice range showed target dummies, and Statlock briefly took them for the enemy team. They are now ignored.
