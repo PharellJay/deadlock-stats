@@ -43,7 +43,7 @@ export type RatedItem = {
 
 export type PhaseBuild = { phase: (typeof PHASES)[number]; core: RatedItem[]; situational: RatedItem[]; average: number };
 
-function itemStats(params: Record<string, string | number | undefined>) {
+export function itemStats(params: Record<string, string | number | undefined>) {
   return apiGet(`/v1/analytics/item-stats${query(params)}`, z.array(itemStatsRowSchema));
 }
 

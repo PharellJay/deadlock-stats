@@ -7,6 +7,8 @@
 - **`-condebug` with one click:** Settings and the setup can add the launch option in Steam. Steam only keeps the change while it is closed, so Statlock closes Steam (and Deadlock, after you agree), keeps a copy of Steam's `localconfig.vdf` in its own folder, adds `-condebug` to Deadlock's launch options and starts Steam again. Before, the log only existed when the game was started through the Deadlock Mod Manager or the option was set by hand.
 
 - **Builds menu:** Builds folds out in the sidebar into Build explorer, Best builds and High elo builds. The hero you pick carries over between the three.
+- **Items under Meta:** Meta folds out into Heroes (the tier list) and Items. Items lists every shop item with win rate, win rate against items of the same price, how often it is bought and when, filtered by slot, price and name. A click shows which heroes buy it most and on which heroes it wins most and least. Both pages share the period and rank filters.
+- **Tier lists as tiers:** Heroes and Items show rows S to F with the heroes or items as icons, so a whole list fits on about one screen. Heroes are tiered by their win rate, items by their win rate against items of the same price. The sortable table is one click away under List.
 - **Published builds in detail:** Best builds and High elo builds open with Details into the whole build: the author's description and notes, every category with its items, notes and imbue targets, and the skill order the build sets.
 
 ### Changed

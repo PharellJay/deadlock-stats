@@ -227,8 +227,9 @@ tr.selected td { background: var(--gold-soft); }
 .tier { display: inline-grid; place-items: center; width: 26px; height: 24px; border-radius: var(--r-sm); font-weight: 700; font-size: var(--fs-sm); background: var(--panel-3); color: var(--muted); }
 .tier-S { background: #e8cf9a2e; color: var(--gold); }
 .tier-A { background: #5ccb8b24; color: var(--good); }
-.tier-B { background: var(--panel-3); color: var(--text); }
-.tier-D { background: #ef6b6124; color: var(--bad); }
+.tier-B { background: #5d8ff024; color: var(--sapphire); }
+.tier-D { background: #e8993a24; color: var(--amber); }
+.tier-F { background: #ef6b6124; color: var(--bad); }
 .link { all: unset; cursor: pointer; }
 .link.inline { display: inline-flex; align-items: center; gap: 9px; }
 .link:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -492,3 +493,41 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 /* Settings: Deadlock and Statlock as two groups */
 .section-label { margin: 10px 0 -4px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .settings > .section-label:first-child, .settings > .note + .section-label { margin-top: 0; }
+
+/* Meta › Items */
+.item-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.item-search { margin-left: auto; width: 220px; max-width: 100%; }
+.sort { all: unset; cursor: pointer; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.sort:hover { color: var(--text); }
+.sort.active { color: var(--gold); }
+.sort.active::after { content: " ↓"; }
+.sort:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
+.item-cell { min-width: 0; max-width: 100%; }
+.item-table td:first-child { max-width: 0; width: 50%; }
+.grid-even.items-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+@media (max-width: 1000px) {
+  .item-search { margin-left: 0; width: 100%; }
+  .grid-even.items-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+}
+
+/* Tier board: rows S to F, the letter left, the entries as icons beside it */
+.tier-board { display: flex; flex-direction: column; gap: 3px; padding: 4px 12px 12px; }
+.tier-row { --tier: var(--muted); display: grid; grid-template-columns: 56px minmax(0, 1fr); min-height: 70px; border-radius: var(--r-ctl); background: var(--bg); overflow: hidden; }
+.tier-row-S { --tier: var(--gold); }
+.tier-row-A { --tier: var(--good); }
+.tier-row-B { --tier: var(--sapphire); }
+.tier-row-C { --tier: var(--muted); }
+.tier-row-D { --tier: var(--amber); }
+.tier-row-F { --tier: var(--bad); }
+.tier-label { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 14px; gap: 1px; background: color-mix(in srgb, var(--tier) 16%, var(--panel)); border-right: 2px solid var(--tier); }
+.tier-letter { font-size: var(--fs-2xl); font-weight: 750; line-height: 1; color: var(--tier); }
+.tier-hint { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; line-height: 1.2; padding: 0 3px; }
+.tier-entries { display: flex; flex-wrap: wrap; align-content: center; gap: 4px; padding: 6px 8px; }
+.tier-empty { color: var(--faint); align-self: center; padding-left: 4px; }
+.tier-entry { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; border-radius: var(--r-sm); }
+.tier-entry .hero-icon, .tier-entry .item-tile { display: block; }
+.tier-entry:hover { background: var(--panel-2); }
+.tier-entry[aria-pressed="true"] { background: var(--panel-3); box-shadow: inset 0 0 0 1.5px var(--gold); }
+.tier-entry:focus-visible { outline: 2px solid var(--gold); outline-offset: 0; }
+.tier-stat { font-size: 10.5px; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .tier-entry { transition: background-color 160ms var(--ease), box-shadow 160ms var(--ease); } }

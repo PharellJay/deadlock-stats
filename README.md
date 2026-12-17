@@ -7,7 +7,7 @@ A desktop app for Deadlock in the style of Blitz.gg, Porofessor or MetaTFT, **wi
 - **Overlay:** a borderless window over the game, with no scrolling, that never takes focus from the game. Shows both teams and the build (Lane, Mid, Late, Counter) with a copy button.
 - **Profile:** opens your own profile automatically. Tiles (win rate, KDA, souls per minute, streak), form curve, recent matches including today's from `console.log`, a scoreboard per match, most played heroes, most frequent teammates, Steam link.
 - **Builds:** pick a hero, enemies and allies, then see the skill order, core and situational items per game phase, items against the whole team and against single enemies, and matchup win rates in the Build explorer. Best builds and High elo builds (only matches from Phantom up) list the published builds that win most; Details opens one with its notes, imbue targets and skill order. Every build has its ID to copy and search in game.
-- **Meta:** tier list of all heroes (win rate, pick rate, filters for rank and time range), and per hero its core items, matchups and partners.
+- **Meta:** Heroes has the tier list of all heroes (win rate, pick rate, filters for rank and time range), and per hero its core items, matchups and partners. Items lists every shop item with its win rate, also against items of the same price, how often and when it is bought, and which heroes buy it and win with it.
 
 The data comes from the community API [deadlock-api.com](https://deadlock-api.com). It is **not from Valve**.
 

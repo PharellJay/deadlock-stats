@@ -9,6 +9,8 @@ import { call, type GamePhase, type SettingsView } from "./lib/api";
 import { useGameState } from "./lib/live";
 import { BuildsPage } from "./pages/Builds";
 import { CommunityBuildsPage } from "./pages/CommunityBuilds";
+import { ItemsPage } from "./pages/Items";
+import { defaultFilters, type Filters } from "./lib/filters";
 import { LivePage, type BuildPreset } from "./pages/Live";
 import { MetaPage } from "./pages/Meta";
 import { OverlayPage } from "./pages/Overlay";
@@ -16,7 +18,7 @@ import { ProfilePage } from "./pages/Profile";
 import { SettingsPage } from "./pages/Settings";
 import { SetupPage } from "./pages/Setup";
 
-type PageId = "live" | "profile" | "builds" | "builds-best" | "builds-high-elo" | "meta" | "settings";
+type PageId = "live" | "profile" | "builds" | "builds-best" | "builds-high-elo" | "meta" | "meta-items" | "settings";
 
 type NavPage = { id: PageId; label: string; icon: IconName; children?: { id: PageId; label: string }[] };
 
@@ -33,11 +35,20 @@ const pages: NavPage[] = [
       { id: "builds-high-elo", label: "High elo builds" },
     ],
   },
-  { id: "meta", label: "Meta", icon: "meta" },
+  {
+    id: "meta",
+    label: "Meta",
+    icon: "meta",
+    children: [
+      { id: "meta", label: "Heroes" },
+      { id: "meta-items", label: "Items" },
+    ],
+  },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
 
-const isBuildsPage = (id: PageId) => id === "builds" || id === "builds-best" || id === "builds-high-elo";
+/** The group a page belongs to: a page with sub-pages, or the page itself. */
+const groupOf = (id: PageId): PageId => pages.find((p) => p.id === id || p.children?.some((c) => c.id === id))?.id ?? id;
 
 const statusText: Record<GamePhase, string> = {
   NotRunning: "Deadlock not running",
@@ -86,7 +97,10 @@ function MainWindow() {
   const [profileAccount, setProfileAccount] = useState<number | null>(null);
   const [buildPreset, setBuildPreset] = useState<BuildPreset | null>(null);
   const [buildHero, setBuildHero] = useState<number | null>(null);
-  const [buildsOpen, setBuildsOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<PageId[]>([]);
+  const [metaFilters, setMetaFilters] = useState<Filters>(defaultFilters);
+  const toggleGroup = (id: PageId, open: boolean) =>
+    setOpenGroups((groups) => (open ? [...new Set([...groups, id])] : groups.filter((g) => g !== id)));
   const mainRef = useRef<HTMLElement>(null);
   const [teamOpen, setTeamOpen] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
@@ -109,7 +123,7 @@ function MainWindow() {
     mainRef.current?.scrollTo({ top: 0 });
   }, [page, profileAccount]);
   useEffect(() => {
-    if (isBuildsPage(page)) setBuildsOpen(true);
+    if (pages.some((p) => p.id === groupOf(page) && p.children)) toggleGroup(groupOf(page), true);
   }, [page]);
 
   const status = game == null ? "Waiting for the game log" : statusText[game.phase];
@@ -129,25 +143,26 @@ function MainWindow() {
                 <button
                   type="button"
                   className="nav"
-                  aria-expanded={buildsOpen}
-                  aria-current={!buildsOpen && isBuildsPage(page) ? "page" : undefined}
+                  aria-expanded={openGroups.includes(p.id)}
+                  aria-current={!openGroups.includes(p.id) && groupOf(page) === p.id ? "page" : undefined}
                   onClick={() => {
                     // Opens the list on the explorer; a second click folds it away again.
-                    if (buildsOpen && isBuildsPage(page)) {
-                      setBuildsOpen(false);
+                    const open = openGroups.includes(p.id);
+                    if (open && groupOf(page) === p.id) {
+                      toggleGroup(p.id, false);
                     } else {
-                      setBuildsOpen(true);
-                      if (!isBuildsPage(page)) setPage(p.id);
+                      toggleGroup(p.id, true);
+                      if (groupOf(page) !== p.id) setPage(p.id);
                     }
                   }}
                 >
                   <Icon name={p.icon} size={18} />
                   <span>{p.label}</span>
-                  <span className={`nav-chevron${buildsOpen ? " open" : ""}`} aria-hidden="true">
+                  <span className={`nav-chevron${openGroups.includes(p.id) ? " open" : ""}`} aria-hidden="true">
                     <Icon name="chevron" size={14} />
                   </span>
                 </button>
-                {buildsOpen && (
+                {openGroups.includes(p.id) && (
                   <div className="nav-sub">
                     {p.children.map((c) => (
                       <button key={c.id} type="button" className="nav sub" aria-current={page === c.id ? "page" : undefined} onClick={() => setPage(c.id)}>
@@ -200,7 +215,8 @@ function MainWindow() {
         {page === "builds" && <BuildsPage preset={buildPreset} heroId={buildHero} onHero={setBuildHero} />}
         {page === "builds-best" && <CommunityBuildsPage key="best" highElo={false} heroId={buildHero} onHero={setBuildHero} />}
         {page === "builds-high-elo" && <CommunityBuildsPage key="high-elo" highElo heroId={buildHero} onHero={setBuildHero} />}
-        {page === "meta" && <MetaPage onOpenBuilds={openBuilds} />}
+        {page === "meta" && <MetaPage onOpenBuilds={openBuilds} filters={metaFilters} onFilters={setMetaFilters} />}
+        {page === "meta-items" && <ItemsPage filters={metaFilters} onFilters={setMetaFilters} />}
         {page === "settings" && <SettingsPage />}
       </main>
       </div>

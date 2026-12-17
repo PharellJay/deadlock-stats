@@ -51,6 +51,7 @@ Geprüft gegen `https://api.deadlock-api.com/openapi.json` (Stand 15.12.2026).
 | `/v1/assets/heroes`, `/items`, `/ranks` | Namen, Bilder, Ränge | – | 24 h |
 | `/v1/analytics/hero-stats` | Tierliste | ClickHouse-Budget (geteilt) | 1 h (Server cacht auch 1 h) |
 | `/v1/analytics/item-stats?hero_id=&min_bought_at_s=&max_bought_at_s=` | Items je Spielphase (3 Anfragen je Held) | ClickHouse-Budget | 1 h |
+| `/v1/analytics/item-stats` und `…?bucket=hero` | Seite Meta › Items: alle Items über alle Helden, und eine Anfrage mit allen Items je Held für die Detailspalte (`include_item_ids` filtert nur Matches, nicht die Antwort) | ClickHouse-Budget | 1 h |
 | `/v1/analytics/item-stats?hero_id=&enemy_hero_ids=<ein Held>` | Konter-Items, eine Anfrage je Gegner plus eine ohne Filter | ClickHouse-Budget | 1 h |
 | `/v1/analytics/hero-build-stats?hero_ids=`, `/v1/builds?build_id=` | Community-Builds mit Kategorien, Notizen, Imbue-Zielen und Skill-Reihenfolge (`ability_order.currency_changes`, gelesen in `buildOrder.ts`); Seite „High elo builds“ mit `min_average_badge=91` (Phantom 1), 30 Tage, ab 100 Matches | ClickHouse-Budget / – | 1 h |
 | `/v1/builds?hero_id=&sort_by=weekly_favorites&limit=100&only_latest=true` | Kandidaten für „Use it in game“ | – | 1 h |

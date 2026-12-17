@@ -1,24 +1,39 @@
 import { useMemo, useState } from "react";
 import { FilterBar } from "../components/FilterBar";
+import { TierBoard, ViewSwitch, type TierId } from "../components/TierBoard";
 import { Empty, ErrorNote, HeroIcon, ItemIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import { type Hero } from "../lib/api";
 import { indexById, useHeroes } from "../lib/assets";
 import { usePhaseBuild } from "../lib/builds";
-import { defaultFilters, useCounters, useHeroStats, useSynergies, type Filters } from "../lib/filters";
+import { useCounters, useHeroStats, useSynergies, type Filters } from "../lib/filters";
 import { compact, pct, wilsonLower } from "../lib/format";
 import type { BuildPreset } from "./Live";
 
-function tierOf(score: number): "S" | "A" | "B" | "C" | "D" {
-  if (score >= 0.53) return "S";
-  if (score >= 0.51) return "A";
-  if (score >= 0.49) return "B";
-  if (score >= 0.47) return "C";
-  return "D";
+/** Hero tiers by the lower bound of the win rate. */
+const HERO_TIERS: { id: TierId; min: number; hint: string }[] = [
+  { id: "S", min: 0.53, hint: "53%+" },
+  { id: "A", min: 0.515, hint: "51.5%+" },
+  { id: "B", min: 0.5, hint: "50%+" },
+  { id: "C", min: 0.485, hint: "48.5%+" },
+  { id: "D", min: 0.47, hint: "47%+" },
+  { id: "F", min: -1, hint: "below" },
+];
+
+function tierOf(score: number): TierId {
+  return HERO_TIERS.find((t) => score >= t.min)?.id ?? "F";
 }
 
-export function MetaPage({ onOpenBuilds }: { onOpenBuilds: (preset: BuildPreset) => void }) {
-  const [filters, setFilters] = useState<Filters>(defaultFilters);
+export function MetaPage({
+  onOpenBuilds,
+  filters,
+  onFilters: setFilters,
+}: {
+  onOpenBuilds: (preset: BuildPreset) => void;
+  filters: Filters;
+  onFilters: (filters: Filters) => void;
+}) {
   const [selected, setSelected] = useState<number | null>(null);
+  const [view, setView] = useState<"tiers" | "list">("tiers");
   const heroes = useHeroes();
   const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
   const stats = useHeroStats(filters);
@@ -41,13 +56,22 @@ export function MetaPage({ onOpenBuilds }: { onOpenBuilds: (preset: BuildPreset)
   return (
     <>
       <PageHeader
-        title="Meta"
+        title="Heroes"
         subtitle="Heroes ranked by the lower bound of their win rate, so small samples don't top the list by luck."
         actions={<FilterBar filters={filters} onChange={setFilters} />}
       />
 
       <div className="grid-even meta-grid">
-        <Panel title="Tier list" aside={rows.length > 0 && <span>{rows.length} heroes</span>} flush>
+        <Panel
+          title="Tier list"
+          aside={
+            <>
+              {rows.length > 0 && <span>{rows.length} heroes</span>}
+              <ViewSwitch view={view} onView={setView} />
+            </>
+          }
+          flush
+        >
           {stats.isPending || heroes.isPending ? (
             <div style={{ padding: "8px 16px" }}>
               <Skeleton rows={10} height={30} />
@@ -60,6 +84,23 @@ export function MetaPage({ onOpenBuilds }: { onOpenBuilds: (preset: BuildPreset)
             <div style={{ padding: "0 16px" }}>
               <Empty>No matches in this period and rank range. Widen the filters above.</Empty>
             </div>
+          ) : view === "tiers" ? (
+            <TierBoard
+              selected={shown}
+              onSelect={setSelected}
+              tiers={HERO_TIERS.map((t) => ({
+                id: t.id,
+                hint: t.hint,
+                entries: rows
+                  .filter((r) => tierOf(r.score) === t.id)
+                  .map((r) => ({
+                    key: r.hero_id,
+                    label: `${r.hero.name}: ${pct(r.wins, r.matches)} win rate, ${(r.pickRate * 100).toFixed(1)}% pick rate, ${compact(r.matches)} matches`,
+                    icon: <HeroIcon hero={r.hero} size={40} title="" />,
+                    stat: <WinRate rate={r.wins / r.matches} digits={1} />,
+                  })),
+              }))}
+            />
           ) : (
             <table>
               <thead>
