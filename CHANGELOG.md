@@ -16,6 +16,8 @@
 
 ### Fixed
 
+- **Live player list stopped at 8 players:** while players load into a match, the log can count few enough of them to look like Street Brawl, and the roster counted as complete at 8. It is now checked again once the match shows its real size, and Statlock loads the missing players.
+- **Target dummies as enemy team:** the top bar of the hideout or practice range showed target dummies, and Statlock briefly took them for the enemy team. They are now ignored.
 - **Counters against the wrong team:** at the start of a match the game's top bar can still show the hideout's bot or the previous match, and Statlock took that as the enemy team. Teams seen there are now ignored for the new match.
 
 - **Counters with the game in any language:** the game shows hero names in the language of the client, and Statlock only knew the English ones, so the enemy team stayed unknown until the live broadcast. Statlock now maps the names with the game's own translation files, and the build loader (version 12) also passes names in Cyrillic, Chinese, Japanese, Korean and Thai. Update the mod in Settings.

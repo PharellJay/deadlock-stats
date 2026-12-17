@@ -35,6 +35,11 @@ pub struct ModTeam {
     pub total: u32,
 }
 
+fn is_target_dummy(name: &str) -> bool {
+    let plain: String = name.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    plain.starts_with("targetdummy")
+}
+
 impl ModTeam {
     /// The team as a comparable key: names ignore case (the game shows "Abrams" and "ABRAMS").
     fn key(&self) -> String {
@@ -125,6 +130,10 @@ impl AutoLoad {
     pub fn on_mod_line(self: &Arc<Self>, line: &str, game: Option<&Path>) -> Option<ModTeam> {
         if line.contains("[Statlock] enemies ") {
             let mut team = parse_team(line)?;
+            // The hideout's and the practice range's target dummies are no enemy team.
+            if !team.enemies.is_empty() && team.enemies.iter().all(|n| is_target_dummy(n)) {
+                return None;
+            }
             let key = team.key();
             {
                 let mut stale = self.stale.lock().expect("lock");
@@ -300,5 +309,14 @@ mod tests {
         assert!(load.on_mod_line(&six.to_uppercase().replace("[STATLOCK] ENEMIES", "[Statlock] enemies"), None).is_none());
         let next = load.on_mod_line("[Statlock] enemies 6/6: Dynamo, Haze, Calico, Vindicta, Yamato, Graves", None);
         assert_eq!(next.unwrap().enemies[0], "Dynamo");
+    }
+
+    #[test]
+    fn ignores_target_dummies() {
+        let load = Arc::new(AutoLoad::default());
+        load.set_in_match(true);
+        assert!(load.on_mod_line("[Statlock] enemies 3/3: TargetDummy, TargetDummy, Target Dummy", None).is_none());
+        let team = load.on_mod_line("[Statlock] enemies 5/6: Drifter, Mo & Krill, Graves, Silver, Seven", None);
+        assert_eq!(team.unwrap().enemies.len(), 5);
     }
 }

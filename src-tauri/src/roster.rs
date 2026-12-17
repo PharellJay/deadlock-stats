@@ -81,7 +81,7 @@ impl RosterService {
         expected_players: usize,
     ) -> Result<Roster, ApiError> {
         if let Some(roster) = self.cache.lock().await.get(&match_id)
-            && roster.complete
+            && is_complete(roster, expected_players)
         {
             return Ok(roster.clone());
         }
@@ -136,6 +136,13 @@ impl RosterService {
     }
 }
 
+/// Complete for the mode known now. While players load in, the log can count few enough
+/// of them to look like Street Brawl (8 players); a roster of 8 is not complete once the
+/// match turns out to have 12.
+fn is_complete(roster: &Roster, expected_players: usize) -> bool {
+    roster.complete && roster.players.len() >= expected_players
+}
+
 /// Delay before attempt `n + 1` while the roster is incomplete.
 fn retry_delay(attempts: u32) -> Duration {
     Duration::from_secs(match attempts {
@@ -176,7 +183,7 @@ pub async fn track(
         let manual = service.refresh.swap(false, Ordering::Relaxed);
         let (complete, attempts) = {
             let live = service.live.lock().await;
-            (live.roster.as_ref().is_some_and(|r| r.complete), live.attempts)
+            (live.roster.as_ref().is_some_and(|r| is_complete(r, expected)), live.attempts)
         };
         let due = in_match && !complete && attempts < MAX_ATTEMPTS && Instant::now() >= next_try;
 
@@ -225,7 +232,7 @@ pub async fn track(
                         live.error = Some(error);
                     }
                 }
-                let complete = live.roster.as_ref().is_some_and(|r| r.complete);
+                let complete = live.roster.as_ref().is_some_and(|r| is_complete(r, expected));
                 live.next_retry_s = (!complete && live.attempts < MAX_ATTEMPTS).then_some(delay.as_secs());
                 next_try = Instant::now() + delay;
                 emit(&live);
