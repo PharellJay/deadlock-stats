@@ -68,7 +68,7 @@ export function MetaPage({ onOpenBuilds }: { onOpenBuilds: (preset: BuildPreset)
                   <th>Hero</th>
                   <th className="n">Win rate</th>
                   <th className="n">Pick rate</th>
-                  <th className="n">Matches</th>
+                  <th className="n wide-only">Matches</th>
                 </tr>
               </thead>
               <tbody>
@@ -89,7 +89,7 @@ export function MetaPage({ onOpenBuilds }: { onOpenBuilds: (preset: BuildPreset)
                     </td>
                     <td className={`n strong ${r.wins / r.matches >= 0.5 ? "good" : "bad"}`}>{pct(r.wins, r.matches)}</td>
                     <td className="n">{(r.pickRate * 100).toFixed(1)}%</td>
-                    <td className="n muted">{compact(r.matches)}</td>
+                    <td className="n muted wide-only">{compact(r.matches)}</td>
                   </tr>
                 ))}
               </tbody>
