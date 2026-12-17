@@ -19,6 +19,8 @@ const LIVE_QUERY_PATH: &str = "/v1/matches/demo/live/query";
 const ROSTER_SQL: &str = r#"SELECT entity_index, "m_steamID", "m_iszPlayerName", "m_iTeamNum", "m_PlayerDataGlobal__m_nHeroID" FROM CCitadelPlayerController WHERE "m_steamID" IS NOT NULL"#;
 /// Rows stream every tick; past this much data the roster will not get more complete.
 const MAX_STREAM_BYTES: usize = 32 * 1024 * 1024;
+/// Wait after the server reports that too many live queries run at once.
+const LIVE_BUSY_WAIT_S: u64 = 60;
 /// Keyless spectates we allow ourselves per hour (the API allows 6 per IP).
 const KEYLESS_SPECTATES_PER_HOUR: usize = 5;
 
@@ -202,11 +204,13 @@ pub async fn track(
                 let mut delay = retry_delay(live.attempts);
                 match &result {
                     Ok(roster) => crate::log_line(format_args!(
-                        "[roster] attempt {}: {} players from {:?}{}",
+                        "[roster] attempt {}: {} players from {:?}{} ({} KiB in {} ms)",
                         live.attempts,
                         roster.players.len(),
                         roster.source,
-                        if roster.complete { ", complete" } else { "" }
+                        if roster.complete { ", complete" } else { "" },
+                        roster.bytes_read / 1024,
+                        roster.elapsed_ms
                     )),
                     Err(error) => crate::log_line(format_args!(
                         "[roster] attempt {}: {} ({:?})",
@@ -335,6 +339,9 @@ pub async fn from_live_broadcast(
                 bytes_read += chunk.len();
                 parser.push(&String::from_utf8_lossy(&chunk));
                 if let Some(error) = parser.error.take() {
+                    if error.status == Some(429) {
+                        api.block(LIVE_QUERY_PATH, Duration::from_secs(LIVE_BUSY_WAIT_S)).await;
+                    }
                     return Err(error);
                 }
             }
@@ -347,6 +354,13 @@ pub async fn from_live_broadcast(
     drop(response);
 
     let players = parser.players();
+    if players.is_empty() {
+        return Err(ApiError::new(format!(
+            "the broadcast sent no players ({} KiB in {:.0} s)",
+            bytes_read / 1024,
+            started.elapsed().as_secs_f32()
+        )));
+    }
     Ok(Roster {
         match_id,
         source: RosterSource::LiveBroadcast,
@@ -395,11 +409,14 @@ impl SseRosterParser {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(&data) else {
             return;
         };
-        if event == "error" {
+        // The server also reports errors as plain data rows after a 200, e.g. when too many
+        // live queries run: {"status":429,"error":"Too many live queries ..."}.
+        if event == "error" || (value.get("error").is_some() && value.get("entity_index").is_none()) {
+            let status = value["status"].as_u64().map(|s| s as u16);
             self.error = Some(ApiError {
-                status: value["status"].as_u64().map(|s| s as u16),
+                status,
                 message: value["error"].as_str().unwrap_or("live query failed").to_string(),
-                retry_after_s: None,
+                retry_after_s: (status == Some(429)).then_some(LIVE_BUSY_WAIT_S),
             });
             return;
         }
@@ -476,6 +493,16 @@ mod tests {
         let error = parser.error.take().expect("error event");
         assert_eq!(error.status, Some(400));
         assert_eq!(error.message, "bad query");
+    }
+
+    #[test]
+    fn surfaces_errors_sent_as_plain_rows() {
+        let mut parser = SseRosterParser::default();
+        parser.push("data: {\"status\":429,\"error\":\"Too many live queries are running on the server, try again later\"}\n\n");
+        let error = parser.error.take().expect("error row");
+        assert_eq!(error.status, Some(429));
+        assert_eq!(error.retry_after_s, Some(LIVE_BUSY_WAIT_S));
+        assert!(parser.players().is_empty());
     }
 
     #[test]

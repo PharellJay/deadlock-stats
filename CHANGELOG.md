@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- **Live player list stayed empty:** when the API's live broadcast was busy it reported "too many live queries" inside the stream, and Statlock read that as a match without players. It now shows the reason, waits a minute before the next try, and says when it has stopped trying. Load now tries again at any time.
 - **Live player list stopped at 8 players:** while players load into a match, the log can count few enough of them to look like Street Brawl, and the roster counted as complete at 8. It is now checked again once the match shows its real size, and Statlock loads the missing players.
 - **Target dummies as enemy team:** the top bar of the hideout or practice range showed target dummies, and Statlock briefly took them for the enemy team. They are now ignored.
 - **Counters against the wrong team:** at the start of a match the game's top bar can still show the hideout's bot or the previous match, and Statlock took that as the enemy team. Teams seen there are now ignored for the new match.
