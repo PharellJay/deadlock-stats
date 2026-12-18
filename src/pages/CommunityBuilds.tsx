@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { AbilityOrderGrid } from "../components/RecommendedBuild";
-import { AbilityIcon, Empty, ErrorNote, HeroIcon, Icon, ItemIcon, Note, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
-import { call, type Hero, type Item } from "../lib/api";
+import { AbilityIcon, CopyIdButton, Empty, ErrorNote, HeroIcon, Icon, ItemIcon, Note, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
+import type { Hero, Item } from "../lib/api";
 import { heroAbilities } from "../lib/abilityOrder";
-import { indexById, useHeroes, useItems } from "../lib/assets";
+import { indexById, useHeroById, useHeroes, useItems } from "../lib/assets";
 import { useCommunityBuilds, type CommunityBuild, type CommunityBuildCategory } from "../lib/builds";
 import { orderFromCurrencyChanges } from "../lib/buildOrder";
 import { compact, timeAgo } from "../lib/format";
@@ -29,7 +29,7 @@ function categoryName(name: string): string {
  */
 export function CommunityBuildsPage({ highElo, heroId, onHero }: { highElo: boolean; heroId: number | null; onHero: (id: number) => void }) {
   const heroes = useHeroes();
-  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
+  const heroById = useHeroById();
   const sorted = useMemo(() => (heroes.data ?? []).slice().sort((a, b) => a.name.localeCompare(b.name)), [heroes.data]);
   const [picking, setPicking] = useState(heroId == null);
   const hero = heroId != null ? heroById.get(heroId) : undefined;
@@ -115,7 +115,7 @@ function BuildList({ hero, highElo }: { hero: Hero; highElo: boolean }) {
               </div>
             </div>
             <div className="row nowrap" style={{ gap: 6 }}>
-              <CopyId id={b.id} />
+              <CopyIdButton id={b.id} />
               <button
                 className={`btn tiny${open === b.id ? " primary" : ""}`}
                 type="button"
@@ -152,25 +152,6 @@ function BuildList({ hero, highElo }: { hero: Hero; highElo: boolean }) {
         </div>
       ))}
     </Panel>
-  );
-}
-
-function CopyId({ id }: { id: number }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await call("copy_text", { text: String(id) });
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  };
-  return (
-    <button className="btn tiny" type="button" onClick={copy} title="Copy the build ID">
-      <Icon name={copied ? "check" : "copy"} size={13} />
-      {copied ? "Copied" : <span className="num">{id}</span>}
-    </button>
   );
 }
 

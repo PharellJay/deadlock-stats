@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { HeroIcon, HeroPortrait, Icon, ProfileButton, RankBadge, SteamButton, WinRate } from "../components/ui";
 import { call, type GameState, type LiveRoster, type PlayerHeroStats, type RosterPlayer } from "../lib/api";
-import { indexById, rankLabel, useHeroes, useRanks } from "../lib/assets";
-import { errorText } from "../lib/format";
+import { rankLabel, useHeroById, useRanks } from "../lib/assets";
+import { errorText, teamName } from "../lib/format";
 import { useHistoryWith, useRosterStats } from "../lib/live";
 
 type Props = {
@@ -40,7 +40,7 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
   if (live?.roster?.complete) return null;
   let text: string;
   if (live?.loading) text = count ? `Only ${count} of ${expected} players known, still loading …` : "Loading players from the live broadcast …";
-  else if (live?.error && !count) text = `Players not available yet: ${errorText(live.error)}`;
+  else if (live?.error && !count) text = `Players not available${live.nextRetryS != null ? " yet" : ""}: ${errorText(live.error)}`;
   else if (live && live.attempts > 0 && live.nextRetryS == null) text = `${count ? `Only ${count} of ${expected} players known.` : "No players from the live broadcast."} Statlock stopped after ${live.attempts} tries.`;
   else if (count) text = `Only ${count} of ${expected} players known. The broadcast starts with a delay.`;
   else text = "Waiting for the live broadcast …";
@@ -68,9 +68,8 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
   const { players, myTeam, order } = rosterTeams(live, own);
   const { ranks: playerRanks, heroStats, names } = useRosterStats(players.map((p) => p.accountId));
   const history = useHistoryWith(own);
-  const heroes = useHeroes();
   const rankAssets = useRanks();
-  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
+  const heroById = useHeroById();
 
   const views: PlayerView[] = useMemo(() => {
     const badgeOf = new Map((playerRanks.data ?? []).map((r) => [r.account_id, r.badge ?? null]));
@@ -189,7 +188,7 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
       {order.map((team) => {
         const members = views.filter((p) => p.team === team);
         const avg = teamAverage(members);
-        const side = team === 0 ? "Amber Hand" : "Sapphire Flame";
+        const side = teamName(team);
         const title = myTeam == null ? side : team === myTeam ? "Your team" : "Enemies";
         return (
           <div key={team} className={`${compact ? "" : "card "}team team-t${team}`}>

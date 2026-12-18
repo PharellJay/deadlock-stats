@@ -48,6 +48,11 @@ export function isMatchPhase(game: GameState | null): game is GameState & { matc
   return !!game && game.matchId != null && (game.phase === "MatchIntro" || game.phase === "InMatch");
 }
 
+/** Players in a full match: 8 in Street Brawl, else 12 (like `GameState::expected_players`). */
+export function expectedPlayers(game: GameState | null): number {
+  return game?.matchMode === "StreetBrawl" ? 8 : 12;
+}
+
 const accountRankSchema = z.object({ account_id: z.number(), badge: z.number().nullish() }).loose();
 const TEN_MIN = 10 * 60 * 1000;
 

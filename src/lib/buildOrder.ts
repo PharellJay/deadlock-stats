@@ -30,11 +30,15 @@ export function orderFromCurrencyChanges(
     steps.push({ ability, level: next, avgTimeS: null, pickShare: null });
   }
   if (steps.length === 0) return null;
+  return { abilities, steps, maxOrder: maxOrder(abilities, steps, level), matches: 0, dataSteps: steps.length };
+}
+
+/** Maxed abilities by when they were maxed, then the rest by how far they got. */
+export function maxOrder(abilities: Item[], steps: AbilityStep[], level: Map<number, number>, maxLevel = MAX_LEVEL): Item[] {
   const maxedAt = new Map<number, number>();
   steps.forEach((s, i) => {
-    if (s.level === MAX_LEVEL) maxedAt.set(s.ability.id, i);
+    if (s.level === maxLevel) maxedAt.set(s.ability.id, i);
   });
   const rank = (a: Item) => maxedAt.get(a.id) ?? 100 - (level.get(a.id) ?? 0);
-  const maxOrder = [...abilities].sort((a, b) => rank(a) - rank(b));
-  return { abilities, steps, maxOrder, matches: 0, dataSteps: steps.length };
+  return [...abilities].sort((a, b) => rank(a) - rank(b));
 }

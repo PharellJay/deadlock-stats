@@ -6,6 +6,9 @@
 
 - **`-condebug` with one click:** Settings and the setup can add the launch option in Steam. Steam only keeps the change while it is closed, so Statlock closes Steam (and Deadlock, after you agree), keeps a copy of Steam's `localconfig.vdf` in its own folder, adds `-condebug` to Deadlock's launch options and starts Steam again. Before, the log only existed when the game was started through the Deadlock Mod Manager or the option was set by hand.
 
+- **Overlay hotkeys:** `Ctrl+Shift+O` folds the overlay down to its title bar and out again, `Ctrl+Shift+M` frees the mouse cursor in a match so you can click the overlay; press it again or click into the game to play on. Settings has a field for each to change or turn it off. The overlay also has a fold button.
+- **Overlay at the top left:** the overlay first opens at the top left, below the game's top bar, and from then on where you last left it.
+- **Build loader updates itself:** when Statlock brings a new version of the build loader, it replaces the installed mod by itself as soon as Deadlock is closed. Before, the mod stayed on the old version until you clicked Update in Settings. Statlock never installs the mod on its own and leaves it out once you remove it.
 - **Builds menu:** Builds folds out in the sidebar into Build explorer, Best builds and High elo builds. The hero you pick carries over between the three.
 - **Items under Meta:** Meta folds out into Heroes (the tier list) and Items. Items lists every shop item with win rate, win rate against items of the same price, how often it is bought and when, filtered by slot, price and name. A click shows which heroes buy it most and on which heroes it wins most and least. Both pages share the period and rank filters.
 - **Overlay opens with the match:** when a match starts, the overlay opens by itself and closes again after the match. If you opened it yourself, it stays. You can turn this off in Settings.

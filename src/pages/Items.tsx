@@ -4,10 +4,10 @@ import { FilterBar } from "../components/FilterBar";
 import { TierBoard, ViewSwitch, type TierId } from "../components/TierBoard";
 import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ItemIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import type { Hero, Item, ItemStatsRow } from "../lib/api";
-import { indexById, shopItems, useHeroes, useItems } from "../lib/assets";
-import { itemStats } from "../lib/builds";
+import { indexById, shopItems, useHeroById, useItems } from "../lib/assets";
+import { itemStats, totalsBy } from "../lib/builds";
 import { filterParams, useHeroStats, type Filters } from "../lib/filters";
-import { compact, wilsonLower } from "../lib/format";
+import { compact, percent, signedPoints, wilsonLower } from "../lib/format";
 
 const SLOTS = [
   { id: "all", label: "All" },
@@ -58,6 +58,8 @@ type ItemRow = {
   sellRate: number | null;
 };
 
+const tierRate = (t: { wins: number; matches: number } | undefined) => (t?.matches ? t.wins / t.matches : 0.5);
+
 /** Item win rates over all heroes. One request serves the whole table. */
 function useItemTable(filters: Filters) {
   const items = useItems();
@@ -72,13 +74,7 @@ function useItemTable(filters: Filters) {
     const known = (stats.data ?? []).filter((r) => itemById.has(r.item_id) && r.matches > 0);
     // Every player of every match once: the base for "bought in x% of games".
     const playerGames = (heroStats.data ?? []).reduce((sum, r) => sum + r.matches, 0);
-    const tierAverage = new Map<number, number>();
-    for (const tier of new Set(known.map((r) => itemById.get(r.item_id)?.item_tier ?? 0))) {
-      const same = known.filter((r) => (itemById.get(r.item_id)?.item_tier ?? 0) === tier);
-      const wins = same.reduce((sum, r) => sum + r.wins, 0);
-      const total = same.reduce((sum, r) => sum + r.matches, 0);
-      tierAverage.set(tier, total ? wins / total : 0.5);
-    }
+    const tiers = totalsBy(known, (r) => itemById.get(r.item_id)?.item_tier ?? 0);
     return known.map((r) => {
       const item = itemById.get(r.item_id) as Item;
       const winRate = r.wins / r.matches;
@@ -88,7 +84,7 @@ function useItemTable(filters: Filters) {
         matches: r.matches,
         winRate,
         score: wilsonLower(r.wins, r.matches),
-        delta: winRate - (tierAverage.get(item.item_tier ?? 0) ?? 0.5),
+        delta: winRate - tierRate(tiers.get(item.item_tier ?? 0)),
         pickRate: playerGames ? r.matches / playerGames : 0,
         avgBuyS: r.avg_buy_time_s ?? null,
         sellRate: r.sold != null ? r.sold / r.matches : null,
@@ -115,8 +111,7 @@ function useItemsByHero(filters: Filters) {
 }
 
 export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters: (filters: Filters) => void }) {
-  const heroes = useHeroes();
-  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
+  const heroById = useHeroById();
   const { rows, isPending, error } = useItemTable(filters);
   const [slot, setSlot] = useState<Slot>("all");
   const [tier, setTier] = useState<number>(0);
@@ -221,7 +216,7 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
                   .sort((a, b) => b.delta - a.delta)
                   .map((r) => ({
                     key: r.item.id,
-                    label: `${r.item.name}: ${(r.winRate * 100).toFixed(1)}% win rate, ${r.delta >= 0 ? "+" : ""}${(r.delta * 100).toFixed(1)} vs. same price, bought in ${(r.pickRate * 100).toFixed(1)}% of games`,
+                    label: `${r.item.name}: ${percent(r.winRate)} win rate, ${signedPoints(r.delta)} vs. same price, bought in ${percent(r.pickRate)} of games`,
                     icon: <ItemIcon item={r.item} size={38} />,
                     stat: <Delta value={r.delta} />,
                   })),
@@ -261,7 +256,7 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
                     <td className="n">
                       <Delta value={r.delta} />
                     </td>
-                    <td className="n">{(r.pickRate * 100).toFixed(1)}%</td>
+                    <td className="n">{percent(r.pickRate)}</td>
                     <td className="n muted wide-only">{buyTime(r.avgBuyS) || "–"}</td>
                   </tr>
                 ))}
@@ -334,7 +329,7 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
           </dd>
           <dt>Bought in</dt>
           <dd className="num">
-            {(row.pickRate * 100).toFixed(1)}% of games · {compact(row.matches)} buys
+            {percent(row.pickRate)} of games · {compact(row.matches)} buys
           </dd>
           {row.avgBuyS != null && (
             <>
@@ -345,7 +340,7 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
           {row.sellRate != null && (
             <>
               <dt>Sold again</dt>
-              <dd className="num">{(row.sellRate * 100).toFixed(0)}% of buys</dd>
+              <dd className="num">{percent(row.sellRate, 0)} of buys</dd>
             </>
           )}
         </dl>
@@ -362,7 +357,7 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
           <div className="stack">
             <div className="stack tight">
               <span className="label">Bought most by</span>
-              {mostBought.map((r) => line(r, <span className="num small">{(r.share * 100).toFixed(0)}%</span>))}
+              {mostBought.map((r) => line(r, <span className="num small">{percent(r.share, 0)}</span>))}
             </div>
             <div className="stack tight">
               <span className="label">Wins most on</span>

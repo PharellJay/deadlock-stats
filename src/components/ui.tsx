@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Hero, Item, Rank } from "../lib/api";
 import { call } from "../lib/api";
 import { rankImage, rankLabel } from "../lib/assets";
-import { compact, duration, errorText } from "../lib/format";
+import { compact, duration, errorText, percent } from "../lib/format";
 
 export function HeroIcon({ hero, size = 28, title }: { hero: Hero | undefined; size?: number; title?: string }) {
   const src = hero?.images.icon_image_small ?? undefined;
@@ -48,10 +48,10 @@ export function AbilityIcon({ ability, size = 28 }: { ability: Item; size?: numb
 export function ImbueLine({ target }: { target: { ability: Item; share: number } | undefined }) {
   if (!target) return null;
   return (
-    <span className="item-stats imbue" title={`Imbue on ${target.ability.name ?? ""}: ${(target.share * 100).toFixed(0)}% of buyers pick it`}>
+    <span className="item-stats imbue" title={`Imbue on ${target.ability.name ?? ""}: ${percent(target.share, 0)} of buyers pick it`}>
       on <AbilityIcon ability={target.ability} size={16} />
       <span className="imbue-name">{target.ability.name}</span>
-      <span className="num sample">{(target.share * 100).toFixed(0)}%</span>
+      <span className="num sample">{percent(target.share, 0)}</span>
     </span>
   );
 }
@@ -214,6 +214,32 @@ export function ProfileButton({ onClick }: { onClick: () => void }) {
       }}
     >
       Profile
+    </button>
+  );
+}
+
+/** Puts text on the clipboard through the Rust side (the overlay never has focus). */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await call("copy_text", { text });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A small button that copies a build ID and says so for two seconds. */
+export function CopyIdButton({ id, label }: { id: number; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    const ok = await copyText(String(id));
+    setCopied(ok);
+    if (ok) window.setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button className="btn tiny" type="button" onClick={copy} title="Copy the build ID">
+      <Icon name={copied ? "check" : "copy"} size={13} />
+      {copied ? "Copied" : (label ?? <span className="num">{id}</span>)}
     </button>
   );
 }

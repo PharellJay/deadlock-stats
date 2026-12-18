@@ -5,6 +5,21 @@ export function pct(wins: number, total: number, digits = 1): string {
   return `${((wins / total) * 100).toFixed(digits)}%`;
 }
 
+/** A rate from 0 to 1 as a percentage: `0.523` → `52.3%`. */
+export function percent(rate: number, digits = 1): string {
+  return `${(rate * 100).toFixed(digits)}%`;
+}
+
+/** A difference of rates in percentage points, signed, ASCII only (it ends up in build codes). */
+export function signedPoints(delta: number, digits = 1): string {
+  return `${delta >= 0 ? "+" : ""}${(delta * 100).toFixed(digits)}`;
+}
+
+/** The game's name for team 0 or 1. */
+export function teamName(team: number): string {
+  return team === 0 ? "Amber Hand" : "Sapphire Flame";
+}
+
 export function compact(n: number): string {
   return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }

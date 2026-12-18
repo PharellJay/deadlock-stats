@@ -1,6 +1,7 @@
 import type { Hero } from "../lib/api";
 import { useCounterItems, useImbueTargets, useMatchups, usePhaseBuild, type ImbueTarget, type RatedItem } from "../lib/builds";
 import type { Filters } from "../lib/filters";
+import { percent } from "../lib/format";
 import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ImbueLine, ItemIcon, Panel, Sample, Skeleton, WinRate } from "./ui";
 
 type Props = {
@@ -21,7 +22,7 @@ function ItemCard({ r, imbue }: { r: RatedItem; imbue?: ImbueTarget }) {
           <WinRate rate={r.winRate} digits={1} /> <Delta value={r.delta} /> <Sample n={r.matches} unit="buys" />
         </span>
         <span className="item-stats">
-          bought in {(r.pickRate * 100).toFixed(0)}% {r.avgBuyS != null && `· ${buyTime(r.avgBuyS)}`}
+          bought in {percent(r.pickRate, 0)} {r.avgBuyS != null && `· ${buyTime(r.avgBuyS)}`}
         </span>
         <ImbueLine target={imbue} />
       </div>
@@ -118,7 +119,7 @@ export function BuildPanel(props: Props) {
                     <div
                       key={r.item.id}
                       className="build-item"
-                      title={`${r.item.name}: ${(r.winRate * 100).toFixed(1)}% against this team, usually ${(r.baseline * 100).toFixed(1)}%`}
+                      title={`${r.item.name}: ${percent(r.winRate)} against this team, usually ${percent(r.baseline)}`}
                     >
                       <ItemIcon item={r.item} size={36} />
                       <div className="build-item-text">

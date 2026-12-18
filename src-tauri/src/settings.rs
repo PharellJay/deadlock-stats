@@ -21,6 +21,15 @@ pub struct Settings {
     /// The first-start setup was finished or skipped.
     #[serde(default)]
     pub setup_done: bool,
+    /// Hotkey that folds the overlay in and out. None = default, "" = off.
+    #[serde(default)]
+    pub hotkey_overlay: Option<String>,
+    /// Hotkey that frees the mouse cursor for the overlay. None = default, "" = off.
+    #[serde(default)]
+    pub hotkey_cursor: Option<String>,
+    /// Where the player left the overlay (logical pixels, top left corner).
+    #[serde(default)]
+    pub overlay_position: Option<(f64, f64)>,
 }
 
 impl Settings {
@@ -35,6 +44,19 @@ impl Settings {
     pub fn auto_overlay(&self) -> bool {
         self.auto_overlay.unwrap_or(true)
     }
+
+    /// The hotkeys to register, by id; off ones are left out.
+    pub fn hotkeys(&self) -> Vec<(u32, String)> {
+        use crate::hotkeys::{CURSOR, DEFAULT_CURSOR, DEFAULT_OVERLAY_TOGGLE, OVERLAY_TOGGLE};
+        [
+            (OVERLAY_TOGGLE, self.hotkey_overlay.as_deref().unwrap_or(DEFAULT_OVERLAY_TOGGLE)),
+            (CURSOR, self.hotkey_cursor.as_deref().unwrap_or(DEFAULT_CURSOR)),
+        ]
+        .into_iter()
+        .filter(|(_, combo)| !combo.trim().is_empty())
+        .map(|(id, combo)| (id, combo.trim().to_string()))
+        .collect()
+    }
 }
 
 pub fn load(config_dir: &Path) -> Settings {
@@ -48,6 +70,14 @@ pub fn save(config_dir: &Path, settings: &Settings) -> std::io::Result<()> {
     std::fs::create_dir_all(config_dir)?;
     let text = serde_json::to_string_pretty(settings).map_err(std::io::Error::other)?;
     std::fs::write(config_dir.join("settings.json"), text)
+}
+
+/// Loads the settings, changes them with `change` and saves them. Returns what was saved.
+pub fn update(config_dir: &Path, change: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
+    let mut settings = load(config_dir);
+    change(&mut settings);
+    save(config_dir, &settings).map_err(|e| e.to_string())?;
+    Ok(settings)
 }
 
 /// The path the watcher uses: the user's choice if it is a game folder, else detection.

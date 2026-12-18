@@ -163,13 +163,9 @@ async fn report(api: &ApiClient, ids: &[u64]) -> Result<Vec<u64>, String> {
     if status.as_u16() == 404 {
         return Ok(Vec::new());
     }
-    if matches!(status.as_u16(), 429 | 503 | 504) {
-        let wait = crate::api::retry_after(&response).unwrap_or(300);
-        api.block("/v1/matches/metadata", Duration::from_secs(wait)).await;
-        return Err(format!("HTTP {status}"));
-    }
     if !status.is_success() {
-        return Err(format!("HTTP {status}"));
+        let error = api.fail("/v1/matches/metadata", response, Duration::from_secs(300)).await;
+        return Err(format!("HTTP {status}: {}", error.message));
     }
     let body: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
     Ok(body

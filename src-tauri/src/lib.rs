@@ -2,6 +2,7 @@ pub mod api;
 pub mod autoload;
 pub mod autostart;
 pub mod buildmod;
+pub mod hotkeys;
 pub mod clipboard;
 pub mod github;
 pub mod heronames;
@@ -54,12 +55,15 @@ pub struct AppState {
     auto_overlay: Arc<overlay::AutoOverlay>,
     github: github::Github,
     /// Last known state of the build loader mod; scanning the addons folder takes a moment.
-    build_mod: std::sync::Mutex<ModStatus>,
+    build_mod: Arc<std::sync::Mutex<ModStatus>>,
+    hotkeys: hotkeys::Hotkeys,
+    /// How the hotkeys went when they were last registered.
+    hotkey_status: std::sync::Mutex<Vec<hotkeys::HotkeyStatus>>,
 }
 
 #[tauri::command]
-async fn api_get(state: State<'_, AppState>, path: String) -> Result<serde_json::Value, ApiError> {
-    state.api.get_json(&path).await.map(|body| (*body).clone())
+async fn api_get(state: State<'_, AppState>, path: String) -> Result<Arc<serde_json::Value>, ApiError> {
+    state.api.get_json(&path).await
 }
 
 #[tauri::command]
@@ -119,15 +123,22 @@ async fn refresh_profile(state: State<'_, AppState>, account_id: u32) -> Result<
         *last = Some(Instant::now());
     }
 
+    let api = &state.api;
     let steam = format!("/v1/players/steam?account_ids={account_id}");
-    state.api.get_json_fresh(&format!("{steam}&refresh=true"), &steam).await?;
-    for path in [
-        format!("/v1/players/{account_id}/rank"),
-        format!("/v1/players/hero-stats?account_ids={account_id}"),
-        format!("/v1/players/{account_id}/mate-stats"),
-    ] {
-        state.api.get_json_fresh(&path, &path).await?;
-    }
+    let rank = format!("/v1/players/{account_id}/rank");
+    let heroes = format!("/v1/players/hero-stats?account_ids={account_id}");
+    let mates = format!("/v1/players/{account_id}/mate-stats");
+    let steam_refresh = format!("{steam}&refresh=true");
+    let (a, b, c, d) = tokio::join!(
+        api.get_json_fresh(&steam_refresh, &steam),
+        api.get_json_fresh(&rank, &rank),
+        api.get_json_fresh(&heroes, &heroes),
+        api.get_json_fresh(&mates, &mates),
+    );
+    a?;
+    b?;
+    c?;
+    d?;
 
     let history = format!("/v1/players/{account_id}/match-history");
     let wait = {
@@ -153,7 +164,7 @@ async fn refresh_profile(state: State<'_, AppState>, account_id: u32) -> Result<
 /// here from the numeric id, so no caller-supplied URL is ever opened.
 #[tauri::command]
 fn open_steam_profile(account_id: u32) -> Result<(), String> {
-    let url = format!("https://steamcommunity.com/profiles/{}", u64::from(account_id) + roster::STEAM_ID64_BASE);
+    let url = format!("https://steamcommunity.com/profiles/{}", u64::from(account_id) + steam::STEAM_ID64_BASE);
     open_url(&url).map_err(|e| e.to_string())
 }
 
@@ -206,11 +217,16 @@ fn open_url(url: &str) -> std::io::Result<()> {
 /// and the browser clipboard API refuses to write from an unfocused page.
 #[tauri::command]
 fn copy_text(text: String) -> Result<(), String> {
-    // Build codes and IDs only: plain ASCII keeps every clipboard tool happy.
+    check_clipboard_text(&text)?;
+    clipboard::write(&text).map_err(|e| e.to_string())
+}
+
+/// Build codes and IDs only: plain ASCII keeps every clipboard tool happy.
+fn check_clipboard_text(text: &str) -> Result<(), String> {
     if text.len() > 64 * 1024 || !text.is_ascii() {
         return Err("Only short ASCII text can be copied".into());
     }
-    clipboard::write(&text).map_err(|e| e.to_string())
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -228,6 +244,9 @@ struct SettingsView {
     auto_overlay: bool,
     autostart: bool,
     setup_done: bool,
+    hotkey_overlay: String,
+    hotkey_cursor: String,
+    hotkeys: Vec<hotkeys::HotkeyStatus>,
 }
 
 fn settings_view(state: &AppState) -> SettingsView {
@@ -247,7 +266,40 @@ fn settings_view(state: &AppState) -> SettingsView {
         auto_overlay: stored.auto_overlay(),
         autostart: autostart::is_enabled(),
         setup_done: stored.setup_done,
+        hotkey_overlay: stored.hotkey_overlay.clone().unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_TOGGLE.into()),
+        hotkey_cursor: stored.hotkey_cursor.clone().unwrap_or_else(|| hotkeys::DEFAULT_CURSOR.into()),
+        hotkeys: state.hotkey_status.lock().expect("lock").clone(),
     }
+}
+
+/// Registers the overlay hotkeys from the settings, replacing the ones registered before.
+fn register_hotkeys(app: &AppHandle, keys: &hotkeys::Hotkeys, overlay: Arc<overlay::AutoOverlay>, stored: &settings::Settings) -> Vec<hotkeys::HotkeyStatus> {
+    let handle = app.clone();
+    let status = keys.set(&stored.hotkeys(), move |id| match id {
+        hotkeys::OVERLAY_TOGGLE => overlay.on_fold_hotkey(&handle),
+        hotkeys::CURSOR => overlay.on_cursor_hotkey(&handle),
+        _ => {}
+    });
+    for failed in status.iter().filter(|s| s.error.is_some()) {
+        crate::log_line(format_args!("[hotkeys] {}: {}", failed.combo, failed.error.as_deref().unwrap_or("")));
+    }
+    status
+}
+
+/// Changes one overlay hotkey: `which` is "overlay" or "cursor", an empty `combo` turns it off.
+#[tauri::command]
+async fn set_hotkey(app: AppHandle, state: State<'_, AppState>, which: String, combo: String) -> Result<SettingsView, String> {
+    let combo = combo.trim().to_string();
+    if !combo.is_empty() {
+        hotkeys::parse(&combo)?;
+    }
+    let stored = settings::update(&state.config_dir, |s| match which.as_str() {
+        "overlay" => s.hotkey_overlay = Some(combo.clone()),
+        _ => s.hotkey_cursor = Some(combo.clone()),
+    })?;
+    let status = register_hotkeys(&app, &state.hotkeys, state.auto_overlay.clone(), &stored);
+    *state.hotkey_status.lock().expect("lock") = status;
+    Ok(settings_view(&state))
 }
 
 #[tauri::command]
@@ -282,22 +334,14 @@ async fn remove_build_mod(state: State<'_, AppState>) -> Result<SettingsView, St
 
 #[tauri::command]
 async fn set_auto_load(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
-    let new_settings = settings::Settings {
-        auto_load: Some(enabled),
-        ..settings::load(&state.config_dir)
-    };
-    settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
+    settings::update(&state.config_dir, |s| s.auto_load = Some(enabled))?;
     state.autoload.set_auto(enabled);
     Ok(settings_view(&state))
 }
 
 #[tauri::command]
 async fn set_auto_overlay(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
-    let new_settings = settings::Settings {
-        auto_overlay: Some(enabled),
-        ..settings::load(&state.config_dir)
-    };
-    settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
+    settings::update(&state.config_dir, |s| s.auto_overlay = Some(enabled))?;
     state.auto_overlay.set_enabled(enabled);
     Ok(settings_view(&state))
 }
@@ -330,9 +374,7 @@ async fn offer_live_build(state: State<'_, AppState>, text: String, enemies: Opt
         crate::log_line(format_args!("[autoload] build not kept: the build loader mod is not installed"));
         return Ok(false);
     }
-    if text.len() > 64 * 1024 || !text.is_ascii() {
-        return Err("Only short ASCII text can be copied".into());
-    }
+    check_clipboard_text(&text)?;
     state.autoload.offer(text, enemies.unwrap_or(0));
     Ok(true)
 }
@@ -345,11 +387,7 @@ async fn set_game_path(state: State<'_, AppState>, path: Option<String>) -> Resu
     {
         return Err(format!("Not a Deadlock folder (game/citadel is missing): {p}"));
     }
-    let new_settings = settings::Settings {
-        game_path: path,
-        ..settings::load(&state.config_dir)
-    };
-    settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
+    let new_settings = settings::update(&state.config_dir, |s| s.game_path = path)?;
     *state.game_path.write().await = settings::effective_game_path(&new_settings);
     Ok(settings_view(&state))
 }
@@ -364,21 +402,13 @@ async fn set_autostart(state: State<'_, AppState>, enabled: bool) -> Result<Sett
 /// The first-start setup is done (or skipped) and is not shown again.
 #[tauri::command]
 async fn finish_setup(state: State<'_, AppState>) -> Result<SettingsView, String> {
-    let new_settings = settings::Settings {
-        setup_done: true,
-        ..settings::load(&state.config_dir)
-    };
-    settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
+    settings::update(&state.config_dir, |s| s.setup_done = true)?;
     Ok(settings_view(&state))
 }
 
 #[tauri::command]
 async fn set_report_matches(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
-    let new_settings = settings::Settings {
-        report_matches: Some(enabled),
-        ..settings::load(&state.config_dir)
-    };
-    settings::save(&state.config_dir, &new_settings).map_err(|e| e.to_string())?;
+    settings::update(&state.config_dir, |s| s.report_matches = Some(enabled))?;
     state.report_matches.store(enabled, Ordering::Relaxed);
     Ok(settings_view(&state))
 }
@@ -412,11 +442,16 @@ pub fn run() {
             let local_matches = Arc::new(LocalMatches::load(&config_dir));
             let report_matches = Arc::new(AtomicBool::new(stored.report_matches()));
 
-            let auto_overlay = Arc::new(overlay::AutoOverlay::new(stored.auto_overlay()));
+            let auto_overlay = Arc::new(overlay::AutoOverlay::new(stored.auto_overlay(), config_dir.clone(), stored.overlay_position));
+            let keys = hotkeys::Hotkeys::default();
+            let hotkey_status = register_hotkeys(app.handle(), &keys, auto_overlay.clone(), &stored);
             let state_overlay = auto_overlay.clone();
             let autoload = Arc::new(AutoLoad::default());
             autoload.set_auto(stored.auto_load());
-            let build_mod = buildmod::status(game_path.try_read().ok().and_then(|p| p.clone()).as_deref());
+            let build_mod = Arc::new(std::sync::Mutex::new(buildmod::status(
+                game_path.try_read().ok().and_then(|p| p.clone()).as_deref(),
+            )));
+            tauri::async_runtime::spawn(buildmod::keep_current(game_path.clone(), build_mod.clone()));
             let handle = app.handle().clone();
             let match_handle = app.handle().clone();
             let state_autoload = autoload.clone();
@@ -429,7 +464,7 @@ pub fn run() {
                 game_state.clone(),
                 move |state| {
                     let _ = handle.emit("game-state", state);
-                    let in_match = matches!(state.phase, log::state::GamePhase::MatchIntro | log::state::GamePhase::InMatch);
+                    let in_match = state.in_match();
                     state_autoload.set_in_match(in_match);
                     state_overlay.on_game_state(&handle, in_match);
                     if !in_match && state_autoload.on_match_over() {
@@ -494,7 +529,9 @@ pub fn run() {
                 autoload,
                 auto_overlay,
                 github: github::Github::default(),
-                build_mod: std::sync::Mutex::new(build_mod),
+                build_mod,
+                hotkeys: keys,
+                hotkey_status: std::sync::Mutex::new(hotkey_status),
             });
             Ok(())
         })
@@ -520,6 +557,7 @@ pub fn run() {
             set_auto_load,
             set_auto_overlay,
             install_build_mod,
+            set_hotkey,
             remove_build_mod,
             offer_live_build,
             open_overlay

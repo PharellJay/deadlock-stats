@@ -1,15 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { z } from "zod";
 import { apiGet, heroSchema, itemSchema, rankSchema, type Hero, type Item, type Rank } from "./api";
 
 const DAY = 24 * 60 * 60 * 1000;
+
+// Module level, so TanStack Query does not run it again on every render.
+const playableHeroes = (heroes: Hero[]) =>
+  heroes.filter((h) => h.player_selectable !== false && !h.disabled && !h.in_development);
 
 export function useHeroes() {
   return useQuery({
     queryKey: ["assets", "heroes"],
     queryFn: () => apiGet("/v1/assets/heroes?only_active=true", z.array(heroSchema)),
     staleTime: DAY,
-    select: (heroes) => heroes.filter((h) => h.player_selectable !== false && !h.disabled && !h.in_development),
+    select: playableHeroes,
   });
 }
 
@@ -33,10 +38,18 @@ export function indexById<T extends { id: number }>(rows: T[] | undefined): Map<
   return new Map((rows ?? []).map((row) => [row.id, row]));
 }
 
-/**
- * Resolves a log codename (`inferno`, `mirage_v2`, `gigawatt_prisoner`) to a hero, by
- * trying `hero_<key>` and then ever shorter `_` prefixes — as the fork's HeroDataStore did.
- */
+/** The playable heroes by id. */
+export function useHeroById(): Map<number, Hero> {
+  const heroes = useHeroes();
+  return useMemo(() => indexById(heroes.data), [heroes.data]);
+}
+
+/** The hero the local player plays, from the codename in console.log. */
+export function useCurrentHero(game: { heroKey: string | null } | null): Hero | undefined {
+  const heroes = useHeroes();
+  return useMemo(() => heroByCodename(heroes.data, game?.heroKey ?? null), [heroes.data, game?.heroKey]);
+}
+
 /**
  * The hero for a codename from console.log. The log names the hero's model folder
  * (`models/heroes_wip/geist/…`), which is often the class name without `hero_` (`inferno`), sometimes

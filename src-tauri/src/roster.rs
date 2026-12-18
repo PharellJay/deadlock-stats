@@ -6,7 +6,8 @@
 //!    players are known.
 
 use crate::api::{ApiClient, ApiError};
-use crate::log::state::{GamePhase, GameState, MatchMode};
+use crate::steam::account_id_from_steam_id64;
+use crate::log::state::{GamePhase, GameState};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
@@ -14,7 +15,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, RwLock};
 
-pub const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
 const LIVE_QUERY_PATH: &str = "/v1/matches/demo/live/query";
 const ROSTER_SQL: &str = r#"SELECT entity_index, "m_steamID", "m_iszPlayerName", "m_iTeamNum", "m_PlayerDataGlobal__m_nHeroID" FROM CCitadelPlayerController WHERE "m_steamID" IS NOT NULL"#;
 /// Rows stream every tick; past this much data the roster will not get more complete.
@@ -96,7 +96,7 @@ impl RosterService {
         }
 
         self.take_spectate_slot(api.has_api_key(), match_id).await?;
-        let roster = from_live_broadcast(api, match_id, expected_players, Duration::from_secs(40)).await?;
+        let roster = from_live_broadcast(api, match_id, expected_players, LIVE_STREAM_TIMEOUT).await?;
         self.cache.lock().await.insert(match_id, roster.clone());
         Ok(roster)
     }
@@ -154,6 +154,12 @@ fn retry_delay(attempts: u32) -> Duration {
     })
 }
 const MAX_ATTEMPTS: u32 = 15;
+/// How long one live query may run. The server retries Valve's relay for a minute before it
+/// sends its verdict, so a shorter wait never sees why a broadcast failed.
+const LIVE_STREAM_TIMEOUT: Duration = Duration::from_secs(80);
+/// The start of the error for a broadcast Valve assigned but never started. The server keeps
+/// the broadcast for the match, so trying again cannot help.
+pub const NEVER_STARTED: &str = "Valve never started the live broadcast of this match";
 /// The first spectate waits this long after the game state turns to GameInProgress. The API
 /// keeps a match's broadcast address for an hour; one asked for while the lobby was still
 /// loading never starts, which left the player list empty for whole matches.
@@ -169,30 +175,32 @@ pub async fn track(
 ) {
     let mut next_try = Instant::now();
     let mut in_progress_since: Option<Instant> = None;
+    // Set when Valve never started the match's broadcast; only "Load now" tries again.
+    let mut gave_up = false;
     loop {
         let (in_match, in_progress, match_id, account_id, expected) = {
             let g = game.read().await;
-            let in_match = matches!(g.phase, GamePhase::MatchIntro | GamePhase::InMatch);
-            let expected = if g.match_mode == MatchMode::StreetBrawl { 8 } else { 12 };
-            (in_match, g.phase == GamePhase::InMatch, g.match_id, g.local_account_id, expected)
+            (g.in_match(), g.phase == GamePhase::InMatch, g.match_id, g.local_account_id, g.expected_players())
         };
         if !in_progress {
             in_progress_since = None;
         } else if in_progress_since.is_none() {
             in_progress_since = Some(Instant::now());
-            next_try = next_try.max(Instant::now() + FIRST_TRY_AFTER_START);
         }
         // Not before the game runs: neither by itself nor by "Load now".
         let started = in_progress_since.is_some_and(|since| since.elapsed() >= FIRST_TRY_AFTER_START);
 
-        if in_match && match_id.is_some() && service.live.lock().await.match_id != match_id {
+        if in_match && match_id.is_some() {
             let mut live = service.live.lock().await;
-            *live = LiveRoster {
-                match_id,
-                ..LiveRoster::default()
-            };
-            next_try = Instant::now();
-            emit(&live);
+            if live.match_id != match_id {
+                *live = LiveRoster {
+                    match_id,
+                    ..LiveRoster::default()
+                };
+                next_try = Instant::now();
+                gave_up = false;
+                emit(&live);
+            }
         }
 
         // A click before the game runs is kept until it does.
@@ -201,7 +209,7 @@ pub async fn track(
             let live = service.live.lock().await;
             (live.roster.as_ref().is_some_and(|r| is_complete(r, expected)), live.attempts)
         };
-        let due = started && !complete && attempts < MAX_ATTEMPTS && Instant::now() >= next_try;
+        let due = started && !complete && !gave_up && attempts < MAX_ATTEMPTS && Instant::now() >= next_try;
 
         if let Some(match_id) = match_id.filter(|_| in_match && (due || manual)) {
             {
@@ -216,23 +224,17 @@ pub async fn track(
                 live.loading = false;
                 live.attempts += 1;
                 let mut delay = retry_delay(live.attempts);
-                match &result {
-                    Ok(roster) => crate::log_line(format_args!(
-                        "[roster] attempt {}: {} players from {:?}{} ({} KiB in {} ms)",
-                        live.attempts,
-                        roster.players.len(),
-                        roster.source,
-                        if roster.complete { ", complete" } else { "" },
-                        roster.bytes_read / 1024,
-                        roster.elapsed_ms
-                    )),
-                    Err(error) => crate::log_line(format_args!(
-                        "[roster] attempt {}: {} ({:?})",
-                        live.attempts, error.message, error.status
-                    )),
-                }
                 match result {
                     Ok(roster) => {
+                        crate::log_line(format_args!(
+                            "[roster] attempt {}: {} players from {:?}{} ({} KiB in {} ms)",
+                            live.attempts,
+                            roster.players.len(),
+                            roster.source,
+                            if roster.complete { ", complete" } else { "" },
+                            roster.bytes_read / 1024,
+                            roster.elapsed_ms
+                        ));
                         // A later, smaller answer must not replace a fuller one.
                         let keep_old = live
                             .roster
@@ -244,6 +246,11 @@ pub async fn track(
                         live.error = None;
                     }
                     Err(error) => {
+                        crate::log_line(format_args!(
+                            "[roster] attempt {}: {} ({:?})",
+                            live.attempts, error.message, error.status
+                        ));
+                        gave_up = error.message.starts_with(NEVER_STARTED);
                         if let Some(wait) = error.retry_after_s {
                             delay = delay.max(Duration::from_secs(wait));
                         }
@@ -251,7 +258,7 @@ pub async fn track(
                     }
                 }
                 let complete = live.roster.as_ref().is_some_and(|r| is_complete(r, expected));
-                live.next_retry_s = (!complete && live.attempts < MAX_ATTEMPTS).then_some(delay.as_secs());
+                live.next_retry_s = (!complete && !gave_up && live.attempts < MAX_ATTEMPTS).then_some(delay.as_secs());
                 next_try = Instant::now() + delay;
                 emit(&live);
             }
@@ -261,9 +268,6 @@ pub async fn track(
     }
 }
 
-pub fn account_id_from_steam_id64(steam_id: u64) -> Option<u64> {
-    steam_id.checked_sub(STEAM_ID64_BASE).filter(|id| *id > 0)
-}
 
 async fn from_active_matches(
     api: &ApiClient,
@@ -324,18 +328,8 @@ pub async fn from_live_broadcast(
         .await
         .map_err(|error| ApiError::new(format!("network: {error}")))?;
 
-    let status = response.status();
-    if !status.is_success() {
-        let retry = crate::api::retry_after(&response);
-        if matches!(status.as_u16(), 429 | 503) {
-            api.block(LIVE_QUERY_PATH, Duration::from_secs(retry.unwrap_or(60))).await;
-        }
-        let text = response.text().await.unwrap_or_default();
-        return Err(ApiError {
-            status: Some(status.as_u16()),
-            message: text.chars().take(300).collect(),
-            retry_after_s: retry,
-        });
+    if !response.status().is_success() {
+        return Err(api.fail(LIVE_QUERY_PATH, response, Duration::from_secs(60)).await);
     }
 
     let mut parser = SseRosterParser::default();
@@ -356,7 +350,7 @@ pub async fn from_live_broadcast(
                     if error.status == Some(429) {
                         api.block(LIVE_QUERY_PATH, Duration::from_secs(LIVE_BUSY_WAIT_S)).await;
                     }
-                    return Err(error);
+                    return Err(explain_server_error(error));
                 }
             }
             // End of stream or timeout: return what is known.
@@ -390,6 +384,23 @@ pub async fn from_live_broadcast(
         elapsed_ms: started.elapsed().as_millis() as u64,
         bytes_read,
     })
+}
+
+/// Puts the server's error for a broadcast Valve never started into words for the player list.
+fn explain_server_error(error: ApiError) -> ApiError {
+    // The server's words: "Valve's relay never started this match's broadcast …".
+    if !error.message.contains("never started") {
+        return error;
+    }
+    crate::log_line(format_args!("[roster] server: {}", error.message));
+    ApiError {
+        status: error.status,
+        message: format!(
+            "{NEVER_STARTED}. This happens for some matches on Valve's side, so the player list stays empty. \
+             Enemy heroes still show if the build loader mod is installed."
+        ),
+        retry_after_s: None,
+    }
 }
 
 /// Collects `data:` rows of the live query, keyed by controller entity, latest row wins.
@@ -508,7 +519,7 @@ mod tests {
         assert_eq!(players[0].hero_id, 7);
         assert_eq!(players[0].team, 0);
         assert_eq!(players[1].team, 1);
-        assert_eq!(players[0].account_id, 76561198000000001 - STEAM_ID64_BASE);
+        assert_eq!(players[0].account_id, 76561198000000001 - crate::steam::STEAM_ID64_BASE);
         assert!(parser.complete(2));
         assert!(!parser.complete(12));
     }
@@ -541,6 +552,16 @@ mod tests {
         assert!(parser.error.is_none());
         assert_eq!(parser.status.as_deref(), Some("Broadcast relay not ready yet (attempt 2), retrying..."));
     }
+    #[test]
+    fn explains_a_broadcast_valve_never_started() {
+        let mut parser = SseRosterParser::default();
+        parser.push("event: error\ndata: {\"status\":502,\"error\":\"Valve's relay never started this match's broadcast (still \\\"Broadcast has not started yet\\\" after 60s).\"}\n\n");
+        let error = explain_server_error(parser.error.take().expect("error"));
+        assert!(error.message.starts_with(NEVER_STARTED));
+        let busy = ApiError { status: Some(429), message: "Too many live queries".into(), retry_after_s: Some(60) };
+        assert_eq!(explain_server_error(busy).message, "Too many live queries");
+    }
+
 
     #[test]
     fn ignores_bots_without_steam_id() {

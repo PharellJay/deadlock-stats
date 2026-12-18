@@ -9,8 +9,6 @@ export type MatchTeams = {
   allies: number[];
   /** All enemies are known. */
   complete: boolean;
-  /** "game": read in game by the build loader mod, at match start. "broadcast": the live roster. */
-  source: "game" | "broadcast";
 };
 
 /**
@@ -28,8 +26,8 @@ export function useMatchTeams(game: GameState | null): MatchTeams {
       .filter((id): id is number => id != null)
       .sort((a, b) => a - b);
     if (fromGame.length > 0 && mod) {
-      return { enemies: fromGame, allies: roster.allies, complete: fromGame.length >= mod.total, source: "game" };
+      return { enemies: fromGame, allies: roster.allies, complete: fromGame.length >= mod.total };
     }
-    return { enemies: roster.enemies, allies: roster.allies, complete: !!live?.roster?.complete, source: "broadcast" };
+    return { enemies: roster.enemies, allies: roster.allies, complete: !!live?.roster?.complete };
   }, [live, mod, heroes.data, game?.localAccountId]);
 }

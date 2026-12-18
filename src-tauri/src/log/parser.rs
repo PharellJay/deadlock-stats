@@ -23,7 +23,6 @@ const STREET_BRAWL_MIN_PLAYERS: u32 = 5;
 // Matchmade dedicated servers always report one bot ("Players: 7 (1 bots)"), so only
 // more than that means the match is actually played against bots.
 const MATCHMADE_SERVER_BOTS: u32 = 1;
-const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
 
 // EGameState from client.dll: Invalid, Init, WaitingForPlayersToJoin, HeroSelection,
 // MatchIntro, WaitForMapToLoad, PreGameWait, GameInProgress, PostGame,
@@ -113,7 +112,7 @@ impl LogParser {
 
         if let Some(caps) = p.local_steam_id.captures(line)
             && let Ok(steam_id) = caps[1].parse::<u64>()
-            && let Some(id) = steam_id.checked_sub(STEAM_ID64_BASE)
+            && let Some(id) = crate::steam::account_id_from_steam_id64(steam_id)
         {
             self.set_local_account_id(state, id);
         } else if self.local_account_id.is_none()
@@ -143,7 +142,6 @@ impl LogParser {
                 state.leave_queue();
             }
         } else if let Some(caps) = p.lobby_created.captures(line) {
-            state.queue_start_time = None;
             self.prepare_match_hero_tracking(state);
             if matches!(
                 state.phase,
@@ -196,8 +194,7 @@ impl LogParser {
                     self.begin_match(state);
                 }
                 if state.phase == GamePhase::InQueue {
-                    state.queue_start_time = None;
-                }
+                        }
             }
         } else if let Some(caps) = p.loaded_hero.captures(line) {
             let is_hideout = matches!(state.phase, GamePhase::Hideout | GamePhase::PartyHideout);
@@ -283,9 +280,7 @@ impl LogParser {
                 if players > 0 {
                     self.apply_hideout_headcount(state, players);
                 }
-            } else if matches!(state.phase, GamePhase::MatchIntro | GamePhase::InMatch) {
-                state.player_count = players;
-                state.bot_count = bots;
+            } else if state.phase.in_match() {
                 self.apply_match_player_count(state, players, bots);
             }
         } else if let Some(caps) = p.precaching_heroes.captures(line)
@@ -318,7 +313,7 @@ impl LogParser {
         }
 
         if let Some((_, mode)) = MAP_TO_MODE.iter().find(|(m, _)| *m == map_trimmed) {
-            if !matches!(state.phase, GamePhase::MatchIntro | GamePhase::InMatch) {
+            if !state.phase.in_match() {
                 self.begin_match(state);
             }
             // The map only names the mode for maps that host a single mode; otherwise
@@ -339,7 +334,7 @@ impl LogParser {
             return;
         }
 
-        if matches!(state.phase, GamePhase::MatchIntro | GamePhase::InMatch) {
+        if state.phase.in_match() {
             if state.match_mode != MatchMode::Sandbox {
                 if state.hero_key.is_some() && state.hero_key.as_deref() != Some(&hero_norm) {
                     return;
@@ -353,7 +348,7 @@ impl LogParser {
         }
 
         state.set_hero(&hero_norm);
-        if matches!(state.phase, GamePhase::MatchIntro | GamePhase::InMatch)
+        if state.phase.in_match()
             && state.match_mode != MatchMode::Sandbox
         {
             self.hero_window_open = false;
@@ -451,8 +446,6 @@ impl LogParser {
         // Modes and ids are per match; values from the previous match must not leak.
         state.match_mode = MatchMode::Unknown;
         state.match_id = None;
-        state.player_count = 0;
-        state.bot_count = 0;
         self.match_peak_players = 0;
         state.enter_match_intro();
     }
@@ -492,12 +485,7 @@ impl LogParser {
         self.local_account_id = account;
     }
 
-    /// The id of the match whose lobby closed since the last call, if any.
-    pub fn take_ended_match(&mut self) -> Option<u64> {
-        self.take_ended().map(|ended| ended.match_id)
-    }
-
-    /// Like [`Self::take_ended_match`], with what the log said about the match.
+    /// The match whose lobby closed since the last call, with what the log said about it.
     pub fn take_ended(&mut self) -> Option<EndedMatchInfo> {
         let ended = self.ended.take()?;
         self.reported_match_id = Some(ended.match_id);
@@ -628,15 +616,15 @@ mod tests {
         let mut parser = LogParser::new();
         let mut state = GameState::new();
         start_online_match(&mut parser, &mut state, 12);
-        assert_eq!(parser.take_ended_match(), None);
+        assert_eq!(parser.take_ended().map(|e| e.match_id), None);
 
         feed(
             &mut parser,
             &mut state,
             &["Lobby 101893467646487792 for Match 81374442 destroyed"],
         );
-        assert_eq!(parser.take_ended_match(), Some(81_374_442));
-        assert_eq!(parser.take_ended_match(), None);
+        assert_eq!(parser.take_ended().map(|e| e.match_id), Some(81_374_442));
+        assert_eq!(parser.take_ended().map(|e| e.match_id), None);
     }
 
     #[test]

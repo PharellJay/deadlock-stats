@@ -45,9 +45,13 @@ pub struct GameState {
     /// SteamID3 account id of the local player.
     pub local_account_id: Option<u64>,
     pub match_start_time: Option<f64>,
-    pub queue_start_time: Option<f64>,
-    pub player_count: u32,
-    pub bot_count: u32,
+}
+
+impl GamePhase {
+    /// From the hero intro until the match ends.
+    pub fn in_match(self) -> bool {
+        matches!(self, GamePhase::MatchIntro | GamePhase::InMatch)
+    }
 }
 
 impl GameState {
@@ -61,10 +65,16 @@ impl GameState {
             match_id: None,
             local_account_id: None,
             match_start_time: None,
-            queue_start_time: None,
-            player_count: 0,
-            bot_count: 0,
         }
+    }
+
+    pub fn in_match(&self) -> bool {
+        self.phase.in_match()
+    }
+
+    /// Players in a full match: 8 in Street Brawl, else 12.
+    pub fn expected_players(&self) -> usize {
+        if self.match_mode == MatchMode::StreetBrawl { 8 } else { 12 }
     }
 
     pub fn in_party(&self) -> bool {
@@ -87,11 +97,9 @@ impl GameState {
 
     pub fn enter_queue(&mut self) {
         self.phase = GamePhase::InQueue;
-        self.queue_start_time = Some(now_epoch());
     }
 
     pub fn leave_queue(&mut self) {
-        self.queue_start_time = None;
         self.enter_hideout();
     }
 
@@ -99,7 +107,6 @@ impl GameState {
         self.phase = GamePhase::Spectating;
         self.hero_key = None;
         self.match_start_time = None;
-        self.queue_start_time = None;
     }
 
     pub fn enter_match_intro(&mut self) {
@@ -114,7 +121,6 @@ impl GameState {
         if self.match_start_time.is_none() {
             self.match_start_time = Some(now_epoch());
         }
-        self.queue_start_time = None;
     }
 
     pub fn end_match(&mut self) {
@@ -144,7 +150,6 @@ impl GameState {
         self.match_mode = MatchMode::Unknown;
         self.match_start_time = None;
         self.map_name = None;
-        self.bot_count = 0;
     }
 
     pub fn reset(&mut self) {

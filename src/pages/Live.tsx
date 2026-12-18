@@ -5,11 +5,11 @@ import { MatchupStrip } from "../components/BuildPanel";
 import { AbilityOrderView, BuildImport, ClosestBuilds, CopyBuildButton, RecommendedBuildView } from "../components/RecommendedBuild";
 import { Empty, ErrorNote, HeroIcon, HeroPortrait, Icon, Note, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import { apiGet, call, matchHistorySchema, type GamePhase, type GameState, type Hero } from "../lib/api";
-import { heroByCodename, indexById, useHeroes } from "../lib/assets";
+import { useCurrentHero, useHeroById } from "../lib/assets";
 import { defaultFilters, useHeroStats } from "../lib/filters";
 import { duration, timeAgo, wilsonLower } from "../lib/format";
 import { useMatchTeams } from "../lib/enemies";
-import { isMatchPhase, useLiveRoster } from "../lib/live";
+import { expectedPlayers, isMatchPhase, useLiveRoster } from "../lib/live";
 import { RosterStatus, RosterView } from "./RosterView";
 
 const phaseText: Record<GamePhase, string> = {
@@ -46,13 +46,12 @@ type Props = {
 };
 
 export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
-  const heroes = useHeroes();
   const live = useLiveRoster();
-  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
-  const hero = useMemo(() => heroByCodename(heroes.data, game?.heroKey ?? null), [heroes.data, game?.heroKey]);
+  const heroById = useHeroById();
+  const hero = useCurrentHero(game);
   const inMatch = isMatchPhase(game);
   const { allies, enemies } = useMatchTeams(game);
-  const expected = game?.matchMode === "StreetBrawl" ? 8 : 12;
+  const expected = expectedPlayers(game);
 
   const overlayButton = (
     <button className="btn" type="button" onClick={() => call("open_overlay").catch(() => {})}>

@@ -7,10 +7,16 @@
 //! Packing follows DLGPS `mod/build.py` (resource and VPK v1 writer), same author.
 //! The layout is `panorama/layout/citadel_shop_mods_build.xml` from
 //! SteamTracking/GameTracking-Deadlock and needs a refresh when a patch changes it.
+//!
+//! Installing and removing are the player's clicks in Settings. An installed copy that a
+//! Statlock update left outdated is replaced by `keep_current` while Deadlock is closed.
 
 use serde::Serialize;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::RwLock;
 
 const LAYOUT: &str = include_str!("../buildmod/citadel_shop_mods_build.xml");
 const SCRIPT: &str = include_str!("../buildmod/load_build.js");
@@ -33,7 +39,7 @@ pub enum ModState {
     Outdated,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModStatus {
     pub state: ModState,
@@ -71,8 +77,31 @@ pub fn status(game: Option<&Path>) -> ModStatus {
     }
 }
 
+/// Held while the mod file is written or removed, so an automatic update never undoes a
+/// removal the player clicked a moment before.
+static WRITING: Mutex<()> = Mutex::new(());
+
+fn writing() -> std::sync::MutexGuard<'static, ()> {
+    WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// Installs or updates the mod. It takes effect the next time Deadlock starts.
 pub fn install(game: &Path) -> Result<ModStatus, String> {
+    let _writing = writing();
+    write_package(game)
+}
+
+/// Replaces an installed copy that is outdated. Never installs a mod that is not there.
+/// Returns the new status when it wrote the file.
+pub fn update_if_outdated(game: &Path) -> Result<Option<ModStatus>, String> {
+    let _writing = writing();
+    if status(Some(game)).state != ModState::Outdated {
+        return Ok(None);
+    }
+    write_package(game).map(Some)
+}
+
+fn write_package(game: &Path) -> Result<ModStatus, String> {
     let addons = addons_dir(game);
     if !addons.parent().is_some_and(Path::is_dir) {
         return Err(format!("Not a Deadlock folder: {}", game.display()));
@@ -87,10 +116,56 @@ pub fn install(game: &Path) -> Result<ModStatus, String> {
 }
 
 pub fn remove(game: &Path) -> Result<ModStatus, String> {
+    let _writing = writing();
     if let Some(path) = find_installed(&addons_dir(game)) {
         std::fs::remove_file(&path).map_err(|e| write_error(&path, &e))?;
     }
     Ok(status(Some(game)))
+}
+
+/// How often `keep_current` looks at the installed mod.
+const CHECK_EVERY: Duration = Duration::from_secs(60);
+
+/// Runs until the process ends: keeps `cache` current and replaces an outdated installed mod
+/// while Deadlock is closed (the game reads the file only at start, and holds it while it runs).
+pub async fn keep_current(game_path: Arc<RwLock<Option<PathBuf>>>, cache: Arc<Mutex<ModStatus>>) {
+    let mut last_error: Option<String> = None;
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    loop {
+        if let Some(game) = game_path.read().await.clone() {
+            let result = tauri::async_runtime::spawn_blocking(move || {
+                let now = status(Some(&game));
+                if now.state != ModState::Outdated || crate::launchoptions::game_running() {
+                    return Ok((now, false));
+                }
+                update_if_outdated(&game).map(|written| match written {
+                    Some(updated) => (updated, true),
+                    None => (status(Some(&game)), false),
+                })
+            })
+            .await;
+            match result {
+                Ok(Ok((now, written))) => {
+                    if written {
+                        crate::log_line(format_args!(
+                            "[buildmod] updated {} to the current version",
+                            now.file.as_deref().unwrap_or("the mod")
+                        ));
+                    }
+                    *cache.lock().unwrap_or_else(|p| p.into_inner()) = now;
+                    last_error = None;
+                }
+                Ok(Err(error)) => {
+                    if last_error.as_deref() != Some(error.as_str()) {
+                        crate::log_line(format_args!("[buildmod] update failed: {error}"));
+                    }
+                    last_error = Some(error);
+                }
+                Err(error) => crate::log_line(format_args!("[buildmod] update check failed: {error}")),
+            }
+        }
+        tokio::time::sleep(CHECK_EVERY).await;
+    }
 }
 
 fn write_error(path: &Path, error: &std::io::Error) -> String {
@@ -318,6 +393,29 @@ mod tests {
         assert_eq!(remove(&game).unwrap().state, ModState::NotInstalled);
         assert!(addons.join("pak98_dir.vpk").is_file());
         assert!(addons.join("625163_pak99_dir.vpk").is_file());
+        let _ = std::fs::remove_dir_all(&game);
+    }
+
+    #[test]
+    fn automatic_update_only_replaces_an_outdated_copy() {
+        let game = temp_game("auto");
+        let addons = addons_dir(&game);
+        std::fs::write(addons.join("pak98_dir.vpk"), b"someone else's mod").unwrap();
+        // Not installed: nothing is written.
+        assert_eq!(update_if_outdated(&game).unwrap(), None);
+        assert_eq!(status(Some(&game)).state, ModState::NotInstalled);
+
+        let file = install(&game).unwrap().file.expect("file");
+        // Current: nothing to do.
+        assert_eq!(update_if_outdated(&game).unwrap(), None);
+
+        let mut old = package();
+        old.extend_from_slice(b"old");
+        std::fs::write(addons.join(&file), &old).unwrap();
+        let updated = update_if_outdated(&game).unwrap().expect("updated");
+        assert_eq!(updated.state, ModState::Installed);
+        assert_eq!(updated.file.as_deref(), Some(file.as_str()));
+        assert_eq!(std::fs::read(addons.join("pak98_dir.vpk")).unwrap(), b"someone else's mod");
         let _ = std::fs::remove_dir_all(&game);
     }
 

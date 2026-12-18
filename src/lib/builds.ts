@@ -26,7 +26,6 @@ export const PHASES = [
   { id: "mid", label: "Mid", range: "10–25 min", min: 600, max: 1500 },
   { id: "late", label: "Late", range: "25+ min", min: 1500, max: undefined },
 ] as const;
-export type PhaseId = (typeof PHASES)[number]["id"];
 
 export type RatedItem = {
   item: Item;
@@ -59,19 +58,25 @@ export function itemStats(params: Record<string, string | number | undefined>) {
   return apiGet(`/v1/analytics/item-stats${query(params)}`, z.array(itemStatsRowSchema));
 }
 
+/** Wins and matches summed per group, e.g. per item price. */
+export function totalsBy<R extends { wins: number; matches: number }>(rows: R[], keyOf: (row: R) => number) {
+  const totals = new Map<number, { wins: number; matches: number }>();
+  for (const r of rows) {
+    const key = keyOf(r);
+    const t = totals.get(key) ?? { wins: 0, matches: 0 };
+    t.wins += r.wins;
+    t.matches += r.matches;
+    totals.set(key, t);
+  }
+  return totals;
+}
+
 function rate(rows: ItemStatsRow[], itemById: Map<number, Item>, heroMatches: number) {
   const known = rows.filter((r) => itemById.has(r.item_id) && r.matches > 0);
   const wins = known.reduce((sum, r) => sum + r.wins, 0);
   const total = known.reduce((sum, r) => sum + r.matches, 0);
   const average = total ? wins / total : 0.5;
-  const tiers = new Map<number, { wins: number; matches: number }>();
-  for (const r of known) {
-    const cost = itemById.get(r.item_id)?.cost ?? 0;
-    const t = tiers.get(cost) ?? { wins: 0, matches: 0 };
-    t.wins += r.wins;
-    t.matches += r.matches;
-    tiers.set(cost, t);
-  }
+  const tiers = totalsBy(known, (r) => itemById.get(r.item_id)?.cost ?? 0);
   const tierAverage = (cost: number) => {
     const t = tiers.get(cost);
     return t && t.matches >= TIER_MIN_MATCHES ? t.wins / t.matches : average;

@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { call, type GameState } from "../lib/api";
-import { heroByCodename, indexById, useHeroes } from "../lib/assets";
-import { buildCode } from "../lib/buildCode";
-import { useAbilityOrder, useImbueTargets, useRecommendedBuild } from "../lib/builds";
+import { useCurrentHero } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
 import { useMatchTeams } from "../lib/enemies";
 import { isMatchPhase } from "../lib/live";
-import { toGameBuild } from "./RecommendedBuild";
+import { useGameBuildCode } from "./RecommendedBuild";
 
 /** How long to wait for the enemy team before the build goes out without counters. */
 const TEAM_WAIT_MS = 90_000;
@@ -18,9 +16,8 @@ const TEAM_WAIT_MS = 90_000;
  * (see `autoload.rs`). Renders nothing.
  */
 export function AutoLoadBuild({ game }: { game: GameState | null }) {
-  const heroes = useHeroes();
   const teams = useMatchTeams(game);
-  const hero = useMemo(() => heroByCodename(heroes.data, game?.heroKey ?? null), [heroes.data, game?.heroKey]);
+  const hero = useCurrentHero(game);
   if (!isMatchPhase(game) || !hero) return null;
   return <MatchBuild key={game.matchId} heroId={hero.id} enemyIds={teams.enemies} teamComplete={teams.complete} />;
 }
@@ -37,23 +34,16 @@ function MatchBuild({ heroId, enemyIds, teamComplete }: { heroId: number; enemyI
 }
 
 function Offer({ heroId, enemyIds }: { heroId: number; enemyIds: number[] }) {
-  const heroes = useHeroes();
-  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
-  const { build, countersPending } = useRecommendedBuild(heroId, enemyIds, defaultFilters);
-  const abilities = useAbilityOrder(heroId, defaultFilters);
-  const imbue = useImbueTargets(heroId, defaultFilters);
+  const { code, countersPending } = useGameBuildCode(heroId, enemyIds, defaultFilters);
   const sent = useRef(false);
-  const hero = heroById.get(heroId);
-  const ready = build != null && hero != null && !countersPending && !abilities.isPending && !imbue.isPending;
 
   useEffect(() => {
-    if (!ready || sent.current || !build || !hero) return;
+    if (!code || countersPending || sent.current) return;
     sent.current = true;
-    const text = buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order, imbue.targets));
-    call("offer_live_build", { text, enemies: enemyIds.length }).catch(() => {
+    call("offer_live_build", { text: code, enemies: enemyIds.length }).catch(() => {
       sent.current = false;
     });
-  }, [ready, build, hero, enemyIds, heroById, abilities.order, imbue.targets]);
+  }, [code, countersPending, enemyIds.length]);
 
   return null;
 }

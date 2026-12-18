@@ -44,7 +44,7 @@ fn session_walks_through_every_phase() {
 
     let mut f = follower_until("destroyed");
     assert_eq!(f.state.phase, GamePhase::PostMatch);
-    assert_eq!(f.take_ended_match(), Some(81_374_442));
+    assert_eq!(f.take_ended().map(|e| e.match_id), Some(81_374_442));
 
     let mut f = LogFollower::new();
     f.feed_text(FIXTURE);

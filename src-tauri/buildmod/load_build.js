@@ -24,7 +24,7 @@
 "use strict";
 
 var TAG = "[Statlock]";
-var VERSION = "12";
+var VERSION = "13-probe";
 var AUTO = true;
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -496,6 +496,125 @@ function watchTeam() {
     msg(line);
 }
 
+// ---------------------------------------------------------------- probe: player ids (temporary)
+// Looks for a Steam account id on the top bar / Tab view panels, for a player list without the
+// live broadcast. Logs property names and the shape of values only ("digits10"); never a player
+// name, and a full value only for the local player, to check it against the known account id.
+
+var PROBE_KEYS = ["steamid", "steamID", "SteamID", "accountid", "accountID", "account_id", "xuid",
+    "playerslot", "player_slot", "playerSlot", "playerid", "playerID", "player_id", "entindex",
+    "entityindex", "entity_index", "userid", "user_id"];
+var probeRuns = 0;
+var probeAt = 0;
+
+function shapeOf(v) {
+    if (v === undefined || v === null) return null;
+    var s = String(v);
+    if (s === "" || s === "0" || s === "-1" || s === "undefined") return null;
+    if (/^\d+$/.test(s)) return "digits" + s.length + (s.indexOf("7656119") === 0 ? "(steam64)" : "");
+    return typeof v + "(len " + s.length + ")";
+}
+
+// Property and method names a panel exposes to scripts, filtered to the interesting ones.
+function namesOf(panel) {
+    var out = [];
+    try {
+        for (var k in panel) {
+            if (/steam|account|xuid|player|slot|ent|user|dialog|attr|id$|^id|profile|avatar/i.test(k)) out.push(k);
+        }
+    } catch (e) { out.push("for-in failed: " + e); }
+    return out.join(",");
+}
+
+// Values found under PROBE_KEYS as properties, attributes or dialog variables.
+function valuesOf(panel, local) {
+    var found = [];
+    PROBE_KEYS.forEach(function (k) {
+        var tries = [];
+        try { tries.push(["prop", panel[k]]); } catch (e) { /* */ }
+        try { tries.push(["attrS", panel.GetAttributeString(k, "")]); } catch (e) { /* */ }
+        try { tries.push(["attrI", panel.GetAttributeInt(k, -1)]); } catch (e) { /* */ }
+        try { tries.push(["attrU", panel.GetAttributeUInt32(k, 0)]); } catch (e) { /* */ }
+        try { if (typeof panel.GetDialogVariable === "function") tries.push(["dvar", panel.GetDialogVariable(k)]); } catch (e) { /* */ }
+        try { if (typeof panel.GetDialogVariableInt === "function") tries.push(["dvarI", panel.GetDialogVariableInt(k)]); } catch (e) { /* */ }
+        tries.forEach(function (t) {
+            var shape = shapeOf(t[1]);
+            if (shape) found.push(t[0] + ":" + k + "=" + (local ? String(t[1]) : shape));
+        });
+    });
+    return found.join(" ");
+}
+
+function walk(panel, depth, visit) {
+    if (!panel || depth > 12) return;
+    visit(panel, depth);
+    for (var i = 0; i < panel.GetChildCount(); i++) walk(panel.GetChild(i), depth + 1, visit);
+}
+
+function probePlayers() {
+    var bar = root().FindChildTraverse("TopBar");
+    if (!bar) return false;
+    var lists = [];
+    ["TeamFriendly", "TeamEnemy"].forEach(function (id) {
+        var team = bar.FindChildTraverse(id);
+        var holder = team && team.FindChildTraverse("PlayersContainer");
+        if (holder) lists.push(holder);
+    });
+    if (lists.length !== 2) return false;
+    var players = 0;
+    lists.forEach(function (holder, t) {
+        for (var i = 0; i < holder.GetChildCount(); i++) {
+            var p = holder.GetChild(i);
+            if (!p.visible) continue;
+            players++;
+            var local = false;
+            try { local = p.BHasClass("LocalPlayer") || p.FindChildrenWithClassTraverse("LocalPlayer").length > 0; } catch (e) { /* */ }
+            msg("probe p" + t + "." + i + " type=" + p.paneltype + " id=" + p.id + " local=" + local + " names=[" + namesOf(p) + "] values=[" + valuesOf(p, local) + "]");
+            // Descendants that carry anything.
+            walk(p, 0, function (d, depth) {
+                if (d === p) return;
+                var v = valuesOf(d, local);
+                var special = /Avatar|UserName|Profile|Badge|Player/i.test(d.paneltype);
+                if (v || (special && probeRuns === 0)) {
+                    msg("probe p" + t + "." + i + " child d" + depth + " type=" + d.paneltype + " id=" + d.id + (special ? " names=[" + namesOf(d) + "]" : "") + " values=[" + v + "]");
+                }
+            });
+        }
+    });
+    if (players < 2) return false;
+    // Avatar and user name panels anywhere in the HUD, and the script globals.
+    var kinds = {};
+    var nodes = 0;
+    walk(root(), 0, function (d) {
+        nodes++;
+        if (/Avatar|UserName/i.test(d.paneltype)) {
+            kinds[d.paneltype] = (kinds[d.paneltype] || 0) + 1;
+            if (kinds[d.paneltype] <= 2) msg("probe hud " + d.paneltype + " id=" + d.id + " visible=" + d.visible + " names=[" + namesOf(d) + "] values=[" + valuesOf(d, false) + "]");
+        }
+    });
+    msg("probe hud nodes=" + nodes + " avatar/username panels=" + JSON.stringify(kinds));
+    ["Game", "GameUI", "Players", "Entities", "Steam", "Abilities", "Items", "Buffs", "CitadelGame"].forEach(function (g) {
+        var obj;
+        try { obj = eval("typeof " + g + " === 'undefined' ? undefined : " + g); } catch (e) { obj = undefined; }
+        if (obj === undefined) return;
+        var keys = [];
+        try { for (var k in obj) keys.push(k); } catch (e) { /* */ }
+        try { Object.getOwnPropertyNames(obj).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); } catch (e) { /* */ }
+        msg("probe global " + g + ": " + keys.slice(0, 120).join(","));
+    });
+    return true;
+}
+
+// Twice per script life: once the top bar is full, and again two minutes later.
+function probeTick() {
+    if (probeRuns >= 2 || Date.now() - probeAt < 120000) return;
+    if (probePlayers()) {
+        probeRuns++;
+        probeAt = Date.now();
+        msg("probe run " + probeRuns + " done");
+    }
+}
+
 // Is the shop on screen? true / false, or null when the game shows no sign either way.
 function shopOpen() {
     for (var p = shop(); p; p = p.GetParent()) {
@@ -529,6 +648,7 @@ function autoLoop() {
     if (++teamTick >= 10) {
         teamTick = 0;
         try { watchTeam(); } catch (e) { msg("reading the team failed: " + e); }
+        try { probeTick(); } catch (e) { msg("probe failed: " + e); }
     }
     var shown = shopOpen();
     var open = shown !== false && !!selectedName() && !editing();

@@ -17,8 +17,8 @@ import {
   type Hero,
   type MatchHistoryEntry,
 } from "../lib/api";
-import { heroByCodename, indexById, rankLabel, shopItems, useHeroes, useItems, useRanks } from "../lib/assets";
-import { duration, errorText, timeAgo } from "../lib/format";
+import { heroByCodename, indexById, rankLabel, shopItems, useHeroById, useHeroes, useItems, useRanks } from "../lib/assets";
+import { duration, errorText, teamName, timeAgo } from "../lib/format";
 import { useLocalMatches } from "../lib/live";
 
 const STEAM_ID64_BASE = 76561197960265728n;
@@ -170,7 +170,7 @@ function utc(text: string): number {
 function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOwn: boolean; onSelect: (id: number) => void }) {
   const heroes = useHeroes();
   const ranks = useRanks();
-  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
+  const heroById = useHeroById();
   const queryClient = useQueryClient();
   const localMatches = useLocalMatches();
   const [openMatch, setOpenMatch] = useState<number | null>(null);
@@ -621,7 +621,7 @@ function MatchDetail({
           {[0, 1].map((team) => (
             <div key={team} className={`team team-t${team} scoreboard-team`}>
               <div className="team-head">
-                <h2>{team === 0 ? "Amber Hand" : "Sapphire Flame"}</h2>
+                <h2>{teamName(team)}</h2>
                 <span className={`result ${info?.winning_team === team ? "win" : "loss"}`}>{info?.winning_team === team ? "Win" : "Loss"}</span>
               </div>
               {players

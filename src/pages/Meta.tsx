@@ -3,10 +3,10 @@ import { FilterBar } from "../components/FilterBar";
 import { TierBoard, ViewSwitch, type TierId } from "../components/TierBoard";
 import { Empty, ErrorNote, HeroIcon, ItemIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import { type Hero } from "../lib/api";
-import { indexById, useHeroes } from "../lib/assets";
+import { useHeroById, useHeroes } from "../lib/assets";
 import { usePhaseBuild } from "../lib/builds";
 import { useCounters, useHeroStats, useSynergies, type Filters } from "../lib/filters";
-import { compact, pct, wilsonLower } from "../lib/format";
+import { compact, pct, percent, wilsonLower } from "../lib/format";
 import type { BuildPreset } from "./Live";
 
 /** Hero tiers by the lower bound of the win rate. */
@@ -35,7 +35,7 @@ export function MetaPage({
   const [selected, setSelected] = useState<number | null>(null);
   const [view, setView] = useState<"tiers" | "list">("tiers");
   const heroes = useHeroes();
-  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
+  const heroById = useHeroById();
   const stats = useHeroStats(filters);
 
   const rows = useMemo(() => {
@@ -95,7 +95,7 @@ export function MetaPage({
                   .filter((r) => tierOf(r.score) === t.id)
                   .map((r) => ({
                     key: r.hero_id,
-                    label: `${r.hero.name}: ${pct(r.wins, r.matches)} win rate, ${(r.pickRate * 100).toFixed(1)}% pick rate, ${compact(r.matches)} matches`,
+                    label: `${r.hero.name}: ${pct(r.wins, r.matches)} win rate, ${percent(r.pickRate)} pick rate, ${compact(r.matches)} matches`,
                     icon: <HeroIcon hero={r.hero} size={40} title="" />,
                     stat: <WinRate rate={r.wins / r.matches} digits={1} />,
                   })),
@@ -129,7 +129,7 @@ export function MetaPage({
                       </button>
                     </td>
                     <td className={`n strong ${r.wins / r.matches >= 0.5 ? "good" : "bad"}`}>{pct(r.wins, r.matches)}</td>
-                    <td className="n">{(r.pickRate * 100).toFixed(1)}%</td>
+                    <td className="n">{percent(r.pickRate)}</td>
                     <td className="n muted wide-only">{compact(r.matches)}</td>
                   </tr>
                 ))}

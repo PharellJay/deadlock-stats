@@ -1,31 +1,55 @@
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { call, type SettingsView } from "../lib/api";
 import { CompactBuild } from "../components/RecommendedBuild";
 import { HeroIcon, Icon, LogoMark } from "../components/ui";
-import { heroByCodename, useHeroes } from "../lib/assets";
+import { useCurrentHero } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
 import { useMatchTeams } from "../lib/enemies";
-import { isMatchPhase, useGameState, useLiveRoster } from "../lib/live";
+import { expectedPlayers, isMatchPhase, useGameState, useLiveRoster } from "../lib/live";
 import { RosterStatus, RosterView } from "./RosterView";
 
 const WIDTH = 400;
 
+/** Listens to an event the Rust side sends to this window. */
+function useOverlayEvent<T>(event: string, handle: (payload: T) => void) {
+  const latest = useRef(handle);
+  latest.current = handle;
+  useEffect(() => {
+    const stop = listen<T>(event, (e) => latest.current(e.payload));
+    return () => {
+      stop.then((unlisten) => unlisten());
+    };
+  }, [event]);
+}
+
 /**
  * Borderless always-on-top window over the game (borderless windowed mode only). It never
- * takes focus, so clicking it does not throttle the game. The window grows and shrinks
- * with its content, so nothing ever needs scrolling.
+ * takes focus, so clicking it does not throttle the game, except in the cursor mode, which
+ * the cursor hotkey turns on to free the mouse. The fold hotkey folds it down to its title
+ * bar. The window grows and shrinks with its content, so nothing ever needs scrolling.
  */
 export function OverlayPage() {
   const game = useGameState();
   const live = useLiveRoster();
-  const heroes = useHeroes();
   const [onTop, setOnTop] = useState(true);
   const root = useRef<HTMLDivElement>(null);
-  const heroById = useMemo(() => new Map((heroes.data ?? []).map((h) => [h.id, h])), [heroes.data]);
-  const myHero = heroByCodename(heroes.data, game?.heroKey ?? null);
+  const myHero = useCurrentHero(game);
   const inMatch = isMatchPhase(game);
   const { enemies } = useMatchTeams(game);
-  const expected = game?.matchMode === "StreetBrawl" ? 8 : 12;
+  const expected = expectedPlayers(game);
+  const [folded, setFolded] = useState(false);
+  const [cursorFree, setCursorFree] = useState(false);
+  const [keys, setKeys] = useState<{ fold: string; cursor: string }>({ fold: "", cursor: "" });
+
+  useEffect(() => {
+    call<SettingsView>("get_settings")
+      .then((v) => setKeys({ fold: v.hotkeyOverlay, cursor: v.hotkeyCursor }))
+      .catch(() => {});
+  }, []);
+  useOverlayEvent<null>("overlay-fold", () => setFolded((f) => !f));
+  useOverlayEvent<boolean>("overlay-cursor", setCursorFree);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -54,10 +78,20 @@ export function OverlayPage() {
     <div className="overlay" ref={root}>
       <header className="overlay-bar" data-tauri-drag-region>
         <span className="inline" data-tauri-drag-region>
-          {myHero ? <HeroIcon hero={heroById.get(myHero.id)} size={18} /> : <LogoMark size={16} />}
+          {myHero ? <HeroIcon hero={myHero} size={18} /> : <LogoMark size={16} />}
           <span data-tauri-drag-region>{myHero ? `Statlock · ${myHero.name}` : "Statlock"}</span>
         </span>
         <span className="row nowrap" style={{ gap: 2 }}>
+          {folded && keys.fold && <span className="muted small overlay-key">{keys.fold}</span>}
+          <button
+            type="button"
+            className="icon-btn"
+            title={`${folded ? "Unfold" : "Fold"} the overlay${keys.fold ? ` (${keys.fold})` : ""}`}
+            aria-pressed={folded}
+            onClick={() => setFolded((f) => !f)}
+          >
+            <Icon name={folded ? "maximize" : "minimize"} size={14} />
+          </button>
           <button
             type="button"
             className={`icon-btn${onTop ? " on" : ""}`}
@@ -72,7 +106,15 @@ export function OverlayPage() {
           </button>
         </span>
       </header>
-      <div className="overlay-body">
+      {!folded && <div className="overlay-body">
+        {cursorFree && (
+          <div className="note info" role="status">
+            <Icon name="info" size={15} />
+            <span>
+              Cursor is free. Press <strong>{keys.cursor || "the cursor hotkey"}</strong> or click into the game to play on.
+            </span>
+          </div>
+        )}
         {inMatch ? (
           <>
             <RosterStatus live={live} expected={expected} />
@@ -82,7 +124,7 @@ export function OverlayPage() {
         ) : (
           <p className="muted small" style={{ margin: 0 }}>No match running. Both teams and your build show up here once one starts.</p>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

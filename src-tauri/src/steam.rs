@@ -4,6 +4,13 @@ use regex::Regex;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+/// SteamID64 of account id 0; a SteamID64 minus this is the account id (SteamID3).
+pub const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
+
+pub fn account_id_from_steam_id64(steam_id: u64) -> Option<u64> {
+    steam_id.checked_sub(STEAM_ID64_BASE).filter(|id| *id > 0)
+}
+
 static LIBRARY_PATH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#""path"\s+"([^"]+)""#).expect("regex"));
 

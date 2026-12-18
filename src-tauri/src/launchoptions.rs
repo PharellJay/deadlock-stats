@@ -19,7 +19,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const DEADLOCK_APP_ID: &str = "1422450";
 const FLAG: &str = "-condebug";
-const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
 const STEAM_EXIT_TIMEOUT: Duration = Duration::from_secs(60);
 const GAME_EXIT_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -249,7 +248,7 @@ fn most_recent_account(steam_root: &Path) -> Option<u32> {
         i += 1;
     }
     let (id, _, _) = users.iter().max_by_key(|(_, recent, at)| (*recent, *at))?;
-    id.checked_sub(STEAM_ID64_BASE).and_then(|id| u32::try_from(id).ok())
+    crate::steam::account_id_from_steam_id64(*id).and_then(|id| u32::try_from(id).ok())
 }
 
 /// Whose launch options to use: the account Deadlock last ran with (from console.log), else the
@@ -307,6 +306,11 @@ fn processes() -> Vec<String> {
     dir.filter_map(|e| std::fs::read_to_string(e.ok()?.path().join("comm")).ok())
         .map(|name| name.trim().to_lowercase())
         .collect()
+}
+
+/// Deadlock is running (by process name from the process list; the game is never opened).
+pub fn game_running() -> bool {
+    running(GAME_PROCESS)
 }
 
 fn running(name: &str) -> bool {
@@ -383,8 +387,9 @@ fn close_steam(steam_root: &Path) -> Result<(), String> {
 // ------------------------------------------------------------------ status and change
 
 pub fn status(played: Option<u64>) -> LaunchStatus {
-    let steam_running = running(STEAM_PROCESS);
-    let game_running = running(GAME_PROCESS);
+    let running_now = processes();
+    let steam_running = running_now.iter().any(|p| p == STEAM_PROCESS);
+    let game_running = running_now.iter().any(|p| p == GAME_PROCESS);
     let root = steam::steam_root();
     let account = root.as_deref().and_then(|r| pick_account(r, played));
     let options = match (&root, account) {

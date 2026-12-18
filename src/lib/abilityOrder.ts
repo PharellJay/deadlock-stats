@@ -1,4 +1,5 @@
 import type { AbilityTreeNode, Hero, Item } from "./api";
+import { maxOrder } from "./buildOrder";
 import { wilsonLower } from "./format";
 
 /** After the unlock, the three upgrades cost 1, 2 and 5 ability points. */
@@ -101,14 +102,7 @@ export function pickAbilityOrder(nodes: AbilityTreeNode[], abilities: Item[]): A
     steps.push({ ability: next, level: l, avgTimeS: null, pickShare: null });
   }
 
-  const maxedAt = new Map<number, number>();
-  steps.forEach((s, i) => {
-    if (s.level === MAX_LEVEL) maxedAt.set(s.ability.id, i);
-  });
-  // Maxed abilities by when they were maxed, then the rest by how far they got.
-  const rank = (a: Item) => maxedAt.get(a.id) ?? 100 - (level.get(a.id) ?? 0);
-  const maxOrder = [...abilities].sort((a, b) => rank(a) - rank(b));
-  return { abilities, steps, maxOrder, matches, dataSteps };
+  return { abilities, steps, maxOrder: maxOrder(abilities, steps, level, MAX_LEVEL), matches, dataSteps };
 }
 
 /** The order as the game's build format stores it: an unlock costs an unlock, upgrades 1, 2, 5 points. */

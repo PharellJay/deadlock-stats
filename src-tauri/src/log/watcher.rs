@@ -51,9 +51,11 @@ impl LogFollower {
     /// Feeds text that may end mid-line; the unfinished tail waits for the next chunk.
     pub fn feed_text(&mut self, text: &str) -> bool {
         self.partial.push_str(text);
+        let buffer = std::mem::take(&mut self.partial);
         let mut changed = false;
-        while let Some(pos) = self.partial.find('\n') {
-            let line: String = self.partial.drain(..=pos).collect();
+        // Walk the lines in place; only the unfinished tail is copied back.
+        let complete = buffer.rfind('\n').map_or(0, |pos| pos + 1);
+        for line in buffer[..complete].lines() {
             let line = line.trim();
             if line.contains("[Statlock] ") {
                 self.mod_lines.push(line.to_string());
@@ -61,6 +63,7 @@ impl LogFollower {
                 changed |= self.parser.process_line(line, &mut self.state);
             }
         }
+        self.partial = buffer[complete..].to_string();
         changed
     }
 
@@ -122,10 +125,6 @@ impl LogFollower {
         std::mem::take(&mut self.mod_lines)
     }
 
-    pub fn take_ended_match(&mut self) -> Option<u64> {
-        self.parser.take_ended_match()
-    }
-
     pub fn take_ended(&mut self) -> Option<super::parser::EndedMatchInfo> {
         self.parser.take_ended()
     }
@@ -158,7 +157,7 @@ fn written_recently(meta: &std::fs::Metadata) -> bool {
 }
 
 /// What the watcher knew about a match when its lobby closed.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct EndedMatch {
     pub match_id: u64,
     pub account_id: Option<u64>,
@@ -204,19 +203,12 @@ pub async fn run(
             }
             let state = &follower.state;
             if let Some(match_id) = state.match_id
-                && matches!(state.phase, GamePhase::MatchIntro | GamePhase::InMatch)
+                && state.in_match()
             {
-                let entry = last_in_match.get_or_insert_with(|| EndedMatch {
-                    match_id,
-                    account_id: None,
-                    hero_key: None,
-                    match_mode: String::new(),
-                    started_at: None,
-                    ended_at: None,
-                });
-                if entry.match_id != match_id {
-                    *entry = EndedMatch { match_id, account_id: None, hero_key: None, match_mode: String::new(), started_at: None, ended_at: None };
+                if last_in_match.as_ref().map(|e| e.match_id) != Some(match_id) {
+                    last_in_match = Some(EndedMatch { match_id, ..Default::default() });
                 }
+                let entry = last_in_match.as_mut().expect("set above");
                 entry.account_id = state.local_account_id;
                 entry.hero_key = state.hero_key.clone().or(entry.hero_key.take());
                 entry.match_mode = format!("{:?}", state.match_mode);

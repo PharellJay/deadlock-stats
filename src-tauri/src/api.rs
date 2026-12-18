@@ -51,7 +51,18 @@ pub struct ApiClient {
     api_key: Option<String>,
     cache: Mutex<HashMap<String, CacheEntry>>,
     blocked_until: Mutex<HashMap<String, Instant>>,
+    /// One lock per path being fetched: a second caller for the same path waits and then
+    /// reads the cache instead of sending the same request again (main window and overlay
+    /// ask for the same data at match start).
+    in_flight: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     uncached: Semaphore,
+}
+
+fn check_path(path_and_query: &str) -> Result<(), ApiError> {
+    if !path_and_query.starts_with("/v1/") || path_and_query.contains("://") {
+        return Err(ApiError::new(format!("path not allowed: {path_and_query}")));
+    }
+    Ok(())
 }
 
 impl ApiClient {
@@ -69,6 +80,7 @@ impl ApiClient {
             api_key,
             cache: Mutex::new(HashMap::new()),
             blocked_until: Mutex::new(HashMap::new()),
+            in_flight: Mutex::new(HashMap::new()),
             uncached: Semaphore::new(MAX_PARALLEL_UNCACHED),
         }
     }
@@ -87,37 +99,35 @@ impl ApiClient {
 
     /// GET a JSON endpoint. Only `/v1/...` paths on the Deadlock API are allowed.
     pub async fn get_json(&self, path_and_query: &str) -> Result<Arc<serde_json::Value>, ApiError> {
-        if !path_and_query.starts_with("/v1/") || path_and_query.contains("://") {
-            return Err(ApiError::new(format!("path not allowed: {path_and_query}")));
-        }
-        let ttl = ttl_for(path_and_query);
-
+        check_path(path_and_query)?;
         if let Some(body) = self.cached(path_and_query).await {
             return Ok(body);
         }
         self.check_blocked(path_and_query).await?;
 
-        let _permit = self.uncached.acquire().await.map_err(|_| ApiError::new("client closed"))?;
-        // Another caller may have filled the cache while this one waited.
+        let lock = self.in_flight.lock().await.entry(path_and_query.to_string()).or_default().clone();
+        let _same_path = lock.lock().await;
+        // Another caller may have filled the cache, or got the path blocked, meanwhile.
         if let Some(body) = self.cached(path_and_query).await {
             return Ok(body);
         }
-
-        self.fetch_and_store(path_and_query, path_and_query, ttl).await
+        self.check_blocked(path_and_query).await?;
+        let _permit = self.uncached.acquire().await.map_err(|_| ApiError::new("client closed"))?;
+        let result = self.fetch_and_store(path_and_query, path_and_query).await;
+        self.in_flight.lock().await.remove(path_and_query);
+        result
     }
 
     /// GETs `path_and_query` past the cache and stores the answer under `store_as`, so
     /// later `get_json(store_as)` calls see it. For `force_refetch`-style requests.
     pub async fn get_json_fresh(&self, path_and_query: &str, store_as: &str) -> Result<Arc<serde_json::Value>, ApiError> {
-        if !path_and_query.starts_with("/v1/") || path_and_query.contains("://") {
-            return Err(ApiError::new(format!("path not allowed: {path_and_query}")));
-        }
+        check_path(path_and_query)?;
         self.check_blocked(path_and_query).await?;
         let _permit = self.uncached.acquire().await.map_err(|_| ApiError::new("client closed"))?;
-        self.fetch_and_store(path_and_query, store_as, ttl_for(store_as)).await
+        self.fetch_and_store(path_and_query, store_as).await
     }
 
-    async fn fetch_and_store(&self, path_and_query: &str, store_as: &str, ttl: Duration) -> Result<Arc<serde_json::Value>, ApiError> {
+    async fn fetch_and_store(&self, path_and_query: &str, store_as: &str) -> Result<Arc<serde_json::Value>, ApiError> {
         let started = Instant::now();
         let response = self
             .request(path_and_query)
@@ -134,20 +144,7 @@ impl ApiClient {
         ));
 
         if !status.is_success() {
-            let retry_after = retry_after(&response);
-            if matches!(status.as_u16(), 429 | 503 | 504) {
-                let wait = retry_after.map(Duration::from_secs).unwrap_or(DEFAULT_BLOCK);
-                self.blocked_until
-                    .lock()
-                    .await
-                    .insert(path_and_query.to_string(), Instant::now() + wait);
-            }
-            let message = response.text().await.unwrap_or_default();
-            return Err(ApiError {
-                status: Some(status.as_u16()),
-                message: message.chars().take(300).collect(),
-                retry_after_s: retry_after,
-            });
+            return Err(self.fail(path_and_query, response, DEFAULT_BLOCK).await);
         }
 
         let body: serde_json::Value = response
@@ -155,15 +152,34 @@ impl ApiClient {
             .await
             .map_err(|error| ApiError::new(format!("invalid JSON: {error}")))?;
         let body = Arc::new(body);
-        self.cache.lock().await.insert(
+        let mut cache = self.cache.lock().await;
+        // Analytics URLs carry an hourly timestamp, so old entries are never asked for again.
+        cache.retain(|_, entry| entry.stored.elapsed() < entry.ttl);
+        cache.insert(
             store_as.to_string(),
             CacheEntry {
                 stored: Instant::now(),
-                ttl,
+                ttl: ttl_for(store_as),
                 body: body.clone(),
             },
         );
         Ok(body)
+    }
+
+    /// Turns a failed answer into an [`ApiError`]. A 429, 503 or 504 blocks `key` for the
+    /// answer's Retry-After, or `default_wait` without one.
+    pub async fn fail(&self, key: &str, response: reqwest::Response, default_wait: Duration) -> ApiError {
+        let status = response.status().as_u16();
+        let retry_after_s = retry_after(&response);
+        if matches!(status, 429 | 503 | 504) {
+            self.block(key, retry_after_s.map(Duration::from_secs).unwrap_or(default_wait)).await;
+        }
+        let message = response.text().await.unwrap_or_default();
+        ApiError {
+            status: Some(status),
+            message: message.chars().take(300).collect(),
+            retry_after_s,
+        }
     }
 
     async fn cached(&self, key: &str) -> Option<Arc<serde_json::Value>> {

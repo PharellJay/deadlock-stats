@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { call, type LaunchStatus, type SettingsView } from "../lib/api";
 import { ErrorNote, Note, PageHeader, Panel } from "../components/ui";
 import { errorText } from "../lib/format";
@@ -60,7 +60,8 @@ export function BuildLoaderPanel(props: PanelProps) {
         </div>
         <p className="muted small" style={{ margin: 0 }}>
           Writes one file{mod?.file ? <>, <code>{mod.file}</code>,</> : ""} to <code>game/citadel/addons</code>. Deadlock picks it up the
-          next time it starts. To update or remove it, close Deadlock first.
+          next time it starts. When Statlock brings a new version, it replaces the file by itself while Deadlock is closed. To
+          remove it, close Deadlock first.
         </p>
         <label className="check">
           <input
@@ -236,22 +237,29 @@ export function CondebugPanel({ view }: { view: SettingsView | null }) {
   );
 }
 
-export function StartupPanel(props: PanelProps) {
-  const { view } = props;
+/** A settings panel with one checkbox that calls `command` with `{ enabled }`. */
+function TogglePanel({
+  title,
+  label,
+  hint,
+  checked,
+  command,
+  ...props
+}: PanelProps & { title: string; label: string; hint: string; checked: boolean | undefined; command: string }) {
   const { busy, run } = useRun(props);
   return (
-    <Panel title="Start with your computer">
+    <Panel title={title}>
       <label className="check">
         <input
           type="checkbox"
-          checked={view?.autostart ?? false}
-          disabled={!view || busy}
-          onChange={(e) => run("set_autostart", { enabled: e.target.checked })}
+          checked={checked ?? false}
+          disabled={!props.view || busy}
+          onChange={(e) => run(command, { enabled: e.target.checked })}
         />
         <span>
-          Start Statlock minimized when you sign in
+          {label}
           <span className="muted small" style={{ display: "block" }}>
-            So it is already watching when you start Deadlock, and the build loader always gets its build.
+            {hint}
           </span>
         </span>
       </label>
@@ -259,51 +267,152 @@ export function StartupPanel(props: PanelProps) {
   );
 }
 
+export function StartupPanel(props: PanelProps) {
+  return (
+    <TogglePanel
+      {...props}
+      title="Start with your computer"
+      label="Start Statlock minimized when you sign in"
+      hint="So it is already watching when you start Deadlock, and the build loader always gets its build."
+      checked={props.view?.autostart ?? false}
+      command="set_autostart"
+    />
+  );
+}
+
 export function OverlayPanel(props: PanelProps) {
+  return (
+    <TogglePanel
+      {...props}
+      title="Overlay in the match"
+      label="Open the overlay when a match starts"
+      hint="In a match it is only visible while Deadlock is in front, so it goes away when you tab out. It closes after the match unless you opened it yourself on Live. It only takes focus from the game while the cursor is free (see the hotkeys) and needs borderless window mode."
+      checked={props.view?.autoOverlay ?? true}
+      command="set_auto_overlay"
+    />
+  );
+}
+
+/** "Ctrl+Shift+O" from a key press, or null for a key Statlock cannot register. */
+function comboOf(e: KeyboardEvent): string | null {
+  const code = e.code;
+  const key =
+    /^Key([A-Z])$/.exec(code)?.[1] ??
+    /^Digit(\d)$/.exec(code)?.[1] ??
+    (/^(F\d{1,2}|Numpad\d)$/.test(code) ? code : null) ??
+    (["Insert", "Delete", "Home", "End", "PageUp", "PageDown", "Pause", "ScrollLock"].includes(code) ? code : null);
+  if (!key) return null;
+  const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Win"].filter(Boolean);
+  return [...mods, key].join("+");
+}
+
+/** One hotkey: click, press the keys; Esc cancels, Off turns it off. */
+function HotkeyRow({
+  label,
+  hint,
+  which,
+  combo,
+  error,
+  busy,
+  disabled,
+  onSet,
+}: {
+  label: string;
+  hint: string;
+  which: "overlay" | "cursor";
+  combo: string;
+  error: string | null | undefined;
+  busy: boolean;
+  disabled: boolean;
+  onSet: (which: "overlay" | "cursor", combo: string) => void;
+}) {
+  const [listening, setListening] = useState(false);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!listening) return;
+    e.preventDefault();
+    if (e.key === "Escape") {
+      setListening(false);
+      return;
+    }
+    const next = comboOf(e);
+    if (next) {
+      setListening(false);
+      onSet(which, next);
+    }
+  };
+  return (
+    <div className="hotkey-row">
+      <div className="stack tight" style={{ gap: 2, flex: 1 }}>
+        <span>{label}</span>
+        <span className="muted small">{hint}</span>
+        {error && combo && <span className="small bad">{combo}: {error}</span>}
+      </div>
+      <button
+        type="button"
+        className={`btn hotkey${listening ? " listening" : ""}`}
+        disabled={disabled || busy}
+        onClick={() => setListening(true)}
+        onKeyDown={onKeyDown}
+        onBlur={() => setListening(false)}
+        aria-label={`${label}: ${combo || "off"}. Click and press new keys.`}
+      >
+        {listening ? "Press keys …" : combo || "Off"}
+      </button>
+      {combo && (
+        <button type="button" className="btn tiny" disabled={disabled || busy} onClick={() => onSet(which, "")}>
+          Off
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function OverlayHotkeysPanel(props: PanelProps) {
   const { view } = props;
   const { busy, run } = useRun(props);
+  const errorOf = (id: number) => view?.hotkeys.find((h) => h.id === id)?.error;
+  const set = (which: "overlay" | "cursor", combo: string) => run("set_hotkey", { which, combo });
   return (
-    <Panel title="Overlay in the match">
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={view?.autoOverlay ?? true}
-          disabled={!view || busy}
-          onChange={(e) => run("set_auto_overlay", { enabled: e.target.checked })}
+    <Panel title="Overlay hotkeys">
+      <div className="stack">
+        <p className="card-intro" style={{ margin: 0 }}>
+          They work while Deadlock is in front. The game does not get these key combinations, so pick ones you do not use in game.
+        </p>
+        <HotkeyRow
+          label="Fold the overlay in and out"
+          hint="Folds it down to its title bar. Opens it when it is closed."
+          which="overlay"
+          combo={view?.hotkeyOverlay ?? ""}
+          error={errorOf(1)}
+          busy={busy}
+          disabled={!view}
+          onSet={set}
         />
-        <span>
-          Open the overlay when a match starts
-          <span className="muted small" style={{ display: "block" }}>
-            In a match it is only visible while Deadlock is in front, so it goes away when you tab out. It closes after the match
-            unless you opened it yourself on Live. It never takes focus from the game and needs borderless window mode.
-          </span>
-        </span>
-      </label>
+        <HotkeyRow
+          label="Free the mouse cursor"
+          hint="Brings the overlay to the front so you can click it; press again or click into the game to play on. The game runs at its background frame rate meanwhile."
+          which="cursor"
+          combo={view?.hotkeyCursor ?? ""}
+          error={errorOf(2)}
+          busy={busy}
+          disabled={!view}
+          onSet={set}
+        />
+      </div>
     </Panel>
   );
 }
 
 export function ReportPanel(props: PanelProps) {
-  const { view } = props;
-  const { busy, run } = useRun(props);
   return (
-    <Panel title="Show your own matches sooner">
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={view?.reportMatches ?? true}
-          disabled={!view || busy}
-          onChange={(e) => run("set_report_matches", { enabled: e.target.checked })}
-        />
-        <span>
-          Report the match ID to deadlock-api.com after each match
-          <span className="muted small" style={{ display: "block" }}>
-            Otherwise deadlock-api.com picks up matches with a delay of up to a day. Asking for an unknown match queues it there.
-            Only the match ID from console.log is sent.
-          </span>
-        </span>
-      </label>
-    </Panel>
+    <TogglePanel
+      {...props}
+      title="Show your own matches sooner"
+      label="Report the match ID to deadlock-api.com after each match"
+      hint="Otherwise deadlock-api.com picks up matches with a delay of up to a day. Asking for an unknown match queues it there. Only the match ID from console.log is sent."
+      checked={props.view?.reportMatches ?? true}
+      command="set_report_matches"
+    />
   );
 }
 
@@ -337,6 +446,7 @@ export function SettingsPage() {
         <h2 className="section-label">Statlock</h2>
         <StartupPanel {...props} />
         <OverlayPanel {...props} />
+        <OverlayHotkeysPanel {...props} />
         <ReportPanel {...props} />
 
         <Panel title="API key" aside={view?.apiKeySet ? <span className="tag ok">set</span> : <span className="tag">not set</span>}>

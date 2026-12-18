@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { call, type Hero } from "../lib/api";
-import { indexById, shopItems, useHeroes, useItems } from "../lib/assets";
+import type { Hero } from "../lib/api";
+import { indexById, shopItems, useHeroById, useItems } from "../lib/assets";
 import { buildCode, type GameBuild, type GameBuildCategory } from "../lib/buildCode";
 import {
   abilityCurrencyChanges,
@@ -15,8 +15,8 @@ import {
   type RecommendedBuild,
 } from "../lib/builds";
 import type { Filters } from "../lib/filters";
-import { compact } from "../lib/format";
-import { AbilityIcon, buyTime, Delta, ErrorNote, HeroIcon, Icon, ImbueLine, ItemIcon, Sample, Skeleton, WinRate } from "./ui";
+import { compact, percent, signedPoints } from "../lib/format";
+import { AbilityIcon, buyTime, copyText, CopyIdButton, Delta, Empty, ErrorNote, HeroIcon, Icon, ImbueLine, ItemIcon, Sample, Skeleton, WinRate } from "./ui";
 
 type Props = {
   heroId: number;
@@ -122,16 +122,8 @@ export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Pr
   );
 }
 
-async function copyText(text: string) {
-  try {
-    await call("copy_text", { text });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
-const pct = (rate: number) => `${(rate * 100).toFixed(1)}% WR`;
+const winRate = (rate: number) => `${percent(rate)} WR`;
 const minutes = (s: number | null) => (s == null ? null : `~${Math.max(1, Math.round(s / 60))} min`);
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
@@ -150,7 +142,7 @@ export function toGameBuild(
     name,
     width: 340,
     height: 284,
-    mods: entries.map((e) => mod(e, join(minutes(e.avgBuyS), pct(e.winRate), e.against.length ? `strong vs ${names(e.against)}` : null))),
+    mods: entries.map((e) => mod(e, join(minutes(e.avgBuyS), winRate(e.winRate), e.against.length ? `strong vs ${names(e.against)}` : null))),
   });
   const categories: GameBuildCategory[] = [
     core("#Citadel_HeroBuilds_Lane", build.lane),
@@ -161,7 +153,7 @@ export function toGameBuild(
       width: 520,
       height: 164,
       mods: build.counter.map((e) =>
-        mod(e, `${e.delta >= 0 ? "+" : ""}${(e.delta * 100).toFixed(1)} pts${e.against.length ? ` vs ${names(e.against)}` : ""}`),
+        mod(e, `${signedPoints(e.delta)} pts${e.against.length ? ` vs ${names(e.against)}` : ""}`),
       ),
     },
     {
@@ -169,14 +161,14 @@ export function toGameBuild(
       width: 520,
       height: 164,
       optional: true,
-      mods: build.ahead.map((e) => mod(e, join("buy early with spare souls", minutes(e.avgBuyS), pct(e.winRate)))),
+      mods: build.ahead.map((e) => mod(e, join("buy early with spare souls", minutes(e.avgBuyS), winRate(e.winRate)))),
     },
     {
       name: "Optional",
       width: 520,
       height: 164,
       optional: true,
-      mods: build.optional.map((e) => mod(e, join(e.phase, pct(e.winRate)))),
+      mods: build.optional.map((e) => mod(e, join(e.phase, winRate(e.winRate)))),
     },
   ].filter((c) => c.mods.length > 0);
   const enemyNames = names(enemyIds);
@@ -190,6 +182,24 @@ export function toGameBuild(
     categories,
     abilityOrder: abilityOrder ? abilityCurrencyChanges(abilityOrder) : undefined,
   };
+}
+
+/**
+ * The recommended build as the text of the game's "paste build" button. `code` is null until
+ * the build, ability order and imbue targets are loaded; counter items may still be pending.
+ */
+export function useGameBuildCode(heroId: number, enemyIds: number[], filters: Filters) {
+  const heroById = useHeroById();
+  const { build, countersPending } = useRecommendedBuild(heroId, enemyIds, filters);
+  const abilities = useAbilityOrder(heroId, filters);
+  const imbue = useImbueTargets(heroId, filters);
+  const hero = heroById.get(heroId);
+  const ready = build != null && hero != null && !abilities.isPending && !imbue.isPending;
+  const code = useMemo(
+    () => (ready ? buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order, imbue.targets)) : null),
+    [ready, build, hero, enemyIds, heroById, abilities.order, imbue.targets],
+  );
+  return { code, countersPending };
 }
 
 /** Copies the build in the format of the game's own "paste build" button. */
@@ -206,17 +216,12 @@ export function CopyBuildButton({
   primary?: boolean;
   tiny?: boolean;
 }) {
-  const heroes = useHeroes();
-  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
-  const { build, countersPending } = useRecommendedBuild(heroId, enemyIds, filters);
-  const abilities = useAbilityOrder(heroId, filters);
-  const imbue = useImbueTargets(heroId, filters);
+  const { code, countersPending } = useGameBuildCode(heroId, enemyIds, filters);
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const hero = heroById.get(heroId);
-  const ready = build != null && hero != null && !abilities.isPending && !imbue.isPending;
+  const ready = code != null;
   const copy = async () => {
-    if (!build || !hero) return;
-    const ok = await copyText(buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order, imbue.targets)));
+    if (!code) return;
+    const ok = await copyText(code);
     setState(ok ? "copied" : "failed");
     window.setTimeout(() => setState("idle"), 3000);
   };
@@ -242,7 +247,6 @@ export function CopyBuildButton({
   );
 }
 
-/** Finds the published in-game build closest to the recommendation, ready to pick by ID. */
 /** The copy button with the two steps that paste it in game. */
 export function BuildImport({ heroId, enemyIds, filters }: Omit<Props, "heroById">) {
   return (
@@ -274,15 +278,7 @@ export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroBy
   const { closest, isPending, error } = useClosestBuilds(heroId, build);
   const items = useItems();
   const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
-  const [copied, setCopied] = useState<number | null>(null);
   const wanted = useMemo(() => recommendedIds(build), [build]);
-
-  const copy = async (id: number) => {
-    if (await copyText(String(id))) {
-      setCopied(id);
-      window.setTimeout(() => setCopied((c) => (c === id ? null : c)), 2000);
-    }
-  };
 
   return (
     <div className="stack">
@@ -295,7 +291,7 @@ export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroBy
       ) : error ? (
         <ErrorNote error={error} prefix="Published builds could not be searched. " />
       ) : closest.length === 0 ? (
-        <p className="empty">No published build for this hero covers the recommendation yet.</p>
+        <Empty>No published build for this hero covers the recommendation yet.</Empty>
       ) : (
         <div className="closest-grid">
         {closest.map((b, i) => (
@@ -317,10 +313,7 @@ export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroBy
                   {b.weeklyFavorites ? ` · ${compact(b.weeklyFavorites)} favorites this week` : ""}
                 </span>
               </div>
-              <button className="btn tiny" type="button" onClick={() => copy(b.id)}>
-                <Icon name={copied === b.id ? "check" : "copy"} size={13} />
-                {copied === b.id ? "Copied" : "Copy ID"}
-              </button>
+              <CopyIdButton id={b.id} label="Copy ID" />
             </div>
             <div className="closest-categories">
               {b.categories.slice(0, 6).map((c, ci) => (
@@ -364,7 +357,7 @@ export function AbilityOrderView({ heroId, filters }: { heroId: number; filters:
   const { order, isPending, error } = useAbilityOrder(heroId, filters);
   if (isPending) return <Skeleton rows={4} height={26} />;
   if (error) return <ErrorNote error={error} prefix="Skill order could not be loaded. " />;
-  if (!order) return <p className="empty">Not enough matches for a skill order yet.</p>;
+  if (!order) return <Empty>Not enough matches for a skill order yet.</Empty>;
   return (
     <AbilityOrderGrid
       order={order}

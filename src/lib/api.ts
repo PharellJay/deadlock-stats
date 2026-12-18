@@ -106,7 +106,6 @@ export const rankSchema = z.object({
 export type Rank = z.infer<typeof rankSchema>;
 
 export const heroStatsRowSchema = z.object({ hero_id: num, wins: num, losses: num, matches: num }).loose();
-export type HeroStatsRow = z.infer<typeof heroStatsRowSchema>;
 
 export const counterRowSchema = z.object({
   hero_id: num,
@@ -121,7 +120,6 @@ export const itemStatsRowSchema = z
 export type ItemStatsRow = z.infer<typeof itemStatsRowSchema>;
 
 export const heroBuildStatsSchema = z.object({ hero_id: num, hero_build_id: num, wins: num, losses: num, matches: num, players: optNum }).loose();
-export type HeroBuildStats = z.infer<typeof heroBuildStatsSchema>;
 
 /** The players whose ability order starts with `abilities` (one entry per point, unlocks included). */
 export const abilityTreeNodeSchema = z
@@ -165,7 +163,6 @@ export const buildSearchSchema = z.object({
     .loose(),
   num_favorites: optNum,
 }).loose();
-export type BuildSearch = z.infer<typeof buildSearchSchema>;
 
 export const mateStatsSchema = z.object({ mate_id: num, wins: num, matches_played: num }).loose();
 export const enemyStatsSchema = z.object({ enemy_id: num, wins: num, matches_played: num }).loose();
@@ -196,8 +193,6 @@ export const bulkMatchSchema = z
     players: z.array(bulkPlayerSchema).nullish(),
   })
   .loose();
-export type BulkMatch = z.infer<typeof bulkMatchSchema>;
-export type BulkPlayer = z.infer<typeof bulkPlayerSchema>;
 
 /** `GET /v1/matches/{id}/metadata`: full post-match data, only the parts the app shows. */
 const metaItemSchema = z.object({ game_time_s: num, item_id: num, sold_time_s: optNum, upgrade_id: optNum }).loose();
@@ -230,7 +225,6 @@ export const matchMetadataSchema = z
       .loose(),
   })
   .loose();
-export type MatchMetadata = z.infer<typeof matchMetadataSchema>;
 
 export const steamProfileSchema = z.object({
   account_id: num,
@@ -241,7 +235,6 @@ export const steamProfileSchema = z.object({
   matches_played_last_30d: optNum,
   last_team_avg_badge: optNum,
 });
-export type SteamProfile = z.infer<typeof steamProfileSchema>;
 
 export const playerRankSchema = z.object({
   badge: optNum,
@@ -249,7 +242,6 @@ export const playerRankSchema = z.object({
   subrank: optNum,
   last_match: z.unknown().optional(),
 });
-export type PlayerRank = z.infer<typeof playerRankSchema>;
 
 export const matchHistorySchema = z.object({
   match_id: num,
@@ -295,9 +287,6 @@ export type GameState = {
   matchId: number | null;
   localAccountId: number | null;
   matchStartTime: number | null;
-  queueStartTime: number | null;
-  playerCount: number;
-  botCount: number;
 };
 
 export type RosterPlayer = { accountId: number; name: string | null; team: number; heroId: number };
@@ -352,6 +341,11 @@ export type SettingsView = {
   buildMod: { state: "noGame" | "notInstalled" | "installed" | "outdated"; file: string | null };
   autoLoad: boolean;
   autoOverlay: boolean;
+  /** "" when off. */
+  hotkeyOverlay: string;
+  hotkeyCursor: string;
+  /** How each hotkey went when it was registered: id 1 overlay, 2 cursor. */
+  hotkeys: { id: number; combo: string; error: string | null }[];
   autostart: boolean;
   setupDone: boolean;
 };

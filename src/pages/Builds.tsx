@@ -3,7 +3,7 @@ import { BuildPanel, MatchupStrip } from "../components/BuildPanel";
 import { FilterBar } from "../components/FilterBar";
 import { AbilityOrderView, CopyBuildButton } from "../components/RecommendedBuild";
 import { HeroIcon, Note, PageHeader, Panel } from "../components/ui";
-import { indexById, useHeroes } from "../lib/assets";
+import { useHeroById, useHeroes } from "../lib/assets";
 import { defaultFilters, type Filters } from "../lib/filters";
 import type { BuildPreset } from "./Live";
 
@@ -13,7 +13,7 @@ const MAX_TEAM = 6;
 /** The build explorer. The hero is shared with the Best builds and High elo builds pages. */
 export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | null; heroId: number | null; onHero: (id: number) => void }) {
   const heroes = useHeroes();
-  const heroById = useMemo(() => indexById(heroes.data), [heroes.data]);
+  const heroById = useHeroById();
   const sorted = useMemo(() => (heroes.data ?? []).slice().sort((a, b) => a.name.localeCompare(b.name)), [heroes.data]);
   const setHeroId = onHero;
   const [enemyIds, setEnemyIds] = useState<number[]>(preset?.enemyIds ?? []);
