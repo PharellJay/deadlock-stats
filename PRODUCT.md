@@ -47,7 +47,9 @@ Statlock shows public Deadlock statistics where they help a decision: the player
 ## Brand Commitments
 
 - Name: **Statlock**.
-- Visual standing preference (chosen 2026-12-16): the category standard, a dark esports stats dashboard, executed straight. It should sit beside **Blitz.gg** and the **Deadlock Mod Manager** desktop app; their craft level is the bar.
+- Visual standing preference (chosen 2026-12-18, replaces "category standard" from 2026-12-16): a dark esports stats dashboard with its own signature, **the Lamplit Ledger turned up**. The layout conventions of the category stay (Blitz.gg and the Deadlock Mod Manager are still the craft bar), but Statlock should be recognisable without its logo: a condensed 1920s display face (Big Shoulders) for headings and headline numbers, the double "ledger rule" under every heading that opens numbers, a brass-to-rust tier ramp, and the enemy ledger on the Live page. The signature may cost nothing at runtime: no blur, glow, decorative motion or large images.
+- Self-explanatory over explained: structure, column headers and units carry the meaning; explanations sit behind a "How to read this" or "Details" disclosure instead of paragraphs.
+- Performance is a hard constraint: Statlock has to run on the weakest PCs next to the game. Images load lazily and decode off the main thread, long lists skip off-screen rendering, motion is opacity or colour only.
 - Must keep in any redesign: a lot of information on one screen with little scrolling; real game imagery (hero portraits, item icons on their shop-category colours, rank badges, ability icons); numbers visible without hovering (win rates, deltas, sample sizes); a calm overlay (compact, never steals focus, no animation).
 - Fair-play stance is part of the identity: the app says plainly what it reads and what it does not touch.
 

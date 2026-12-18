@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { filterHeroes, HeroGrid, HeroSearch } from "../components/HeroSearch";
 import { AbilityOrderGrid } from "../components/RecommendedBuild";
 import { AbilityIcon, CopyIdButton, Empty, ErrorNote, HeroIcon, Icon, ItemIcon, Note, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
 import type { Hero, Item } from "../lib/api";
@@ -30,8 +31,14 @@ function categoryName(name: string): string {
 export function CommunityBuildsPage({ highElo, heroId, onHero }: { highElo: boolean; heroId: number | null; onHero: (id: number) => void }) {
   const heroes = useHeroes();
   const heroById = useHeroById();
-  const sorted = useMemo(() => (heroes.data ?? []).slice().sort((a, b) => a.name.localeCompare(b.name)), [heroes.data]);
   const [picking, setPicking] = useState(heroId == null);
+  const [search, setSearch] = useState("");
+  const shown = useMemo(() => filterHeroes(heroes.data ?? [], search), [heroes.data, search]);
+  const choose = (id: number) => {
+    onHero(id);
+    setSearch("");
+    setPicking(false);
+  };
   const hero = heroId != null ? heroById.get(heroId) : undefined;
 
   return (
@@ -58,26 +65,8 @@ export function CommunityBuildsPage({ highElo, heroId, onHero }: { highElo: bool
           </div>
         ) : (
           <div className="stack">
-            <span className="label">Pick a hero</span>
-            <div className="hero-grid" role="listbox" aria-label="Pick a hero">
-              {sorted.map((h) => (
-                <button
-                  key={h.id}
-                  type="button"
-                  role="option"
-                  className={`hero-pick${h.id === heroId ? " hero" : ""}`}
-                  title={h.name}
-                  aria-label={h.name}
-                  aria-selected={h.id === heroId}
-                  onClick={() => {
-                    onHero(h.id);
-                    setPicking(false);
-                  }}
-                >
-                  <HeroIcon hero={h} size={38} />
-                </button>
-              ))}
-            </div>
+            <HeroSearch value={search} onChange={setSearch} onEnter={() => shown[0] && choose(shown[0].id)} placeholder="Type a hero's name" />
+            <HeroGrid heroes={shown} search={search} label="Pick a hero" stateOf={(id) => (id === heroId ? "hero" : "")} onPick={choose} />
           </div>
         )}
       </Panel>

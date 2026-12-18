@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { BuildPanel, MatchupStrip } from "../components/BuildPanel";
+import { useMemo, useState } from "react";
+import { BuildCard, BuildPanel } from "../components/BuildPanel";
 import { FilterBar } from "../components/FilterBar";
 import { AbilityOrderView, CopyBuildButton } from "../components/RecommendedBuild";
+import { filterHeroes, HeroGrid, HeroSearch, HeroSlots, toggleCapped } from "../components/HeroSearch";
 import { HeroIcon, Note, PageHeader, Panel } from "../components/ui";
 import { useHeroById, useHeroes } from "../lib/assets";
 import { defaultFilters, type Filters } from "../lib/filters";
@@ -9,29 +10,28 @@ import type { BuildPreset } from "./Live";
 
 type Mode = "hero" | "enemy" | "ally";
 const MAX_TEAM = 6;
+const MODE_TEXT: Record<Mode, { label: string; placeholder: string }> = {
+  hero: { label: "Pick your hero", placeholder: "Type your hero's name" },
+  enemy: { label: "Pick enemies", placeholder: "Type an enemy's hero" },
+  ally: { label: "Pick your team", placeholder: "Type a teammate's hero" },
+};
 
 /** The build explorer. The hero is shared with the Best builds and High elo builds pages. */
 export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | null; heroId: number | null; onHero: (id: number) => void }) {
   const heroes = useHeroes();
   const heroById = useHeroById();
-  const sorted = useMemo(() => (heroes.data ?? []).slice().sort((a, b) => a.name.localeCompare(b.name)), [heroes.data]);
-  const setHeroId = onHero;
+  const sorted = heroes.data ?? [];
   const [enemyIds, setEnemyIds] = useState<number[]>(preset?.enemyIds ?? []);
   const [allyIds, setAllyIds] = useState<number[]>(preset?.allyIds.filter((id) => id !== preset.heroId) ?? []);
   const [mode, setMode] = useState<Mode>(preset || heroId != null ? "enemy" : "hero");
   const [filters, setFilters] = useState<Filters>(defaultFilters);
   // The hero grid takes three rows; once the hero is chosen it folds away until a target is clicked.
   const [gridOpen, setGridOpen] = useState(heroId == null && !preset);
-
-  useEffect(() => {
-    if (!preset) return;
-    setHeroId(preset.heroId);
-    setEnemyIds(preset.enemyIds);
-    setAllyIds(preset.allyIds.filter((id) => id !== preset.heroId));
-    setGridOpen(false);
-  }, [preset]);
+  // Typing narrows the hero grid; Enter picks the first match.
+  const [search, setSearch] = useState("");
 
   const showGrid = gridOpen || heroId == null;
+  const shown = useMemo(() => filterHeroes(sorted, search), [sorted, search]);
   /** A target opens the grid for it; the open one closes it again. */
   const choose = (target: Mode) => {
     if (showGrid && mode === target && heroId != null) {
@@ -42,37 +42,20 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
     }
   };
 
-  const toggle = (list: number[], id: number) =>
-    list.includes(id) ? list.filter((x) => x !== id) : list.length >= MAX_TEAM ? list : [...list, id];
-
   const pick = (id: number) => {
+    setSearch("");
     if (mode === "hero") {
-      setHeroId(id);
+      onHero(id);
       setEnemyIds((l) => l.filter((x) => x !== id));
       setAllyIds((l) => l.filter((x) => x !== id));
       setMode("enemy");
       setGridOpen(false);
     } else if (mode === "enemy") {
-      setEnemyIds((l) => toggle(l, id));
+      setEnemyIds((l) => toggleCapped(l, id, MAX_TEAM));
     } else if (id !== heroId) {
-      setAllyIds((l) => toggle(l, id));
+      setAllyIds((l) => toggleCapped(l, id, MAX_TEAM - 1));
     }
   };
-
-  const slot = (ids: number[], max: number, onRemove: (id: number) => void) => (
-    <div className="slots">
-      {Array.from({ length: max }, (_, i) => {
-        const id = ids[i];
-        return id != null ? (
-          <button key={i} type="button" className="slot filled" title={`Remove ${heroById.get(id)?.name ?? ""}`} onClick={() => onRemove(id)}>
-            <HeroIcon hero={heroById.get(id)} size={36} />
-          </button>
-        ) : (
-          <span key={i} className="slot" />
-        );
-      })}
-    </div>
-  );
 
   const hero = heroId != null ? heroById.get(heroId) : undefined;
 
@@ -80,8 +63,8 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
     <>
       <PageHeader
         title="Builds"
-        subtitle="Items by game phase, tuned to the enemy team and your teammates. Pick your hero, then click enemies and allies."
-        actions={heroId != null && <CopyBuildButton heroId={heroId} enemyIds={enemyIds} filters={filters} />}
+        subtitle="The build for your hero, tuned to the enemies and your team. Add enemies for counter items."
+        actions={<FilterBar filters={filters} onChange={setFilters} />}
       />
 
       <Panel>
@@ -105,16 +88,16 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
             >
               Enemies <span className="num muted">{enemyIds.length}/{MAX_TEAM}</span>
             </button>
-            {slot(enemyIds, MAX_TEAM, (id) => setEnemyIds((l) => l.filter((x) => x !== id)))}
+            <HeroSlots ids={enemyIds} max={MAX_TEAM} heroById={heroById} onRemove={(id) => setEnemyIds((l) => l.filter((x) => x !== id))} />
             <button
               type="button"
               className={`picker-target ally${showGrid && mode === "ally" ? " active" : ""}`}
               aria-expanded={showGrid && mode === "ally"}
               onClick={() => choose("ally")}
             >
-              Allies <span className="num muted">{allyIds.length}/{MAX_TEAM - 1}</span>
+              Your team <span className="num muted">{allyIds.length}/{MAX_TEAM - 1}</span>
             </button>
-            {slot(allyIds, MAX_TEAM - 1, (id) => setAllyIds((l) => l.filter((x) => x !== id)))}
+            <HeroSlots ids={allyIds} max={MAX_TEAM - 1} heroById={heroById} onRemove={(id) => setAllyIds((l) => l.filter((x) => x !== id))} />
             {(enemyIds.length > 0 || allyIds.length > 0) && (
               <button
                 type="button"
@@ -134,39 +117,37 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
             )}
           </div>
           {showGrid && (
-            <div className="hero-grid" role="listbox" aria-label={mode === "hero" ? "Pick your hero" : mode === "enemy" ? "Pick enemies" : "Pick allies"}>
-              {sorted.map((h) => {
-                const state = h.id === heroId ? "hero" : enemyIds.includes(h.id) ? "enemy" : allyIds.includes(h.id) ? "ally" : "";
-                return (
-                  <button
-                    key={h.id}
-                    type="button"
-                    role="option"
-                    className={`hero-pick ${state}`}
-                    title={h.name}
-                    aria-label={h.name}
-                    aria-selected={state !== ""}
-                    onClick={() => pick(h.id)}
-                  >
-                    <HeroIcon hero={h} size={38} />
-                  </button>
-                );
-              })}
-            </div>
+            <HeroSearch
+              value={search}
+              onChange={setSearch}
+              onEnter={() => shown[0] && pick(shown[0].id)}
+              placeholder={MODE_TEXT[mode].placeholder}
+            />
           )}
-          <div className="row between" style={{ alignItems: "flex-end", gap: 16 }}>
-            <FilterBar filters={filters} onChange={setFilters} />
-            {heroId != null && (
-              <MatchupStrip heroId={heroId} enemyIds={enemyIds} allyIds={allyIds} filters={filters} heroById={heroById} size={30} />
-            )}
-          </div>
+          {showGrid && (
+            <HeroGrid
+              heroes={shown}
+              search={search}
+              label={MODE_TEXT[mode].label}
+              stateOf={(id) => (id === heroId ? "hero" : enemyIds.includes(id) ? "enemy" : allyIds.includes(id) ? "ally" : "")}
+              onPick={pick}
+            />
+          )}
         </div>
       </Panel>
 
       {heroId == null ? (
-        <Note>Pick your hero above. Enemies and allies are optional; with them the build adds counters and matchups.</Note>
+        <Note plain>Pick your hero above. Enemies and your team are optional; with them the build adds counters and matchups.</Note>
       ) : (
         <>
+          <BuildCard
+            heroId={heroId}
+            enemyIds={enemyIds}
+            allyIds={allyIds}
+            filters={filters}
+            heroById={heroById}
+            aside={<CopyBuildButton heroId={heroId} enemyIds={enemyIds} filters={filters} />}
+          />
           <BuildPanel heroId={heroId} enemyIds={enemyIds} allyIds={allyIds} filters={filters} heroById={heroById} />
           <Panel title="Skill order">
             <AbilityOrderView heroId={heroId} filters={filters} />

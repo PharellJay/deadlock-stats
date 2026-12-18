@@ -1,16 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { z } from "zod";
-import { MatchupStrip } from "../components/BuildPanel";
-import { AbilityOrderView, BuildImport, ClosestBuilds, CopyBuildButton, RecommendedBuildView } from "../components/RecommendedBuild";
+import { BuildCard } from "../components/BuildPanel";
+import { AbilityOrderView, ClosestBuilds, CopyBuildButton, UseInGame } from "../components/RecommendedBuild";
 import { Empty, ErrorNote, HeroIcon, HeroPortrait, Icon, Note, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
-import { apiGet, call, matchHistorySchema, type GamePhase, type GameState, type Hero } from "../lib/api";
+import { call, type GamePhase, type GameState, type Hero } from "../lib/api";
 import { useCurrentHero, useHeroById } from "../lib/assets";
 import { defaultFilters, useHeroStats } from "../lib/filters";
 import { duration, timeAgo, wilsonLower } from "../lib/format";
 import { useMatchTeams } from "../lib/enemies";
-import { expectedPlayers, isMatchPhase, useLiveRoster } from "../lib/live";
-import { RosterStatus, RosterView } from "./RosterView";
+import { expectedPlayers, isMatchPhase, modPresent, useLiveRoster, useMatchHistory, useSettingsView } from "../lib/live";
+import { EnemyLedger, RosterStatus, RosterView } from "./RosterView";
 
 const phaseText: Record<GamePhase, string> = {
   NotRunning: "Game not running",
@@ -52,6 +50,8 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
   const inMatch = isMatchPhase(game);
   const { allies, enemies } = useMatchTeams(game);
   const expected = expectedPlayers(game);
+  const settings = useSettingsView();
+  const modInstalled = modPresent(settings);
 
   const overlayButton = (
     <button className="btn" type="button" onClick={() => call("open_overlay").catch(() => {})}>
@@ -68,8 +68,8 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
         </div>
       ) : hero ? (
         <div className="card live-hero">
-          {hero.images.background_image_webp && (
-            <img className="live-hero-art" src={hero.images.background_image_webp} alt="" aria-hidden="true" />
+          {hero.images.icon_hero_card_webp && (
+            <img className="live-hero-art" src={hero.images.icon_hero_card_webp} alt="" aria-hidden="true" decoding="async" />
           )}
           <HeroPortrait hero={hero} height={80} />
           <div className="live-hero-text">
@@ -93,9 +93,11 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
         <PageHeader
           title="Live"
           subtitle={
-            game.phase === "NotRunning"
-              ? "Start Deadlock with the launch option -condebug. Statlock follows the game through its console log."
-              : `${phaseText[game.phase]}. Pick a hero and the build for it shows up here.`
+            game.phase !== "NotRunning"
+              ? `${phaseText[game.phase]}. Pick a hero and the build for it shows up here.`
+              : settings?.consoleLogExists
+                ? "Ready. Start Deadlock; the build and both teams show up here once you pick a hero."
+                : "Deadlock needs the launch option -condebug once, so Statlock can follow the game. Settings adds it for you."
           }
           actions={overlayButton}
         />
@@ -103,9 +105,15 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
 
       {inMatch && <RosterStatus live={live} expected={expected} />}
 
+      {inMatch && <EnemyLedger game={game} live={live} onOpenProfile={onOpenProfile} />}
+
       {hero && (
-        <Panel
-          title={enemies.length > 0 ? "Build against this team" : "Build"}
+        <BuildCard
+          heroId={hero.id}
+          enemyIds={enemies}
+          allyIds={allies}
+          filters={defaultFilters}
+          heroById={heroById}
           aside={
             <button
               className="btn ghost tiny"
@@ -115,14 +123,7 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
               Details in Builds
             </button>
           }
-        >
-          {(enemies.length > 0 || allies.length > 0) && (
-            <div style={{ marginBottom: 16 }}>
-              <MatchupStrip heroId={hero.id} enemyIds={enemies} allyIds={allies} filters={defaultFilters} heroById={heroById} size={30} />
-            </div>
-          )}
-          <RecommendedBuildView heroId={hero.id} enemyIds={enemies} filters={defaultFilters} heroById={heroById} />
-        </Panel>
+        />
       )}
 
       {!hero && game != null && (
@@ -132,24 +133,23 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
         </div>
       )}
 
-      {inMatch ? (
-        <RosterView game={game} live={live} onOpenProfile={onOpenProfile} />
-      ) : (
-        <Note>
-          Once a match starts, both teams show up here with rank, win rate on their hero, KDA and games played with you.
-          {hero ? " The build then adapts to the enemy team." : " A build for your hero and the enemy team shows up too."}
-        </Note>
-      )}
-
       {hero && (
         <div className="grid-2">
           <Panel title="Skill order">
             <AbilityOrderView heroId={hero.id} filters={defaultFilters} />
           </Panel>
           <Panel title="Use it in game">
-            <BuildImport heroId={hero.id} enemyIds={enemies} filters={defaultFilters} />
+            <UseInGame modInstalled={modInstalled} />
           </Panel>
         </div>
+      )}
+
+      {inMatch ? (
+        <RosterView game={game} live={live} onOpenProfile={onOpenProfile} foldOwn />
+      ) : (
+        <Note plain>
+          Once a match starts, the enemies show up here first, sorted by how dangerous they are on their hero, then both teams.
+        </Note>
       )}
 
       {hero && (
@@ -171,12 +171,8 @@ function LastMatches({
   heroById: Map<number, Hero>;
   onOpenProfile: (accountId: number) => void;
 }) {
-  const history = useQuery({
-    queryKey: ["match-history", accountId],
-    enabled: accountId != null,
-    queryFn: () => apiGet(`/v1/players/${accountId}/match-history`, z.array(matchHistorySchema)),
-  });
-  const last = (history.data ?? []).slice().sort((a, b) => b.start_time - a.start_time).slice(0, 6);
+  const history = useMatchHistory(accountId);
+  const last = (history.data ?? []).slice().sort((a, b) => b.start_time - a.start_time).slice(0, 8);
   return (
     <Panel
       title="Your last matches"
@@ -190,23 +186,24 @@ function LastMatches({
       }
     >
       {accountId == null ? (
-        <div style={{ padding: "0 16px" }}>
-          <Empty>Shows up once Deadlock has run with -condebug and Statlock knows your account.</Empty>
-        </div>
+        <Empty>Shows up once Deadlock has run with -condebug and Statlock knows your account.</Empty>
       ) : history.isPending ? (
-        <div style={{ padding: "4px 16px 12px" }}>
-          <Skeleton rows={6} height={30} />
-        </div>
+        <Skeleton rows={8} height={30} />
       ) : history.error ? (
-        <div style={{ padding: "4px 16px 12px" }}>
-          <ErrorNote error={history.error} prefix="Match history could not be loaded. " />
-        </div>
+        <ErrorNote error={history.error} prefix="Match history could not be loaded. " />
       ) : last.length === 0 ? (
-        <div style={{ padding: "0 16px" }}>
-          <Empty>No matches on deadlock-api.com yet.</Empty>
-        </div>
+        <Empty>No matches on deadlock-api.com yet.</Empty>
       ) : (
         <table>
+          <thead>
+            <tr>
+              <th>Hero</th>
+              <th>Result</th>
+              <th className="n">K/D/A</th>
+              <th className="n">Length</th>
+              <th className="n">When</th>
+            </tr>
+          </thead>
           <tbody>
             {last.map((m) => {
               const won = m.match_result === m.player_team;
@@ -249,37 +246,47 @@ function StrongHeroes({ heroById, onOpenBuilds }: { heroById: Map<number, Hero>;
     [stats.data, heroById],
   );
   return (
-    <Panel title="Strongest heroes right now" aside={<span>last 14 days</span>} flush>
+    <Panel title="Strongest heroes right now" aside={<span>last 14 days, all ranks</span>} flush>
       {stats.isPending ? (
-        <div style={{ padding: "4px 16px 12px" }}>
-          <Skeleton rows={6} height={30} />
-        </div>
+        <Skeleton rows={6} height={30} />
       ) : stats.error ? (
-        <div style={{ padding: "4px 16px 12px" }}>
-          <ErrorNote error={stats.error} prefix="Hero stats could not be loaded. " />
-        </div>
+        <ErrorNote error={stats.error} prefix="Hero stats could not be loaded. " />
       ) : (
         <table>
+          <thead>
+            <tr>
+              <th>Hero</th>
+              <th className="n">Win rate</th>
+              <th className="n">Matches</th>
+              <th className="n" aria-label="Open build" />
+            </tr>
+          </thead>
           <tbody>
-            {top.map((r) => (
-              <tr key={r.hero_id} className="clickable" onClick={() => onOpenBuilds({ heroId: r.hero_id, enemyIds: [], allyIds: [] })}>
-                <td>
-                  <span className="inline">
-                    <HeroIcon hero={heroById.get(r.hero_id)} size={26} />
-                    <span className="ellipsis">{heroById.get(r.hero_id)?.name}</span>
-                  </span>
-                </td>
-                <td className="n">
-                  <WinRate rate={r.wins / r.matches} digits={1} />
-                </td>
-                <td className="n">
-                  <Sample n={r.matches} />
-                </td>
-                <td className="n">
-                  <span className="small muted">Build ›</span>
-                </td>
-              </tr>
-            ))}
+            {top.map((r) => {
+              const open = () => onOpenBuilds({ heroId: r.hero_id, enemyIds: [], allyIds: [] });
+              return (
+                <tr key={r.hero_id} className="clickable" onClick={open}>
+                  <td>
+                    <button
+                      type="button"
+                      className="link inline"
+                    >
+                      <HeroIcon hero={heroById.get(r.hero_id)} size={26} />
+                      <span className="ellipsis">{heroById.get(r.hero_id)?.name}</span>
+                    </button>
+                  </td>
+                  <td className="n">
+                    <WinRate rate={r.wins / r.matches} digits={1} />
+                  </td>
+                  <td className="n">
+                    <Sample n={r.matches} />
+                  </td>
+                  <td className="n">
+                    <span className="small muted">Build ›</span>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

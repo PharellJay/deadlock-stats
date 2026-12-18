@@ -88,3 +88,5 @@ Details on structure, endpoints and limits (in German): [ARCHITECTURE.md](ARCHIT
 ## License
 
 GPL-3.0. Parts of the log parser come from [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0). The ported files name their origin in their header.
+
+The display font [Big Shoulders](https://github.com/xotypeco/big_shoulders) is under the SIL Open Font License 1.1 ([src/assets/fonts/OFL-BigShoulders.txt](src/assets/fonts/OFL-BigShoulders.txt)).

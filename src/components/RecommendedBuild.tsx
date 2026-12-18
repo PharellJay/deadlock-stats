@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { Hero } from "../lib/api";
-import { indexById, shopItems, useHeroById, useItems } from "../lib/assets";
+import { shopItemIndex, useHeroById, useItems } from "../lib/assets";
 import { buildCode, type GameBuild, type GameBuildCategory } from "../lib/buildCode";
 import {
   abilityCurrencyChanges,
@@ -15,7 +15,7 @@ import {
   type RecommendedBuild,
 } from "../lib/builds";
 import type { Filters } from "../lib/filters";
-import { compact, percent, signedPoints } from "../lib/format";
+import { aboutMinutes, compact, percent, signedPoints } from "../lib/format";
 import { AbilityIcon, buyTime, copyText, CopyIdButton, Delta, Empty, ErrorNote, HeroIcon, Icon, ImbueLine, ItemIcon, Sample, Skeleton, WinRate } from "./ui";
 
 type Props = {
@@ -33,8 +33,8 @@ function Entry({ e, heroById, counter, imbue }: { e: BuildEntry; heroById: Map<n
       <div className="build-item-text">
         <span className="item-name">{e.item.name}</span>
         <span className="item-stats">
-          {counter ? <Delta value={e.delta} /> : <WinRate rate={e.winRate} digits={1} />}
-          {e.matches > 0 && <Sample n={e.matches} />}
+          {counter ? <Delta value={e.delta} /> : <WinRate rate={e.winRate} digits={1} tone={false} />}
+          {e.matches > 0 && <Sample n={e.matches} unit="buys" />}
         </span>
         {(shown.length > 0 || (!counter && (e.phase || e.avgBuyS != null))) && (
           <span className="item-stats">
@@ -114,17 +114,20 @@ export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Pr
         </div>
       ))}
     </div>
-    <p className="build-legend">
-      Per item: win rate, purchases behind it, average buy time. Counter: points above the item's usual win rate, and the enemies it
-      does best against. If ahead: items that win more than others of their price when bought before 10 minutes.
-    </p>
+    <details className="why build-legend">
+      <summary>How to read this</summary>
+      <p>
+        Per item: win rate, purchases behind it, average buy time. Counter: points above the item's usual win rate, and the enemies it
+        does best against. If ahead: items that win more than others of their price when bought before 10 minutes.
+      </p>
+    </details>
     </>
   );
 }
 
 
 const winRate = (rate: number) => `${percent(rate)} WR`;
-const minutes = (s: number | null) => (s == null ? null : `~${Math.max(1, Math.round(s / 60))} min`);
+const minutes = (s: number | null) => (s == null ? null : aboutMinutes(s));
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
 /** The recommendation as an in-game build, with the numbers as item notes. */
@@ -247,27 +250,50 @@ export function CopyBuildButton({
   );
 }
 
-/** The copy button with the two steps that paste it in game. */
-export function BuildImport({ heroId, enemyIds, filters }: Omit<Props, "heroById">) {
+/**
+ * How the copied build gets into the game. With the build loader installed it loads itself,
+ * so the paste steps fold away.
+ */
+export function UseInGame({ modInstalled }: { modInstalled: boolean }) {
+  const steps = (
+    <ol className="paste-steps">
+      <li>
+        Copy the build with the button at the top, then open the shop (B) › <strong>Browse builds</strong> ›{" "}
+        <strong>Create new build</strong>.
+      </li>
+      <li>
+        Click <strong>Paste</strong> in the build editor and save.
+      </li>
+    </ol>
+  );
   return (
-    <div className="stack">
-      <CopyBuildButton heroId={heroId} enemyIds={enemyIds} filters={filters} />
-      <ol className="paste-steps">
-        <li>
-          In Deadlock open the shop (B), then <strong>Browse builds</strong> › <strong>Create new build</strong>.
-        </li>
-        <li>
-          Click <strong>Paste</strong> in the build editor and save.
-        </li>
-      </ol>
-      <p className="card-intro" style={{ margin: 0 }}>
-        Quicker: install the build loader under Settings. Its <strong>Load Statlock build</strong> button in the shop does both steps, and
-        in a match it loads the build on its own.
-      </p>
-      <p className="card-intro" style={{ margin: 0 }}>
-        The build arrives with the sections Lane, Mid game, Late game, Counter and Optional, each item with its numbers as a note,
-        plus the skill order.
-      </p>
+    <div className="stack tight">
+      {modInstalled ? (
+        <>
+          <p className="status live" style={{ margin: 0 }}>
+            <span className="status-dot" />
+            The build loader is installed: in a match it loads this build on its own.
+          </p>
+          <details className="why">
+            <summary>Load it by hand</summary>
+            <p>
+              Click <strong>Load Statlock build</strong> in the shop, or paste it:
+            </p>
+            {steps}
+          </details>
+        </>
+      ) : (
+        <>
+          {steps}
+          <p className="card-intro" style={{ margin: 0 }}>
+            Quicker: the build loader under Settings adds a <strong>Load Statlock build</strong> button to the shop.
+          </p>
+        </>
+      )}
+      <details className="why">
+        <summary>What arrives in game</summary>
+        <p>The sections Lane, Mid game, Late game, Counter and Optional, each item with its numbers as a note, plus the skill order.</p>
+      </details>
     </div>
   );
 }
@@ -277,14 +303,13 @@ export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroBy
   const { build } = useRecommendedBuild(heroId, enemyIds, filters);
   const { closest, isPending, error } = useClosestBuilds(heroId, build);
   const items = useItems();
-  const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
+  const itemById = shopItemIndex(items.data);
   const wanted = useMemo(() => recommendedIds(build), [build]);
 
   return (
     <div className="stack">
       <p className="card-intro" style={{ margin: 0 }}>
-        Prefer a published build? These cover most of the recommendation; search the ID in game under <strong>Browse builds</strong>.
-        Faded items are not part of the recommendation.
+        Search the ID in game under <strong>Browse builds</strong>. Faded items are not in the recommendation.
       </p>
       {isPending || !build ? (
         <Skeleton rows={2} height={92} />
@@ -409,9 +434,10 @@ export function AbilityOrderGrid({ order, summary, footnote }: { order: AbilityO
           ))}
       </div>
       {footnote && (
-        <p className="card-intro" style={{ margin: 0 }}>
-          {footnote}
-        </p>
+        <details className="why">
+          <summary>How to read this</summary>
+          <p>{footnote}</p>
+        </details>
       )}
     </div>
   );
@@ -421,7 +447,7 @@ function stepTitle(s: AbilityOrder["steps"][number], fromStats: boolean) {
   const parts = [
     s.level === 0 ? "Unlock" : `Upgrade ${s.level}`,
     s.pickShare != null ? `${Math.round(s.pickShare * 100)}% of players pick this here` : fromStats ? "finishes the abilities already started" : null,
-    s.avgTimeS != null ? `~${Math.max(1, Math.round(s.avgTimeS / 60))} min` : null,
+    s.avgTimeS != null ? aboutMinutes(s.avgTimeS) : null,
   ];
   return parts.filter(Boolean).join(" · ");
 }

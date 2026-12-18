@@ -2,12 +2,20 @@ import { useState, type ReactNode } from "react";
 import type { Hero, Item, Rank } from "../lib/api";
 import { call } from "../lib/api";
 import { rankImage, rankLabel } from "../lib/assets";
-import { compact, duration, errorText, percent } from "../lib/format";
+import { compact, count, duration, errorText, percent } from "../lib/format";
 
 export function HeroIcon({ hero, size = 28, title }: { hero: Hero | undefined; size?: number; title?: string }) {
-  const src = hero?.images.icon_image_small ?? undefined;
+  const src = hero?.images.icon_image_small_webp ?? hero?.images.icon_image_small ?? undefined;
   return src ? (
-    <img className="hero-icon" style={{ width: size, height: size }} src={src} alt={hero?.name ?? ""} title={title ?? hero?.name} />
+    <img
+      className="hero-icon"
+      style={{ width: size, height: size }}
+      src={src}
+      alt={hero?.name ?? ""}
+      title={title ?? hero?.name}
+      loading="lazy"
+      decoding="async"
+    />
   ) : (
     <span className="hero-icon" style={{ width: size, height: size }} />
   );
@@ -15,9 +23,17 @@ export function HeroIcon({ hero, size = 28, title }: { hero: Hero | undefined; s
 
 /** Tall hero portrait as used in the in-game scoreboard. */
 export function HeroPortrait({ hero, height = 52 }: { hero: Hero | undefined; height?: number }) {
-  const src = hero?.images.icon_hero_card ?? hero?.images.icon_image_small ?? undefined;
+  const src = hero?.images.icon_hero_card_webp ?? hero?.images.icon_hero_card ?? hero?.images.icon_image_small ?? undefined;
   return src ? (
-    <img className="hero-portrait" style={{ height, width: Math.round(height * 0.78) }} src={src} alt={hero?.name ?? ""} title={hero?.name} />
+    <img
+      className="hero-portrait"
+      style={{ height, width: Math.round(height * 0.78) }}
+      src={src}
+      alt={hero?.name ?? ""}
+      title={hero?.name}
+      loading="lazy"
+      decoding="async"
+    />
   ) : (
     <span className="hero-portrait" style={{ height, width: Math.round(height * 0.78) }} />
   );
@@ -30,7 +46,7 @@ export function ItemIcon({ item, size = 34, children }: { item: Item | undefined
   const src = art ?? item?.image;
   return (
     <span className={`item-tile slot-${slot}${art ? " art" : ""}`} style={{ width: size, height: size }} title={title}>
-      {src && <img src={src} alt={item?.name ?? ""} loading="lazy" />}
+      {src && <img src={src} alt={item?.name ?? ""} loading="lazy" decoding="async" />}
       {children}
     </span>
   );
@@ -39,7 +55,7 @@ export function ItemIcon({ item, size = 34, children }: { item: Item | undefined
 export function AbilityIcon({ ability, size = 28 }: { ability: Item; size?: number }) {
   return (
     <span className="ability-icon" style={{ width: size, height: size }} title={ability.name ?? ""}>
-      {ability.image && <img src={ability.image} alt={ability.name ?? ""} />}
+      {ability.image && <img src={ability.image} alt={ability.name ?? ""} loading="lazy" decoding="async" />}
     </span>
   );
 }
@@ -61,7 +77,7 @@ export function RankBadge({ ranks, badge, size = 26, label }: { ranks: Rank[] | 
   const text = rankLabel(ranks, badge);
   return (
     <span className="inline" title={text}>
-      {src && <img className="rank-icon" style={{ width: size, height: size }} src={src} alt="" />}
+      {src && <img className="rank-icon" style={{ width: size, height: size }} src={src} alt="" decoding="async" />}
       {label && <span>{text}</span>}
     </span>
   );
@@ -172,9 +188,10 @@ export function ErrorNote({ error, prefix }: { error: unknown; prefix?: string }
   );
 }
 
-export function Note({ children, tone = "info" }: { children: ReactNode; tone?: "info" | "warn" }) {
+/** A notice. `plain` drops the box, for notices that sit inside a card. */
+export function Note({ children, tone = "info", plain }: { children: ReactNode; tone?: "info" | "warn"; plain?: boolean }) {
   return (
-    <div className={`note ${tone}`}>
+    <div className={`note ${tone}${plain ? " plain" : ""}`}>
       <Icon name={tone === "warn" ? "alert" : "info"} size={15} />
       <div>{children}</div>
     </div>
@@ -244,15 +261,28 @@ export function CopyIdButton({ id, label }: { id: number; label?: string }) {
   );
 }
 
-export function WinRate({ rate, digits = 0 }: { rate: number | null | undefined; digits?: number }) {
+/** Within a point of 50% a win rate says nothing either way, so it stays uncoloured. */
+const NEUTRAL_RATE = 0.01;
+/** Deltas below half a point are noise. */
+const NEUTRAL_DELTA = 0.005;
+
+export function toneOf(value: number, neutral: number): "" | "good" | "bad" {
+  return Math.abs(value) < neutral ? "" : value > 0 ? "good" : "bad";
+}
+
+/**
+ * A win rate. `tone={false}` keeps it uncoloured where another number carries the decision,
+ * such as the points above an item's usual win rate.
+ */
+export function WinRate({ rate, digits = 0, tone = true }: { rate: number | null | undefined; digits?: number; tone?: boolean }) {
   if (rate == null || Number.isNaN(rate)) return <span className="muted">–</span>;
-  return <span className={`num ${rate >= 0.5 ? "good" : "bad"}`}>{(rate * 100).toFixed(digits)}%</span>;
+  return <span className={`num ${tone ? toneOf(rate - 0.5, NEUTRAL_RATE) : ""}`}>{(rate * 100).toFixed(digits)}%</span>;
 }
 
 /** Sample size next to a rate, so a number never shows without its weight. */
 export function Sample({ n, unit = "" }: { n: number; unit?: string }) {
   return (
-    <span className="sample num" title={`${n.toLocaleString("en-US")}${unit ? ` ${unit}` : ""}`}>
+    <span className="sample num" title={`${count(n)}${unit ? ` ${unit}` : ""}`}>
       {compact(n)}
       {unit && ` ${unit}`}
     </span>
@@ -262,7 +292,7 @@ export function Sample({ n, unit = "" }: { n: number; unit?: string }) {
 export function Delta({ value }: { value: number }) {
   const pp = value * 100;
   return (
-    <span className={`num ${pp >= 0 ? "good" : "bad"}`}>
+    <span className={`num ${toneOf(value, NEUTRAL_DELTA)}`}>
       {pp >= 0 ? "+" : "−"}
       {Math.abs(pp).toFixed(1)}
     </span>

@@ -1,28 +1,14 @@
-import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { call, type SettingsView } from "../lib/api";
+import { useLayoutEffect, useRef, useState } from "react";
 import { CompactBuild } from "../components/RecommendedBuild";
 import { HeroIcon, Icon, LogoMark } from "../components/ui";
 import { useCurrentHero } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
 import { useMatchTeams } from "../lib/enemies";
-import { expectedPlayers, isMatchPhase, useGameState, useLiveRoster } from "../lib/live";
+import { expectedPlayers, isMatchPhase, useGameState, useLiveRoster, useSettingsView, useTauriEvent } from "../lib/live";
 import { RosterStatus, RosterView } from "./RosterView";
 
 const WIDTH = 400;
-
-/** Listens to an event the Rust side sends to this window. */
-function useOverlayEvent<T>(event: string, handle: (payload: T) => void) {
-  const latest = useRef(handle);
-  latest.current = handle;
-  useEffect(() => {
-    const stop = listen<T>(event, (e) => latest.current(e.payload));
-    return () => {
-      stop.then((unlisten) => unlisten());
-    };
-  }, [event]);
-}
 
 /**
  * Borderless always-on-top window over the game (borderless windowed mode only). It never
@@ -41,15 +27,11 @@ export function OverlayPage() {
   const expected = expectedPlayers(game);
   const [folded, setFolded] = useState(false);
   const [cursorFree, setCursorFree] = useState(false);
-  const [keys, setKeys] = useState<{ fold: string; cursor: string }>({ fold: "", cursor: "" });
+  const settings = useSettingsView();
+  const keys = { fold: settings?.hotkeyOverlay ?? "", cursor: settings?.hotkeyCursor ?? "" };
 
-  useEffect(() => {
-    call<SettingsView>("get_settings")
-      .then((v) => setKeys({ fold: v.hotkeyOverlay, cursor: v.hotkeyCursor }))
-      .catch(() => {});
-  }, []);
-  useOverlayEvent<null>("overlay-fold", () => setFolded((f) => !f));
-  useOverlayEvent<boolean>("overlay-cursor", setCursorFree);
+  useTauriEvent<null>("overlay-fold", () => setFolded((f) => !f));
+  useTauriEvent<boolean>("overlay-cursor", setCursorFree);
 
   useLayoutEffect(() => {
     const el = root.current;

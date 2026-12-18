@@ -5,9 +5,11 @@ import { apiGet, heroSchema, itemSchema, rankSchema, type Hero, type Item, type 
 
 const DAY = 24 * 60 * 60 * 1000;
 
-// Module level, so TanStack Query does not run it again on every render.
+// Module level, so TanStack Query does not run it again on every render. Sorted by name for every picker.
 const playableHeroes = (heroes: Hero[]) =>
-  heroes.filter((h) => h.player_selectable !== false && !h.disabled && !h.in_development);
+  heroes
+    .filter((h) => h.player_selectable !== false && !h.disabled && !h.in_development)
+    .sort((a, b) => a.name.localeCompare(b.name));
 
 export function useHeroes() {
   return useQuery({
@@ -38,6 +40,20 @@ export function indexById<T extends { id: number }>(rows: T[] | undefined): Map<
   return new Map((rows ?? []).map((row) => [row.id, row]));
 }
 
+const NO_ITEMS = new Map<number, Item>();
+const shopIndexes = new WeakMap<Item[], Map<number, Item>>();
+
+/** The shop items by id, built once per item list however many hooks ask for it. */
+export function shopItemIndex(items: Item[] | undefined): Map<number, Item> {
+  if (!items) return NO_ITEMS;
+  let index = shopIndexes.get(items);
+  if (!index) {
+    index = indexById(shopItems(items));
+    shopIndexes.set(items, index);
+  }
+  return index;
+}
+
 /** The playable heroes by id. */
 export function useHeroById(): Map<number, Hero> {
   const heroes = useHeroes();
@@ -57,19 +73,33 @@ export function useCurrentHero(game: { heroKey: string | null } | null): Hero | 
  */
 export function heroByCodename(heroes: Hero[] | undefined, key: string | null): Hero | undefined {
   if (!heroes || !key) return undefined;
-  const byClass = new Map(heroes.map((h) => [h.class_name.toLowerCase(), h]));
-  const byFolder = new Map<string, Hero>();
-  for (const h of heroes) {
-    const folder = modelFolder(h);
-    if (folder) byFolder.set(folder, h);
-  }
+  const { byClass, byFolder, byName } = lookupOf(heroes);
   const parts = key.toLowerCase().split("_");
   for (let i = parts.length; i > 0; i--) {
     const name = parts.slice(0, i).join("_");
     const hero = byClass.get(`hero_${name}`) ?? byFolder.get(name);
     if (hero) return hero;
   }
-  return heroes.find((h) => h.name.toLowerCase() === key.toLowerCase());
+  return byName.get(key.toLowerCase());
+}
+
+type HeroLookup = { byClass: Map<string, Hero>; byFolder: Map<string, Hero>; byName: Map<string, Hero> };
+const lookups = new WeakMap<Hero[], HeroLookup>();
+
+/** Class name, model folder and display name maps, built once per hero list. */
+function lookupOf(heroes: Hero[]): HeroLookup {
+  let lookup = lookups.get(heroes);
+  if (!lookup) {
+    lookup = { byClass: new Map(), byFolder: new Map(), byName: new Map() };
+    for (const h of heroes) {
+      lookup.byClass.set(h.class_name.toLowerCase(), h);
+      lookup.byName.set(h.name.toLowerCase(), h);
+      const folder = modelFolder(h);
+      if (folder) lookup.byFolder.set(folder, h);
+    }
+    lookups.set(heroes, lookup);
+  }
+  return lookup;
 }
 
 /**
@@ -78,9 +108,10 @@ export function heroByCodename(heroes: Hero[] | undefined, key: string | null): 
  * the first one among the playable heroes wins.
  */
 export function heroByName(heroes: Hero[] | undefined, name: string): Hero | undefined {
+  if (!heroes) return undefined;
+  const { byName } = lookupOf(heroes);
   for (const option of name.split("|")) {
-    const key = option.trim().toLowerCase();
-    const hero = heroes?.find((h) => h.name.toLowerCase() === key);
+    const hero = byName.get(option.trim().toLowerCase());
     if (hero) return hero;
   }
   return undefined;

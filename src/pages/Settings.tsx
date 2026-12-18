@@ -1,7 +1,9 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import { call, type LaunchStatus, type SettingsView } from "../lib/api";
 import { ErrorNote, Note, PageHeader, Panel } from "../components/ui";
 import { errorText } from "../lib/format";
+import { modPresent, settingsViewKey, useSettingsQuery } from "../lib/live";
 import { checkForUpdate, installUpdate, useUpdateState } from "../lib/updater";
 import { getVersion } from "@tauri-apps/api/app";
 
@@ -39,14 +41,13 @@ export function BuildLoaderPanel(props: PanelProps) {
   const { view } = props;
   const { busy, run } = useRun(props);
   const mod = view?.buildMod;
-  const installed = mod?.state === "installed" || mod?.state === "outdated";
+  const installed = modPresent(view);
   const tag = mod ? modTag[mod.state] : null;
   return (
     <Panel title="Load builds in game" aside={tag && <span className={`tag ${tag.cls}`}>{tag.text}</span>}>
       <div className="stack">
         <p className="card-intro" style={{ margin: 0 }}>
-          A small mod that adds a <strong>Load Statlock build</strong> button to the shop in Deadlock. It loads the build Statlock picked
-          for your match into your Statlock build for that hero. Older Statlock builds of the hero are deleted, so each hero keeps one.
+          A small mod that adds a <strong>Load Statlock build</strong> button to the shop in Deadlock.
         </p>
         <div className="row">
           {mod?.state !== "installed" && (
@@ -60,11 +61,18 @@ export function BuildLoaderPanel(props: PanelProps) {
             </button>
           )}
         </div>
-        <p className="muted small" style={{ margin: 0 }}>
-          Writes one file{mod?.file ? <>, <code>{mod.file}</code>,</> : ""} to <code>game/citadel/addons</code>. Deadlock picks it up the
-          next time it starts. When Statlock brings a new version, it replaces the file by itself while Deadlock is closed. To
-          remove it, close Deadlock first.
-        </p>
+        <details className="why">
+          <summary>What it changes</summary>
+          <p>
+            Writes one file{mod?.file ? <>, <code>{mod.file}</code>,</> : ""} to <code>game/citadel/addons</code>. Deadlock picks it up
+            the next time it starts. When Statlock brings a new version, it replaces the file by itself while Deadlock is closed. To
+            remove it, close Deadlock first.
+          </p>
+          <p>
+            The button loads the build Statlock picked for your match into your Statlock build for that hero. Older Statlock builds of
+            the hero are deleted, so each hero keeps one.
+          </p>
+        </details>
         <label className="check">
           <input
             type="checkbox"
@@ -75,13 +83,18 @@ export function BuildLoaderPanel(props: PanelProps) {
           <span>
             Load the build automatically in every match
             <span className="muted small" style={{ display: "block" }}>
-              When you open the shop, the mod loads the build against the enemy team. It reads the enemy heroes from the game's
-              top bar at match start, so the counters are in before your first purchase; if the shop opens before the build is
-              ready, it waits a few seconds and says so next to its button. The game only takes builds from the clipboard, so
-              Statlock borrows it for about a second and then puts back what you had copied.
+              When you open the shop, the build against the enemy team is already there.
             </span>
           </span>
         </label>
+        <details className="why">
+          <summary>How it works</summary>
+          <p>
+            The mod reads the enemy heroes from the game's top bar at match start, so the counters are in before your first purchase.
+            If the shop opens before the build is ready, it waits a few seconds and says so next to its button. The game only takes
+            builds from the clipboard, so Statlock borrows it for about a second and then puts back what you had copied.
+          </p>
+        </details>
       </div>
     </Panel>
   );
@@ -184,8 +197,7 @@ export function CondebugPanel({ view }: { view: SettingsView | null }) {
     <Panel title="Launch option -condebug" aside={tag}>
       <div className="stack">
         <p className="card-intro" style={{ margin: 0 }}>
-          Without this option Deadlock writes no console.log and the Live page stays empty. Set in Steam, it works however you start
-          the game. The Deadlock Mod Manager adds it only when you start the game with its Play button.
+          Without it Deadlock writes no console.log, and the Live page stays empty.
         </p>
         {status?.options != null && (
           <p className="muted small" style={{ margin: 0 }}>
@@ -229,25 +241,33 @@ export function CondebugPanel({ view }: { view: SettingsView | null }) {
             Statlock found no Steam settings with Deadlock in them. Start Deadlock once from Steam, or set the option by hand.
           </p>
         )}
-        <p className="muted small" style={{ margin: 0 }}>
-          Statlock changes only Deadlock&apos;s launch options in Steam&apos;s <code>localconfig.vdf</code> and keeps a copy of the file
-          first. By hand: Steam › Library › right-click Deadlock › Properties › Launch Options, add <code>-condebug</code>, then restart
-          Deadlock.
-        </p>
+        <details className="why">
+          <summary>What it changes, and how to do it by hand</summary>
+          <p>
+            Set in Steam, it works however you start the game; the Deadlock Mod Manager adds it only when you start the game with its
+            Play button. Statlock changes only Deadlock&apos;s launch options in Steam&apos;s <code>localconfig.vdf</code> and keeps a
+            copy of the file first.
+          </p>
+          <p>
+            By hand: Steam › Library › right-click Deadlock › Properties › Launch Options, add <code>-condebug</code>, then restart
+            Deadlock.
+          </p>
+        </details>
       </div>
     </Panel>
   );
 }
 
-/** A settings panel with one checkbox that calls `command` with `{ enabled }`. */
+/** A settings panel with one checkbox that calls `command` with `{ enabled }`; `details` folds away. */
 function TogglePanel({
   title,
   label,
   hint,
+  details,
   checked,
   command,
   ...props
-}: PanelProps & { title: string; label: string; hint: string; checked: boolean | undefined; command: string }) {
+}: PanelProps & { title: string; label: string; hint: string; details?: string; checked: boolean | undefined; command: string }) {
   const { busy, run } = useRun(props);
   return (
     <Panel title={title}>
@@ -265,6 +285,12 @@ function TogglePanel({
           </span>
         </span>
       </label>
+      {details && (
+        <details className="why" style={{ marginTop: 8 }}>
+          <summary>Details</summary>
+          <p>{details}</p>
+        </details>
+      )}
     </Panel>
   );
 }
@@ -291,10 +317,7 @@ function UpdatePanel() {
               : "Statlock looks for a new version shortly after it starts and every six hours.";
   return (
     <Panel title="Updates" aside={version && <span className="num">v{version}</span>}>
-      <p className="card-intro">
-        New versions come from the project's GitHub releases and are signed, so Statlock only installs what the Statlock team published.
-        Installing restarts Statlock.
-      </p>
+      <p className="card-intro">Signed releases from the project's GitHub page. Installing restarts Statlock.</p>
       <p className={`small${update.phase === "error" ? " bad" : ""}`} role="status" style={{ margin: "0 0 10px" }}>
         {line}
       </p>
@@ -332,7 +355,8 @@ export function OverlayPanel(props: PanelProps) {
       {...props}
       title="Overlay in the match"
       label="Open the overlay when a match starts"
-      hint="In a match it is only visible while Deadlock is in front, so it goes away when you tab out. It closes after the match unless you opened it yourself on Live. It only takes focus from the game while the cursor is free (see the hotkeys) and needs borderless window mode."
+      hint="Visible only while Deadlock is in front. Needs borderless window mode."
+      details="It goes away when you tab out and closes after the match, unless you opened it yourself on Live. It only takes focus from the game while the cursor is free (see the hotkeys)."
       checked={props.view?.autoOverlay ?? true}
       command="set_auto_overlay"
     />
@@ -352,7 +376,7 @@ function comboOf(e: KeyboardEvent): string | null {
   return [...mods, key].join("+");
 }
 
-/** One hotkey: click, press the keys; Esc cancels, Off turns it off. */
+/** One hotkey: click, press the keys; Esc cancels, "Turn off" removes it. */
 function HotkeyRow({
   label,
   hint,
@@ -400,13 +424,13 @@ function HotkeyRow({
         onClick={() => setListening(true)}
         onKeyDown={onKeyDown}
         onBlur={() => setListening(false)}
-        aria-label={`${label}: ${combo || "off"}. Click and press new keys.`}
+        aria-label={`${label}: ${combo || "not set"}. Click and press new keys.`}
       >
-        {listening ? "Press keys …" : combo || "Off"}
+        {listening ? "Press keys …" : combo || "Not set"}
       </button>
       {combo && (
-        <button type="button" className="btn tiny" disabled={disabled || busy} onClick={() => onSet(which, "")}>
-          Off
+        <button type="button" className="btn tiny ghost" disabled={disabled || busy} onClick={() => onSet(which, "")}>
+          Turn off
         </button>
       )}
     </div>
@@ -436,7 +460,7 @@ export function OverlayHotkeysPanel(props: PanelProps) {
         />
         <HotkeyRow
           label="Free the mouse cursor"
-          hint="Brings the overlay to the front so you can click it; press again or click into the game to play on. The game runs at its background frame rate meanwhile."
+          hint="Brings the overlay to the front so you can click it; press again to play on. The game runs at its background frame rate meanwhile."
           which="cursor"
           combo={view?.hotkeyCursor ?? ""}
           error={errorOf(2)}
@@ -455,25 +479,25 @@ export function ReportPanel(props: PanelProps) {
       {...props}
       title="Show your own matches sooner"
       label="Report the match ID to deadlock-api.com after each match"
-      hint="Otherwise deadlock-api.com picks up matches with a delay of up to a day. Asking for an unknown match queues it there. Only the match ID from console.log is sent."
+      hint="Your matches show up within minutes instead of up to a day. Only the match ID is sent."
+      details="Asking deadlock-api.com for a match it does not know yet queues it there. Only the match ID from console.log is sent, nothing else."
       checked={props.view?.reportMatches ?? true}
       command="set_report_matches"
     />
   );
 }
 
-/** The settings as the Rust side reports them, loaded once. */
-export function useSettingsView() {
-  const [view, setView] = useState<SettingsView | null>(null);
+/** The settings view for the panels: the shared query, and an error line for the last command. */
+export function useSettingsPanel() {
+  const client = useQueryClient();
+  const settings = useSettingsQuery();
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    call<SettingsView>("get_settings").then(setView, (e) => setError(errorText(e)));
-  }, []);
-  return { view, setView, error, setError };
+  const setView = useCallback((v: SettingsView) => client.setQueryData(settingsViewKey, v), [client]);
+  return { view: settings.data ?? null, setView, error: error ?? (settings.error ? errorText(settings.error) : null), setError };
 }
 
 export function SettingsPage() {
-  const { view, setView, error, setError } = useSettingsView();
+  const { view, setView, error, setError } = useSettingsPanel();
   const props = { view, onView: setView, onError: setError };
 
   return (
@@ -501,8 +525,8 @@ export function SettingsPage() {
 
           <Panel title="API key" aside={view?.apiKeySet ? <span className="tag ok">set</span> : <span className="tag">not set</span>}>
             <p className="card-intro" style={{ margin: 0 }}>
-              Optional. Without a key the Deadlock API allows 6 live lookups per hour and IP. A key is only read from the environment
-              variable <code>DEADLOCK_API_KEY</code> and never stored. Restart Statlock afterwards.
+              Optional: without one, the Deadlock API allows 6 live lookups per hour. Set the environment variable{" "}
+              <code>DEADLOCK_API_KEY</code> and restart Statlock; the key is never stored.
             </p>
           </Panel>
 

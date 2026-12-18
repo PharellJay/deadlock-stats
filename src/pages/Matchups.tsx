@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { FilterBar } from "../components/FilterBar";
-import { Delta, Empty, ErrorNote, HeroIcon, Note, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
+import { filterHeroes, HeroGrid, HeroSearch, HeroSlots, toggleCapped } from "../components/HeroSearch";
+import { Delta, Empty, ErrorNote, HeroIcon, Note, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import type { Hero } from "../lib/api";
 import { useHeroById, useHeroes } from "../lib/assets";
 import { rankCounterPicks, type CounterPick, type Pairing } from "../lib/counterPick";
 import { useCounters, useHeroStats, useSynergies, type Filters } from "../lib/filters";
-import { percent } from "../lib/format";
+import { count, percent } from "../lib/format";
 import type { BuildPreset } from "./Live";
 
 type Mode = "enemy" | "ally";
@@ -28,12 +29,14 @@ export function MatchupsPage({
 }) {
   const heroes = useHeroes();
   const heroById = useHeroById();
-  const sorted = useMemo(() => (heroes.data ?? []).slice().sort((a, b) => a.name.localeCompare(b.name)), [heroes.data]);
+  const sorted = heroes.data ?? [];
   const [enemyIds, setEnemyIds] = useState<number[]>([]);
   const [allyIds, setAllyIds] = useState<number[]>([]);
   const [mode, setMode] = useState<Mode>("enemy");
   const [gridOpen, setGridOpen] = useState(true);
   const [all, setAll] = useState(false);
+  const [search, setSearch] = useState("");
+  const listed = useMemo(() => filterHeroes(sorted, search), [sorted, search]);
 
   const stats = useHeroStats(filters);
   const counters = useCounters(filters);
@@ -54,24 +57,10 @@ export function MatchupsPage({
   const pick = (id: number) => {
     const [list, setList, max, other] =
       mode === "enemy" ? [enemyIds, setEnemyIds, MAX_ENEMIES, allyIds] : [allyIds, setAllyIds, MAX_ALLIES, enemyIds];
+    setSearch("");
     if (other.includes(id)) return;
-    setList(list.includes(id) ? list.filter((x) => x !== id) : list.length >= max ? list : [...list, id]);
+    setList(toggleCapped(list, id, max));
   };
-  const slots = (ids: number[], max: number, onRemove: (id: number) => void) => (
-    <div className="slots">
-      {Array.from({ length: max }, (_, i) => {
-        const id = ids[i];
-        return id != null ? (
-          <button key={i} type="button" className="slot filled" title={`Remove ${heroById.get(id)?.name ?? ""}`} onClick={() => onRemove(id)}>
-            <HeroIcon hero={heroById.get(id)} size={36} />
-          </button>
-        ) : (
-          <span key={i} className="slot" />
-        );
-      })}
-    </div>
-  );
-
   const pending = stats.isPending || counters.isPending || (allyIds.length > 0 && synergies.isPending);
   const error = stats.error ?? counters.error ?? (allyIds.length > 0 ? synergies.error : null);
   const shown = all ? picks : picks.slice(0, TOP);
@@ -95,7 +84,7 @@ export function MatchupsPage({
             >
               Enemies <span className="num muted">{enemyIds.length}/{MAX_ENEMIES}</span>
             </button>
-            {slots(enemyIds, MAX_ENEMIES, (id) => setEnemyIds((l) => l.filter((x) => x !== id)))}
+            <HeroSlots ids={enemyIds} max={MAX_ENEMIES} heroById={heroById} onRemove={(id) => setEnemyIds((l) => l.filter((x) => x !== id))} />
             <button
               type="button"
               className={`picker-target ally${gridOpen && mode === "ally" ? " active" : ""}`}
@@ -104,7 +93,7 @@ export function MatchupsPage({
             >
               Your team <span className="num muted">{allyIds.length}/{MAX_ALLIES}</span>
             </button>
-            {slots(allyIds, MAX_ALLIES, (id) => setAllyIds((l) => l.filter((x) => x !== id)))}
+            <HeroSlots ids={allyIds} max={MAX_ALLIES} heroById={heroById} onRemove={(id) => setAllyIds((l) => l.filter((x) => x !== id))} />
             {(enemyIds.length > 0 || allyIds.length > 0) && (
               <button
                 type="button"
@@ -125,31 +114,27 @@ export function MatchupsPage({
             )}
           </div>
           {gridOpen && (
-            <div className="hero-grid" role="listbox" aria-label={mode === "enemy" ? "Pick enemies" : "Pick your teammates"}>
-              {sorted.map((h) => {
-                const state = enemyIds.includes(h.id) ? "enemy" : allyIds.includes(h.id) ? "ally" : "";
-                return (
-                  <button
-                    key={h.id}
-                    type="button"
-                    role="option"
-                    className={`hero-pick ${state}`}
-                    title={h.name}
-                    aria-label={h.name}
-                    aria-selected={state !== ""}
-                    onClick={() => pick(h.id)}
-                  >
-                    <HeroIcon hero={h} size={38} />
-                  </button>
-                );
-              })}
-            </div>
+            <HeroSearch
+              value={search}
+              onChange={setSearch}
+              onEnter={() => listed[0] && pick(listed[0].id)}
+              placeholder={mode === "enemy" ? "Type an enemy's hero" : "Type a teammate's hero"}
+            />
+          )}
+          {gridOpen && (
+            <HeroGrid
+              heroes={listed}
+              search={search}
+              label={mode === "enemy" ? "Pick enemies" : "Pick your teammates"}
+              stateOf={(id) => (enemyIds.includes(id) ? "enemy" : allyIds.includes(id) ? "ally" : "")}
+              onPick={pick}
+            />
           )}
         </div>
       </Panel>
 
       {enemyIds.length === 0 && allyIds.length === 0 ? (
-        <Note>Click the enemies above. The list then shows the heroes that win most against them, with each matchup on its own.</Note>
+        <Note plain>Pick the enemies above. The heroes that win most against them show up here, with each matchup on its own.</Note>
       ) : pending ? (
         <Skeleton rows={8} height={44} />
       ) : error ? (
@@ -158,16 +143,21 @@ export function MatchupsPage({
         <Empty>No hero has enough matches in this period and rank range. Widen the filters above.</Empty>
       ) : (
         <Panel title="Best picks" aside={<span>{picks.length} heroes</span>} flush>
-          <p className="card-intro" style={{ padding: "0 16px" }}>
-            Expected win rate: the hero's usual win rate, moved by each matchup. Matchups with few matches count less, so a lucky
-            handful of games does not top the list. Click a hero for its build against this team.
-          </p>
+          <details className="why" style={{ padding: "0 16px 8px" }}>
+            <summary>How heroes are ranked</summary>
+            <p>
+              Expected win rate: the hero's usual win rate, moved by each matchup. Matchups with few matches count less, so a lucky
+              handful of games does not top the list. Faded matchups have fewer than {FEW} matches. Click a hero for its build against
+              this team.
+            </p>
+          </details>
           <table className="table-tight counter-table">
             <thead>
               <tr>
                 <th>Hero</th>
                 <th className="n">Expected</th>
                 <th className="n">vs usual</th>
+                <th className="n" title="Matches in the matchups below">Matches</th>
                 {enemyIds.length > 0 && <th>Against</th>}
                 {allyIds.length > 0 && <th>With</th>}
               </tr>
@@ -221,10 +211,13 @@ function PickRow({
         </button>
       </td>
       <td className="n strong">
-        <WinRate rate={pick.expected} digits={1} />
+        <WinRate rate={pick.expected} digits={1} tone={false} />
       </td>
-      <td className="n" title={`Usually ${percent(pick.base)} over ${pick.baseMatches.toLocaleString("en-US")} matches`}>
+      <td className="n" title={`Usually ${percent(pick.base)} over ${count(pick.baseMatches)} matches`}>
         <Delta value={pick.expected - pick.base} />
+      </td>
+      <td className="n">
+        <Sample n={[...pick.vs, ...pick.with].reduce((n, p) => n + p.matches, 0)} />
       </td>
       {showVs && (
         <td>
@@ -254,7 +247,7 @@ function Pairings({ list, heroById, label }: { list: Pairing[]; heroById: Map<nu
             title={
               p.winRate == null
                 ? `${label} ${name}: no matches`
-                : `${label} ${name}: ${percent(p.winRate)} over ${p.matches.toLocaleString("en-US")} matches${few ? " (few, counts less)" : ""}`
+                : `${label} ${name}: ${percent(p.winRate)} over ${count(p.matches)} matches${few ? " (few, counts less)" : ""}`
             }
           >
             <HeroIcon hero={heroById.get(p.heroId)} size={22} title="" />

@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { FilterBar } from "../components/FilterBar";
-import { TierBoard, ViewSwitch, type TierId } from "../components/TierBoard";
+import { FEW_TIER_MATCHES, TierBoard, ViewSwitch, type TierId } from "../components/TierBoard";
 import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ItemIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import type { Hero, Item, ItemStatsRow } from "../lib/api";
-import { indexById, shopItems, useHeroById, useItems } from "../lib/assets";
+import { shopItemIndex, useHeroById, useItems } from "../lib/assets";
 import { itemStats, totalsBy } from "../lib/builds";
 import { filterParams, useHeroStats, type Filters } from "../lib/filters";
-import { compact, percent, signedPoints, wilsonLower } from "../lib/format";
+import { compact, count, percent, signedPoints, wilsonLower } from "../lib/format";
 
 const SLOTS = [
   { id: "all", label: "All" },
@@ -70,7 +70,7 @@ function useItemTable(filters: Filters) {
   });
 
   const rows = useMemo<ItemRow[]>(() => {
-    const itemById = indexById(shopItems(items.data));
+    const itemById = shopItemIndex(items.data);
     const known = (stats.data ?? []).filter((r) => itemById.has(r.item_id) && r.matches > 0);
     // Every player of every match once: the base for "bought in x% of games".
     const playerGames = (heroStats.data ?? []).reduce((sum, r) => sum + r.matches, 0);
@@ -152,7 +152,7 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
     <>
       <PageHeader
         title="Items"
-        subtitle="Item win rates over all heroes. Expensive items look strong because whoever affords them is often ahead already, so tiers compare each item with items of the same price."
+        subtitle="Items ranked against items of the same price, since whoever affords an expensive item is often ahead already."
         actions={<FilterBar filters={filters} onChange={onFilters} />}
       />
 
@@ -193,17 +193,11 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
           flush
         >
           {isPending ? (
-            <div style={{ padding: "8px 16px" }}>
-              <Skeleton rows={10} height={30} />
-            </div>
+            <Skeleton rows={10} height={30} />
           ) : error ? (
-            <div style={{ padding: "8px 16px" }}>
-              <ErrorNote error={error} prefix="Item stats could not be loaded. " />
-            </div>
+            <ErrorNote error={error} prefix="Item stats could not be loaded. " />
           ) : shownRows.length === 0 ? (
-            <div style={{ padding: "0 16px" }}>
-              <Empty>{rows.length ? "No item matches these filters." : "No matches in this period and rank range. Widen the filters above."}</Empty>
-            </div>
+            <Empty>{rows.length ? "No item matches these filters." : "No matches in this period and rank range. Widen the filters above."}</Empty>
           ) : view === "tiers" ? (
             <TierBoard
               selected={shown?.item.id ?? null}
@@ -216,9 +210,10 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
                   .sort((a, b) => b.delta - a.delta)
                   .map((r) => ({
                     key: r.item.id,
-                    label: `${r.item.name}: ${percent(r.winRate)} win rate, ${signedPoints(r.delta)} vs. same price, bought in ${percent(r.pickRate)} of games`,
+                    label: `${r.item.name}: ${percent(r.winRate)} win rate, ${signedPoints(r.delta)} vs. same price, bought in ${percent(r.pickRate)} of games, ${compact(r.matches)} purchases`,
                     icon: <ItemIcon item={r.item} size={38} />,
                     stat: <Delta value={r.delta} />,
+                    few: r.matches < FEW_TIER_MATCHES,
                   })),
               }))}
             />
@@ -317,7 +312,7 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
         }
         aside={
           <span className="small muted num">
-            {row.item.cost ? `${row.item.cost.toLocaleString("en-US")} souls` : ""}
+            {row.item.cost ? `${count(row.item.cost)} souls` : ""}
             {row.item.item_slot_type ? ` · ${row.item.item_slot_type}` : ""}
           </span>
         }
@@ -369,7 +364,7 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
             </div>
             <p className="card-intro" style={{ margin: 0 }}>
               “Bought most by” is the share of that hero's games with the item. Win rates count heroes with at least{" "}
-              {minMatches.toLocaleString("en-US")} buys.
+              {count(minMatches)} buys.
             </p>
           </div>
         )}

@@ -1,24 +1,33 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 import { AutoLoadBuild } from "./components/AutoLoadBuild";
-import { TeamDialog } from "./components/TeamDialog";
 import { TitleBar } from "./components/TitleBar";
 import { Icon, LogoMark, type IconName } from "./components/ui";
-import { call, type GamePhase, type SettingsView } from "./lib/api";
-import { useGameState } from "./lib/live";
-import { BuildsPage } from "./pages/Builds";
-import { CommunityBuildsPage } from "./pages/CommunityBuilds";
-import { ItemsPage } from "./pages/Items";
+import { type GamePhase } from "./lib/api";
+import { useCurrentHero } from "./lib/assets";
+import { useGameState, useLastHero, useSettingsQuery } from "./lib/live";
 import { defaultFilters, type Filters } from "./lib/filters";
 import { LivePage, type BuildPreset } from "./pages/Live";
-import { MetaPage } from "./pages/Meta";
 import { OverlayPage } from "./pages/Overlay";
-import { ProfilePage } from "./pages/Profile";
-import { MatchupsPage } from "./pages/Matchups";
-import { SettingsPage } from "./pages/Settings";
 import { installUpdate, useUpdateChecks, useUpdateState } from "./lib/updater";
-import { SetupPage } from "./pages/Setup";
+
+/**
+ * Pages other than Live load on first use: the overlay window and a start on Live don't parse
+ * code for pages they never show. The chunks come from disk, so the wait is a few milliseconds.
+ */
+function lazyPage<P>(load: () => Promise<ComponentType<P>>) {
+  return lazy(async () => ({ default: await load() }));
+}
+const ProfilePage = lazyPage(() => import("./pages/Profile").then((m) => m.ProfilePage));
+const BuildsPage = lazyPage(() => import("./pages/Builds").then((m) => m.BuildsPage));
+const CommunityBuildsPage = lazyPage(() => import("./pages/CommunityBuilds").then((m) => m.CommunityBuildsPage));
+const MetaPage = lazyPage(() => import("./pages/Meta").then((m) => m.MetaPage));
+const ItemsPage = lazyPage(() => import("./pages/Items").then((m) => m.ItemsPage));
+const MatchupsPage = lazyPage(() => import("./pages/Matchups").then((m) => m.MatchupsPage));
+const SettingsPage = lazyPage(() => import("./pages/Settings").then((m) => m.SettingsPage));
+const SetupPage = lazyPage(() => import("./pages/Setup").then((m) => m.SetupPage));
+const TeamDialog = lazyPage(() => import("./components/TeamDialog").then((m) => m.TeamDialog));
 
 type PageId = "live" | "profile" | "builds" | "builds-best" | "builds-high-elo" | "meta" | "meta-items" | "meta-matchups" | "settings";
 
@@ -74,19 +83,23 @@ export function App() {
 
 /** The setup on the first start (and when Settings asks for it), the app after that. */
 function FirstStart() {
-  const [setup, setSetup] = useState<boolean | null>(null);
+  const settings = useSettingsQuery();
+  // Set once the setup is asked for again or finished; until then the stored flag decides.
+  const [forced, setForced] = useState<boolean | null>(null);
   useEffect(() => {
-    call<SettingsView>("get_settings").then((v) => setSetup(!v.setupDone), () => setSetup(false));
-    const again = () => setSetup(true);
+    const again = () => setForced(true);
     window.addEventListener("statlock:setup", again);
     return () => window.removeEventListener("statlock:setup", again);
   }, []);
-  if (setup == null) return null;
+  if (forced == null && settings.isPending) return null;
+  const setup = forced ?? (settings.data ? !settings.data.setupDone : false);
   if (setup) {
     return (
       <div className="setup-shell">
         <TitleBar />
-        <SetupPage onDone={() => setSetup(false)} />
+        <Suspense fallback={null}>
+          <SetupPage onDone={() => setForced(false)} />
+        </Suspense>
       </div>
     );
   }
@@ -100,6 +113,10 @@ function MainWindow() {
   const [profileAccount, setProfileAccount] = useState<number | null>(null);
   const [buildPreset, setBuildPreset] = useState<BuildPreset | null>(null);
   const [buildHero, setBuildHero] = useState<number | null>(null);
+  // Until a hero is picked, Builds opens on the hero in game, else the one last played.
+  const currentHero = useCurrentHero(game);
+  const lastHero = useLastHero(game?.localAccountId ?? null);
+  const shownBuildHero = buildHero ?? currentHero?.id ?? lastHero;
   const [openGroups, setOpenGroups] = useState<PageId[]>([]);
   const [metaFilters, setMetaFilters] = useState<Filters>(defaultFilters);
   const toggleGroup = (id: PageId, open: boolean) =>
@@ -226,20 +243,26 @@ function MainWindow() {
       <div className="main-col">
       <TitleBar />
       <main ref={mainRef}>
+        <Suspense fallback={null}>
         {page === "live" && <LivePage game={game} onOpenProfile={openProfile} onOpenBuilds={openBuilds} />}
         {page === "profile" && (
           <ProfilePage accountId={profileAccount} onSelect={setProfileAccount} ownAccountId={game?.localAccountId ?? null} />
         )}
-        {page === "builds" && <BuildsPage preset={buildPreset} heroId={buildHero} onHero={setBuildHero} />}
-        {page === "builds-best" && <CommunityBuildsPage key="best" highElo={false} heroId={buildHero} onHero={setBuildHero} />}
-        {page === "builds-high-elo" && <CommunityBuildsPage key="high-elo" highElo heroId={buildHero} onHero={setBuildHero} />}
+        {page === "builds" && <BuildsPage preset={buildPreset} heroId={shownBuildHero} onHero={setBuildHero} />}
+        {page === "builds-best" && <CommunityBuildsPage key="best" highElo={false} heroId={shownBuildHero} onHero={setBuildHero} />}
+        {page === "builds-high-elo" && <CommunityBuildsPage key="high-elo" highElo heroId={shownBuildHero} onHero={setBuildHero} />}
         {page === "meta" && <MetaPage onOpenBuilds={openBuilds} filters={metaFilters} onFilters={setMetaFilters} />}
         {page === "meta-items" && <ItemsPage filters={metaFilters} onFilters={setMetaFilters} />}
         {page === "meta-matchups" && <MatchupsPage filters={metaFilters} onFilters={setMetaFilters} onOpenBuilds={openBuilds} />}
         {page === "settings" && <SettingsPage />}
+        </Suspense>
       </main>
       </div>
-      <TeamDialog open={teamOpen} version={version} onClose={() => setTeamOpen(false)} />
+      {teamOpen && (
+        <Suspense fallback={null}>
+          <TeamDialog open version={version} onClose={() => setTeamOpen(false)} />
+        </Suspense>
+      )}
       <AutoLoadBuild game={game} />
     </div>
   );

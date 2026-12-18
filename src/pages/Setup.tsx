@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ErrorNote, LogoMark } from "../components/ui";
 import { call, type SettingsView } from "../lib/api";
 import { errorText } from "../lib/format";
-import { BuildLoaderPanel, CondebugPanel, GameFolderPanel, ReportPanel, StartupPanel, useSettingsView } from "./Settings";
+import { BuildLoaderPanel, CondebugPanel, GameFolderPanel, ReportPanel, StartupPanel, useSettingsPanel } from "./Settings";
 
 type Step = { title: string; intro: string; done: (v: SettingsView) => boolean };
 
@@ -31,7 +31,7 @@ const steps: Step[] = [
 
 /** Shown on the first start: the settings that matter, one at a time. */
 export function SetupPage({ onDone }: { onDone: () => void }) {
-  const { view, setView, error, setError } = useSettingsView();
+  const { view, setView, error, setError } = useSettingsPanel();
   const [index, setIndex] = useState(0);
   const step = steps[index] as Step;
   const last = index === steps.length - 1;

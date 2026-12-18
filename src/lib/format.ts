@@ -20,6 +20,21 @@ export function teamName(team: number): string {
   return team === 0 ? "Amber Hand" : "Sapphire Flame";
 }
 
+/** A whole count with thousands separators: `12345` → `12,345`. */
+export function count(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+/** Kills plus assists per death. */
+export function kda(s: { kills: number; deaths: number; assists: number }, digits = 2): string {
+  return ((s.kills + s.assists) / Math.max(1, s.deaths)).toFixed(digits);
+}
+
+/** A rough time in whole minutes: `437` → `~7 min`. */
+export function aboutMinutes(seconds: number): string {
+  return `~${Math.max(1, Math.round(seconds / 60))} min`;
+}
+
 export function compact(n: number): string {
   return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }

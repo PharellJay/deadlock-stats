@@ -12,7 +12,7 @@ colors:
   line-hover: "#4d453d"
   text: "#f4ede2"
   muted: "#a39b90"
-  faint: "#7c736a"
+  faint: "#8b8278"
   gold: "#e8cf9a"
   gold-hover: "#f1dcad"
   gold-ink: "#1b150c"
@@ -24,6 +24,13 @@ colors:
   close: "#c42b1c"
   bad: "#ef6b61"
   warn: "#e8b24a"
+  tier-a: "#cfae72"
+  tier-b: "#a98e6a"
+  tier-d: "#c07a52"
+  lane-yellow: "#e3c04f"
+  lane-green: "#5fbf6a"
+  lane-blue: "#5d8ff0"
+  lane-purple: "#a87be6"
   slot-weapon: "#7a4a1c"
   slot-weapon-edge: "#b4712f"
   slot-vitality: "#3a5a22"
@@ -32,27 +39,32 @@ colors:
   slot-spirit-edge: "#7b55a8"
 typography:
   display:
-    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "26px"
-    fontWeight: 650
-    lineHeight: 1.45
-    letterSpacing: "-0.01em"
+    fontFamily: "Big Shoulders, Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontSize: "34px"
+    fontWeight: 750
+    lineHeight: 1.05
+    letterSpacing: "0.01em"
   headline:
-    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "24px"
-    fontWeight: 650
-    lineHeight: 1.45
-    letterSpacing: "-0.01em"
+    fontFamily: "Big Shoulders, Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontSize: "32px"
+    fontWeight: 750
+    lineHeight: 1.1
+    letterSpacing: "0.01em"
   title:
-    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "16px"
-    fontWeight: 600
-    lineHeight: 1.45
+    fontFamily: "Big Shoulders, Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
+    letterSpacing: "0.01em"
+  figure:
+    fontFamily: "Big Shoulders, Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontSize: "36px"
+    fontWeight: 750
+    lineHeight: 1
   stat:
-    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
-    fontSize: "22px"
-    fontWeight: 650
-    lineHeight: 1.25
+    fontFamily: "Big Shoulders, Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontSize: "30px"
+    fontWeight: 700
+    lineHeight: 1.1
     fontFeature: "\"tnum\" 1"
   body:
     fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
@@ -141,6 +153,13 @@ components:
     rounded: "{rounded.ctl}"
     padding: "0 11px"
     height: "34px"
+  hero-search:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.ctl}"
+    padding: "0 11px 0 34px"
+    height: "34px"
+    width: "320px"
   nav-item:
     backgroundColor: "transparent"
     textColor: "{colors.muted}"
@@ -157,11 +176,19 @@ components:
     textColor: "{colors.text}"
     rounded: "{rounded.card}"
     padding: "14px 16px 16px"
+  card-head:
+    typography: "{typography.title}"
+    padding: "13px 0 9px"
   tile:
     backgroundColor: "{colors.panel}"
     typography: "{typography.stat}"
     rounded: "{rounded.card}"
     padding: "12px 14px"
+  ledger-cell:
+    backgroundColor: "transparent"
+    typography: "{typography.figure}"
+    rounded: "{rounded.ctl}"
+    padding: "10px"
   badge:
     backgroundColor: "{colors.panel-3}"
     textColor: "{colors.muted}"
@@ -181,6 +208,9 @@ components:
   tag-accent:
     backgroundColor: "{colors.gold-soft}"
     textColor: "{colors.gold}"
+  tag-danger:
+    backgroundColor: "#ef6b611f"
+    textColor: "{colors.bad}"
   note:
     backgroundColor: "{colors.panel-2}"
     textColor: "{colors.text}"
@@ -191,12 +221,20 @@ components:
     backgroundColor: "#e8b24a14"
   note-error:
     backgroundColor: "#ef6b6114"
+  note-plain:
+    backgroundColor: "transparent"
+    textColor: "{colors.muted}"
+    padding: "0"
   table-header:
     textColor: "{colors.muted}"
     typography: "{typography.label}"
     padding: "8px 10px"
   table-row-selected:
     backgroundColor: "{colors.gold-soft}"
+  tier-row:
+    backgroundColor: "{colors.bg}"
+    rounded: "{rounded.ctl}"
+    height: "70px"
   item-tile-weapon:
     backgroundColor: "{colors.slot-weapon}"
     rounded: "{rounded.sm}"
@@ -214,103 +252,114 @@ components:
 
 **Creative North Star: "The Lamplit Ledger"**
 
-Statlock is the category standard, a dark esports stats dashboard, built straight and finished to the level of Blitz.gg, inside the warm desktop shell of the Deadlock Mod Manager. The ground is a warm near-black, not a cold blue-grey. Cream text and a single pale gold sit on it like lamplight on a ledger page. The system changes nothing about how the category arranges a stats dashboard. It wins on three things: density, numbers that always carry their sample, and finish in the parts nobody draws (selection, caret, scrollbar, focus ring, tabular numerals).
+Statlock is a dark esports stats dashboard with its own signature: the Lamplit Ledger turned up. It keeps the category's layout conventions and its craft bar (Blitz.gg, and the warm desktop shell of the Deadlock Mod Manager), but it should be recognisable without its logo. The ground is a warm near-black, not a cold blue-grey. Cream text and a single pale gold sit on it like lamplight on a ledger page. Four things carry the signature: a condensed 1920s display face (Big Shoulders) on headings and headline numbers, the double ledger rule under every heading that opens numbers, a brass-to-rust tier ramp, and the enemy ledger on the Live page. None of them costs anything at runtime: no blur, no glow, no decorative motion, no large images.
 
-The density is real. One screen holds the hero header, a five-column build, matchups, skill order and both teams, with little scrolling. Hierarchy comes from tone steps, hairlines and type weight, not from whitespace or decoration. Game imagery is the only illustration: hero portraits, item tiles on their shop-slot colours, rank badges and ability icons. Each one is shown as the game supplies it.
+The density is real. One screen holds the hero header, the enemy ledger, a five-column build, matchups, skill order and the folded own team, with little scrolling. Hierarchy comes from the two type voices, tone steps, hairlines and ruled heads, not from whitespace or decoration. Explanations stay out of the way: structure, column headers and units carry the meaning, and the rest sits behind a "How to read this" or "Details" disclosure. Game imagery is the only illustration: hero portraits and cards, item tiles on their shop-slot colours, rank badges and ability icons, each shown as the game supplies it and loaded lazily.
 
-The app has two windows that follow two motion rules. The main window moves only to confirm a change of state (160 ms on colour, border and shadow) and shimmers while it loads. The overlay window sits above a running game and never moves at all.
+The app has two windows that follow two motion rules. The main window moves only to confirm a change of state (160 ms on colour, border and shadow) and pulses briefly while it loads. The overlay window sits above a running game and never moves at all.
 
 **Key Characteristics:**
 - Warm near-black ground with three raised tones and two hairline strengths.
 - One accent, pale gold. It marks the action, the selection, the focus and the player themself.
-- Segoe UI throughout, in weights 400 to 700, with tabular numerals on every figure.
-- Every rate sits next to its sample size, and win/loss colour always comes with a number, a sign or a word.
+- Two voices: Big Shoulders (600 to 800) for headings and headline numbers, Segoe UI for everything else, with tabular numerals on every figure.
+- A double ledger rule (3px double strong hairline) under every heading that opens a table or column of numbers.
+- Every rate sits next to its sample size, win/loss colour always comes with a number, a sign or a word, and results too close to call stay uncoloured.
 - Real game imagery is the only illustration.
 - Cards at 12 px, controls at 8 px, chips at 5 to 6 px, each with a 1 px hairline.
-- Motion is brief and functional in the main window. There is none in the overlay.
+- Motion is brief, opacity or colour only, in the main window. There is none in the overlay.
 
 ## Colors
 
-The palette is a warm charcoal ledger lit by one pale gold. A small set of semantic colours comes from the game: team colours, win and loss, and item-slot colours.
+The palette is a warm charcoal ledger lit by one pale gold. A small set of semantic colours comes from the game (team colours, lane colours, item-slot colours) or from the data (win and loss, and a metal ramp for tiers).
 
 ### Primary
-- **Lamplight Gold** (gold): The primary button fill, the active nav icon, focus outlines, the caret and `accent-color`, links, the "You" tag, your own name in rosters, and the selected-row tint (as **Gold Wash**, gold-soft). It is also the fill ramp of the skill-order grid (25%, 55% and 100% gold) and the S tier. On the primary button it carries **Ledger Ink** (gold-ink) text at 11.9:1.
+- **Lamplight Gold** (gold): The primary button fill, the active nav icon, focus outlines, the caret and `accent-color`, links, the "You" tag, your own name in rosters, the selected-row tint (as **Gold Wash**, gold-soft) and the selected tier entry's inset ring. It is also the top of the skill-order fill ramp and the S tier. On the primary button it carries **Ledger Ink** (gold-ink) text at 11.9:1.
 - **Bright Lamplight** (gold-hover): The hover fill of the primary button only.
 
 ### Secondary
-- **Amber Hand** (amber) and **Sapphire Flame** (sapphire): The two in-game teams. They appear only as the 10 px rounded swatch before a team heading and as the faint left-to-right wash across the team head (12% alpha, fading out by 70%).
+- **Amber Hand** (amber) and **Sapphire Flame** (sapphire): The two in-game teams. They appear as the 10 px rounded swatch before a team heading and as the faint left-to-right wash across the team head (12% alpha, fading out by 70%).
+- **Lane colours** (lane-yellow, lane-green, lane-blue, lane-purple): The four lanes as the game draws them on the minimap. They appear only as the 8 px dot before a lane name in the match overview. Game facts, not brand colours.
 
 ### Tertiary
-- **Win Green** (good): Win rates of 50% and above, positive deltas, the Win result, the live badge and live status dot, and the copied state of the primary button.
-- **Loss Red** (bad): Win rates below 50%, negative deltas, the Loss result, error notes, the D tier, the enemy picker state and the counter column rule.
+- **Win Green** (good): Win rates more than 1 point above 50%, positive deltas beyond half a point, the Win result, the live badge and live status dot, the done step of setup, and the copied state of the primary button.
+- **Loss Red** (bad): Win rates more than 1 point below 50%, negative deltas beyond half a point, the Loss result, error notes, the F tier, the enemy picker state, the counter column rule, and the danger state of the enemy ledger (win rate and "Strong on hero" tag).
 - **Caution Amber** (warn): Warning notes only (8% fill, 27% border, full-strength icon).
+- **Tier ramp**: S is Lamplight Gold, A **Polished Brass** (tier-a), B **Bronze** (tier-b), C Ash (faint), D **Rust** (tier-d), F Loss Red. Tier chips fill with their colour at 16% and print the letter in it; tier rows fill the label column at 14% over Panel.
 - **Slot colours** (slot-weapon, slot-vitality, slot-spirit, each with an `-edge` border): Item tiles use their in-game shop category colours, a burnt orange, a moss green and a violet, with a lighter edge. These are game facts, not brand colours.
 
 ### Neutral
-- **Ledger Black** (bg): The window ground, input fills, skill-grid empty cells and the overlay ground.
+- **Ledger Black** (bg): The window ground, input fills, skill-grid empty cells, tier rows, the tab strip and the overlay ground.
 - **Spine Black** (sidebar): The sidebar and the overlay title bar, one step below the ground.
-- **Panel** (panel), **Panel Raised** (panel-2), **Panel High** (panel-3): The three raised tones. Panel is the card surface. Panel Raised is the default button, the active nav item, inset wells and row hover. Panel High is the button hover, the badge, tag and tier fill, and the image placeholder.
-- **Hairline** (line) and **Strong Hairline** (line-strong): Card and table borders, and control and tile borders. **Hover Hairline** (line-hover) is the border of a hovered control.
+- **Panel** (panel), **Panel Raised** (panel-2), **Panel High** (panel-3): The three raised tones. Panel is the card surface. Panel Raised is the default button, the active nav item, inset wells, row hover and skeleton bars. Panel High is the button hover, the badge, tag and selected tab fill, and the image placeholder.
+- **Hairline** (line) and **Strong Hairline** (line-strong): Card and table borders, and control and tile borders. Strong Hairline doubled is the ledger rule. **Hover Hairline** (line-hover) is the border of a hovered control.
 - **Cream** (text): All primary text, 16.7:1 on the ground.
 - **Dust** (muted): Secondary text, labels, table headers and sample sizes, 6.7:1 on Panel and 5.7:1 on Panel High.
-- **Ash** (faint): Non-text marks only, such as the idle status dot and the search icon (4.2:1).
+- **Ash** (faint): The quietest text that still reads: the data credit, upcoming setup steps, empty tier rows, the C tier, plus the idle status dot and the search icon. 4.9:1 on Panel and 5.1:1 on the ground; it drops to 4.1:1 on Panel High, so it stays off that tone as text.
 
 ### Named Rules
 **The Gold Means You Rule.** Pale gold marks the primary action, the current selection, keyboard focus and the player themself. The S tier and the skill-order fill ramp are its only data uses. It never colours a section, a heading or decoration.
 
-**The Never Alone Rule.** Green and red never carry meaning by themselves. A win rate shows its percentage, a delta shows its + or − sign, and a result says Win or Loss. Team colours always sit next to the team's name.
+**The Never Alone Rule.** Green and red never carry meaning by themselves. A win rate shows its percentage, a delta shows its + or − sign, a result says Win or Loss, and the enemy ledger's red win rate comes with a "Strong on hero" tag. Team and lane colours always sit next to their name.
 
-**The Team Colours Stay Home Rule.** Amber Hand and Sapphire Flame appear only in team heads. They are never used for an accent, a chart series or a state.
+**The Too Close To Call Rule.** A win rate within 1 point of 50% and a delta within half a point stay Cream. Where another number already carries the decision (build item rows, the enemy ledger, tier board stats, Meta matchup lists, the "Expected" column in Matchups), the win rate is never coloured at all.
+
+**The Team Colours Stay Home Rule.** Amber Hand and Sapphire Flame appear only in team heads. They are never used for an accent, a tier or a state.
 
 ## Typography
 
-**Display Font:** Segoe UI Variable Text (with Segoe UI, system-ui)
-**Body Font:** the same family
+**Display Font:** Big Shoulders (self-hosted, Latin subset, weights 600 to 800, SIL OFL), falling back to Segoe UI Variable Display and Segoe UI
+**Body Font:** Segoe UI Variable Text (with Segoe UI, system-ui)
 **Label/Mono Font:** Cascadia Mono (with Consolas), for inline code only
 
-**Character:** Statlock uses the Windows platform face, as the world chose, so the app reads as native to the desktop shell it sits in. Hierarchy comes from size and weight steps (400, 500, 600, 650, 700), never from a second family.
+**Character:** Big Shoulders is a condensed 1920s poster face. It sets headings and the numbers a reader looks for first, the ledger's ruled entries. Segoe UI does everything else, so the app still reads as native to the Windows desktop shell. The font ships in the app (`src/assets/fonts/big-shoulders.woff2`, `font-display: swap`) and makes no network request.
 
 ### Hierarchy
-- **Display** (650, 26px, 1.45, -0.01em): The hero name in the Live hero header. The profile name uses the same voice at 22px.
-- **Headline** (650, 24px, 1.45, -0.01em): Page titles in the page header, with a muted subtitle capped at 72ch.
-- **Title** (600, 16px): Card and team headings. Team headings use 650.
-- **Stat** (650, 22px, 1.25, tabular): Profile tile values. Roster stat values use the same weight at 16px with 1.2 line height.
-- **Body** (400, 14px, 1.45): Default text and table cells. Item names are 600 at 13px, and the brand word is 700 at 19px.
-- **Body small** (400, 12.5px): Card intros (max 90ch), notes, card asides, meta lines and compact rows.
-- **Label** (600, 11px, 0.06em, uppercase): Table headers (0.05em) and the names of item groups or rows ("Core", "Situational", "Lane", "Form").
-- **Sample** (400, 11px, muted, tabular): The compact count beside a rate (for example "12.3k"). It shows the full figure on hover.
+- **Display** (Big Shoulders 750, 34px, 1.05, 0.01em): The hero name in the Live hero header. The profile name uses it at 30px.
+- **Headline** (Big Shoulders 750, 32px, 1.1, 0.01em): Page titles and the setup title, with a muted 12.5px subtitle capped at 75ch. Dialog heads use 24px/750; setup step heads 24px/700.
+- **Title** (Big Shoulders 700, 20px, 0.01em): Card heads and team heads. The overlay's team heads use it at 16px.
+- **Figure** (Big Shoulders 750, 36px, 1): The win rate in an enemy ledger column. The hero name under it is 21px/700.
+- **Stat** (Big Shoulders 700, 30px, 1.1, tabular): Profile tile values. Roster stat values use 21px/700 at 1.15. Tier letters are 32px/800 in their tier colour.
+- **Brand** (Big Shoulders 750, 26px, 0.02em): The "Statlock" word in the sidebar.
+- **Body** (Segoe 400, 14px, 1.45): Default text and table cells. Item names are 600 at 13px; the build column heads are 600 at 14px.
+- **Body small** (Segoe 400, 12.5px): Card intros (max 75ch), notes, disclosures, card asides, meta lines and compact rows.
+- **Label** (Segoe 600, 11px, 0.06em, uppercase): Table headers (0.05em) and the names of item groups or rows ("Core", "Situational", "Lane", "Form").
+- **Sample** (Segoe 400, 11px, muted, tabular): The compact count beside a rate (for example "12.3k"). It shows the full figure on hover.
 
 ### Named Rules
 **The Number Carries Its Weight Rule.** Every figure uses tabular numerals, numeric table columns are right-aligned, and a rate never appears without its sample nearby. Numbers are readable without hovering. A tooltip only adds the exact count.
 
-**The One Family Rule.** One family covers the whole app. Emphasis is weight 600 to 700, never a new face, italics or gradient text. Monospace is for code only.
+**The Two Voices Rule.** Big Shoulders sets headings and headline numbers only: page, card, team, dialog and setup heads, the hero and profile names, tile and roster stat values, ledger figures, tier letters and the brand word. It never sets labels, buttons, body text, notes or table cells. Everything else is Segoe UI, with emphasis from weight 600 to 700, never italics or gradient text. Monospace is for code only.
 
 ## Layout
 
-The main window is a two-column grid: a 216px sidebar beside a fluid main column that scrolls on its own. The main column is padded 24px at the top, 28px at the sides and 40px at the bottom, with 16px between blocks. A page header (headline plus subtitle on the left, actions on the right, aligned to the bottom edge) sits 20px above the first card. The window's minimum size is 900 × 600 and its default is 1200 × 780.
+The main window is a two-column grid: a 216px sidebar beside a fluid main column. The main column holds a 34px custom title bar (window controls on the right) above a scrolling `main` padded 2px at the top, 28px at the sides and 32px at the bottom, with 16px between blocks. A page header (headline plus subtitle on the left, actions on the right, aligned to the bottom edge; the title shrinks to 280px before the actions wrap) sits 14px above the first card. The window's minimum size is 900 × 600 and its default is 1200 × 780.
 
-Content composes from a few grids: a weighted two-up (1.35fr / 1fr), an even two-up, the five-column build grid (Lane, Mid game, Late game, Counter, Optional) with 14px gaps, three phase columns, auto-filling item grids (minimum 230px) and closest-build cards (minimum 330px). The roster uses a seven-column player row (portrait, name, rank, win rate on hero, KDA, total, actions). Tables run full-bleed inside flush cards, with 16px edge padding on the first and last cells.
+Content composes from a few grids: a weighted two-up (1.35fr / 1fr), an even two-up, the profile grid (fluid / 300 to 340px side column), the five-column build grid (Lane, Mid game, Late game, Counter, Ahead and Optional) with 14px gaps, three phase columns, auto-filling item grids (minimum 230px), closest-build cards and the enemy ledger (auto-fit columns of at least 148px). The roster uses a seven-column player row (portrait, name, rank, win rate on hero, KDA, total, actions). Tables run full-bleed inside flush cards, with 16px edge padding on the first and last cells. Hero grids are 46px cells with 5px gaps under a 320px type-to-filter field.
 
-Spacing is tight inside groups and wider between them: 2 to 6px inside an item row or between tiles, 8 to 10px between related controls, and 14 to 16px between cards and inside card padding. Breakpoints only reduce density. Below 1320px the profile grid stacks and its side column becomes two columns. Below 1100px the roster drops its total column. Below 1080px the build grid goes from five columns to three.
+Spacing is tight inside groups and wider between them: 2 to 6px inside an item row or between tiles, 8 to 10px between related controls, and 14 to 16px between cards and inside card padding. Breakpoints only reduce density. Below 1100px the profile grid stacks (its side column becomes two columns), the roster drops its total column, the match overview stacks and Settings goes to one column. Below 1080px the build grid goes from five columns to three. Below 1000px the two-ups stack (Meta keeps its list beside the detail), the sidebar narrows to 196px and tiles shrink to 124px minimum.
+
+Long lists skip off-screen work: tier rows use `content-visibility: auto` (70px intrinsic size), and every game image loads with `loading="lazy"` and `decoding="async"`.
 
 The overlay is a separate 400px-wide window. It sizes its height to its content (capped at 1000px), never scrolls and never takes focus. It has a 1px strong-hairline frame, a draggable spine-black title bar (4px vertical padding) and an 8 to 10px body with 8px gaps.
 
 ## Elevation & Depth
 
-Depth is mostly tonal. Each surface is a step lighter than the one beneath it (ground, Panel, Panel Raised, Panel High), and each has a 1px hairline. On top of that sits one quiet ambient shadow, used only by top-level cards and profile tiles. Gradients are used only as faint washes that mark identity: gold behind the Live hero and behind your own row, and amber or sapphire behind team heads.
+Depth is mostly tonal. Each surface is a step lighter than the one beneath it (ground, Panel, Panel Raised, Panel High), and each has a 1px hairline. On top of that sits one quiet ambient shadow, used only by top-level cards, profile tiles and the team dialog. Gradients are used only as faint washes that mark identity or fade art: gold behind your own row, amber or sapphire behind team heads, and a Panel-to-transparent gradient that fades the hero card into the Live hero header.
 
 ### Shadow Vocabulary
-- **Ambient lift** (`box-shadow: 0 1px 2px #00000066, 0 10px 28px -18px #000000cc`): Cards and tiles at rest. It is a contact edge plus a low, soft pool beneath.
+- **Ambient lift** (`box-shadow: 0 1px 2px #00000066, 0 10px 28px -18px #000000cc`): Cards, tiles and the dialog at rest. It is a contact edge plus a low, soft pool beneath.
 - **Focus glow** (`box-shadow: 0 0 0 3px #e8cf9a26`): Inputs and selects on focus, together with a gold border.
 - **Live halo** (`box-shadow: 0 0 0 3px #5ccb8b33`): The status dot while a match is live.
-- **Unlock ring** (`box-shadow: inset 0 0 0 1px var(--gold)`): The skill cell where an ability is unlocked.
+- **Unlock ring** (`box-shadow: inset 0 0 0 1px var(--gold)`): The skill cell where an ability is unlocked. The selected tier entry uses the same idea at 1.5px.
 
 ### Named Rules
-**The Hairline First Rule.** Every surface has a 1px hairline. The shadow is a quiet lift for top-level cards and tiles only. Inner groupings (enemy counters, closest builds, match scoreboards) step up one tone, carry no shadow and keep their hairline.
+**The Hairline First Rule.** Every surface has a 1px hairline. The shadow is a quiet lift for top-level cards, tiles and the dialog only. Inner groupings (enemy counters, closest builds, match scoreboards, build categories) step up one tone, carry no shadow and keep their hairline.
+
+**The Ledger Rule.** Every heading that opens numbers sits on a 3px double Strong Hairline (`--rule`): card heads (inset 16px from the card edge), team heads and build column heads. The counter column tints it red and the Ahead section gold at 45%. The tier label carries the same double line in its tier colour as its right edge. Nothing else is double-ruled.
 
 ## Shapes
 
-Corners are softly rounded and get smaller as the element gets smaller: 12px for cards and tiles, 10px for avatars, 8px for controls, nav items, notes, inset wells and the hero picker, 6px for tiny buttons, item tiles and hero icons, 5px for tags, results and skill cells, and full pills for badges. Circles are kept for ability icons, status dots and empty rank placeholders. Borders are always 1px solid hairlines. The only exceptions are the dashed outline of an empty picker slot and the 2px coloured ring that marks a picked hero (gold for your hero, red for an enemy, green for an ally). Hero portraits keep the game's 0.78 aspect ratio, and item images fill 72% of their tile.
+Corners are softly rounded and get smaller as the element gets smaller: 12px for cards, tiles and the dialog, 8px for controls, nav items, notes, inset wells, ledger cells, tier rows and the hero picker, 6px for tiny buttons, item tiles, hero icons and tier chips, 5px for tags, results, skill cells and the form strip, and full pills for badges and death chips. Circles are kept for ability icons, status dots, lane dots, avatars and setup step numbers. Borders are 1px solid hairlines. The exceptions are the double ledger rule, the dashed outline of an empty picker slot, the 2px coloured ring that marks a picked hero (gold for your hero, red for an enemy, green for an ally) and the 2px top line of a setup step. Hero portraits keep the game's 0.78 aspect ratio, and item images fill 72% of their tile (100% for shop art, framed by a 1.5px slot edge). The disclosure marker is a CSS triangle that turns 90° when open.
 
 ## Components
 
@@ -327,43 +376,59 @@ Buttons feel solid and quiet: medium height, bold labels and an icon on the left
 ### Copy Build (signature)
 The primary large button, at least 330px wide. When pressed, it confirms in place without moving. The copy icon becomes a check, the label becomes "Copied, paste it in the build editor", and the fill turns Win Green with dark green ink for 3 seconds. On failure the icon becomes an alert and the label reads "Copy failed, try again". In the overlay it appears as a tiny default button that reads "Copy build", then "Copied".
 
+### Use In Game
+Below the build. With the build loader installed it is one status line (the green live dot and "The build loader is installed: in a match it loads this build on its own.") with the paste steps folded into a "Load it by hand" disclosure. Without it, the numbered paste steps show, followed by a muted pointer to the loader in Settings.
+
+### Enemy Ledger (signature)
+The first card on Live during a match: "Enemies, most dangerous first". One ruled column per enemy, divided by vertical hairlines, sorted by the lower Wilson bound of their win rate on the hero they play (a player with no games on it counts as 45%). Each column, 10px padded on an 8px radius, reads top to bottom: the hero portrait (64px) beside the Figure win rate and "N games on hero", then the hero name in 21px display, the player name in Dust, the rank badge with its label, and tags. "Strong on hero" (red tag, at least 30 games and a lower bound of 50% or more) also turns the win rate Loss Red; "New on hero" (fewer than 10 games), "main" with the hero icon and "N× vs you" are plain tags. A column with a profile is a button that fills to Panel Raised on hover and shows an inset gold focus outline. The own team follows as a folded team card: the team head is the `<summary>`, with "Show" or "Hide" in Dust 600 on its right, all four corners rounded while closed.
+
 ### Chips
 - **Badge:** a 20px pill, Panel High, Dust, 11px at 600. The live variant is green-tinted with a 6px dot in its own colour. Badges carry phase, mode and party size, and the Live count in the nav.
-- **Tag:** 20px tall with a 5px radius, Panel High, Dust, 11px at 500. The accent tag uses Gold Wash and gold text ("You", "% match"). The ok and missing tags are green or red tinted.
+- **Tag:** 20px tall with a 5px radius, Panel High, Dust, 11px at 500. The accent tag uses Gold Wash and gold text ("You", "% match"). The ok, missing and danger tags are green or red tinted.
 - **Result:** 22px tall with a 5px radius. Win and Loss use green or red tints, and the open state is Panel High.
-- **Tier:** a 26 × 24 square. S is gold-tinted, A green-tinted, B neutral with Cream text, D red-tinted, and C keeps the muted default.
+- **Tier:** a 26 × 24 chip with a 6px radius, its letter (12.5px/700) in the tier colour over a 16% fill of it.
+
+### Tier Board
+Rows S to F on Ledger Black with an 8px radius, at least 70px tall and 3px apart. A 56px label column on the left holds the 32px/800 display letter and an 11px Dust hint, over a 14% tint of the tier colour with a double tier-coloured right edge. Entries are hero icons or item tiles with an 11px tabular stat beneath (win rate uncoloured). Hover fills to Panel Raised, the selected entry is Panel High with a 1.5px inset gold ring, and entries with few games drop to 55% opacity. An empty row says so in Ash.
 
 ### Cards / Containers
 - **Corner Style:** 12px.
 - **Background:** Panel, with Hairline border.
 - **Shadow Strategy:** Ambient lift (see Elevation & Depth).
-- **Internal Padding:** head 14px 16px 0, with a 16px title at 600 and a Dust aside at 12.5px. Body 14px 16px 16px. Flush bodies (8px 0 6px) hold full-bleed tables and lists.
-- **Tile:** Panel, 12px radius, 12px 14px padding, a 22px stat value over a 12.5px Dust label.
+- **Head:** inset 16px from each side, 13px top and 9px bottom padding, on the ledger rule. A 20px Title heading and a Dust aside at 12.5px.
+- **Body:** 14px 16px 16px. Flush bodies (8px 0 6px) hold full-bleed tables and lists.
+- **Tile:** Panel, 12px radius, 12px 14px padding, a 30px Stat value over a 12.5px Dust label.
 - **Inset well:** Panel Raised with an 8px radius. It has a hairline border when it groups content (closest build, whose best match gets a gold-tinted border) and no border for a simple row (enemy counter).
+- **Live hero header:** a Panel card, 14px 18px padding, with the 80px portrait, phase and mode badges, the Display hero name and a Dust meta line. The game's hero card fills the right 300px at 45% opacity (positioned 50% 22%), faded in by a Panel-to-transparent gradient over 70% of that width.
+
+### Disclosure ("How to read this")
+Explanations live in `<details class="why">` instead of paragraphs: "How to read this", "How items are compared", "How heroes are ranked", "What it changes", "Load it by hand". The summary is Dust 600 at 12.5px with a 5px CSS triangle that turns when open, Cream on hover and a gold focus outline. Content is 12.5px Dust, max 75ch, 6px below.
 
 ### Inputs / Fields
-- **Style:** Ledger Black fill, strong-hairline border, 8px radius, 34px tall, 11px side padding, Dust placeholder. Search fields put a 16px Ash icon 11px from the left.
+- **Style:** Ledger Black fill, strong-hairline border, 8px radius, 34px tall, 11px side padding, Dust placeholder. Search fields put a 15 to 16px Ash icon 11px from the left.
+- **Hero search:** the same search field at up to 320px, above every hero grid. Typing narrows the grid, Enter picks the first match, Escape clears it.
 - **Hover / Focus:** The border goes to Hover Hairline on hover. On focus the native outline is replaced by a gold border plus the focus glow.
 - **Field label:** Dust 12.5px text sits inline before the select ("Period", "Rank from", "to").
 
 ### Navigation
-- **Sidebar:** Spine Black with a hairline right edge. At the top is the gold Logo Mark (a lock body holding a rising bar chart under its shackle) and "Statlock" at 19px/700. Below it is a vertical list of 18px stroke icons with 500 labels. Game status and the data credit sit at the foot.
-- **States:** Dust at rest. Hover fills to Panel with Cream text. The current page is Panel Raised with Cream text and a gold icon. Focus is a 2px gold outline with no offset.
+- **Sidebar:** Spine Black with a hairline right edge. At the top is the gold Logo Mark (a lock body holding a rising bar chart under its shackle) and "Statlock" in the 26px Brand voice. Below it is a vertical list of 18px stroke icons with 500 labels; Builds folds out its sub-pages behind a hairline on the left. Game status and the data credit sit at the foot.
+- **States:** Dust at rest. Hover fills to Panel with Cream text. The current page is Panel Raised with Cream text and a gold icon (a current sub-page turns its label gold). Focus is a 2px gold outline with no offset.
 - **Status:** an 8px dot that is Ash when idle, gold while the game runs and green with the live halo during a match.
+- **Tabs:** a Ledger Black strip with a hairline and 8px radius; tabs are 12.5px/600 Dust, the selected one Panel High with Cream text.
 
 ### Icons
-The icons are one authored set on a 24-unit grid, drawn as 1.8 stroke with round caps and joins in `currentColor`. They are 18px in the nav, 16px in buttons, 13 to 15px in tiny buttons and notes, and 14px in the overlay bar. There are no icon fonts and no emoji.
+The icons are one authored set on a 24-unit grid, drawn as 1.8 stroke with round caps and joins in `currentColor`. They are 18px in the nav, 16px in buttons, 13 to 15px in tiny buttons, notes and search fields, and 14px in the overlay bar. There are no icon fonts and no emoji.
 
 ### Tables and Rows
-Headers are labels (11px, 600, uppercase, Dust, no wrap) above a hairline. Cells are 7px 10px with hairline separators. Clickable rows fill to Panel Raised on hover, and the selected row takes Gold Wash. Build items are a 32 to 36px item tile beside a 13px/600 name and an 11px stats line (win rate or delta, then sample, then buy time or "vs" hero icons). They fill to Panel Raised on hover. Your own player or scoreboard row carries an 8% gold wash, fading by 60%, and your name in gold.
+Headers are labels (11px, 600, uppercase, Dust, no wrap) above a hairline. Cells are 7px 10px with hairline separators. Clickable rows fill to Panel Raised on hover, and the selected row takes Gold Wash. Build items are a 32 to 36px item tile beside a 13px/600 name and an 11px stats line (win rate or delta, then sample, then buy time or "vs" hero icons). They fill to Panel Raised on hover. Your own player or scoreboard row carries an 8% gold wash, fading by 60%, and your name in gold. Match scoreboard rows show the player's six most expensive final items at 24px, then "+N" in small Dust.
 
 ### Feedback
-- **Note:** an inline row with a 15px leading icon on Panel Raised with a strong hairline, 10px 12px padding and 12.5px text. The info icon is gold. Warn and error variants tint the fill and border and colour the icon. Errors use `role="alert"`, and roster waits use `role="status"` with a "Load now" tiny button.
-- **Skeleton:** stacked bars with a 6px radius and staggered widths, shimmering from Panel Raised to Panel High over 1.4s linear, with `aria-busy`. Shimmer runs only in the main window and only when the user has not asked for reduced motion.
+- **Note:** an inline row with a 15px leading icon on Panel Raised with a strong hairline, 10px 12px padding and 12.5px text. The info icon is gold. Warn and error variants tint the fill and border and colour the icon. The plain variant, for notices inside a card, drops the box: no fill, no border, no padding, Dust text. Errors use `role="alert"`, and roster waits use `role="status"` with a "Load now" tiny button.
+- **Skeleton:** stacked Panel Raised bars with a 6px radius and staggered widths, with `aria-busy`. The group pulses its opacity to 45% (0.9s ease-in-out, six alternating runs, about five seconds) and then holds still. It runs only in the main window and only when the user has not asked for reduced motion.
 - **Empty:** Dust paragraph text that says what is missing and how to change it.
 
 ### Overlay
-The compact twin of the Live page: team heads become 13px titles over a hairline with no wash or card, player rows become a five-column compact grid (30px hero, 24px rank, name, win rate, KDA), and the build becomes rows of 28px item tiles behind 68px labels.
+The compact twin of the Live page: team heads become 16px display titles over a single hairline with no wash or card, player rows become a five-column compact grid (30px hero, 24px rank, name, win rate, KDA), and the build becomes rows of 28px item tiles behind 68px labels.
 
 **The Still Overlay Rule.** Nothing in the overlay animates or scrolls. Transitions and animations are forced off for every descendant. It must never cost the game a frame or the player's attention.
 
@@ -372,8 +437,13 @@ The compact twin of the Live page: team heads become 13px titles over a hairline
 ### Do:
 - **Do** put a Sample (11px Dust, compact count, full figure on hover) next to every win rate and delta.
 - **Do** use tabular numerals for every figure and right-align numeric table columns.
-- **Do** show game imagery as the game supplies it: portraits at 0.78 aspect, item tiles on their slot colours with a lighter edge, rank badges, and ability icons in circles.
+- **Do** set headings and headline numbers in Big Shoulders (600 to 800) and everything else in Segoe UI.
+- **Do** put the ledger rule (3px double Strong Hairline) under every heading that opens numbers.
+- **Do** leave a win rate within 1 point of 50% and a delta within half a point uncoloured, and pass `tone={false}` where another number carries the decision.
+- **Do** colour tiers from the metal ramp: gold, Polished Brass, Bronze, Ash, Rust, Loss Red.
+- **Do** show game imagery as the game supplies it: portraits at 0.78 aspect, item tiles on their slot colours with a lighter edge, rank badges, and ability icons in circles, loaded with `loading="lazy"` and `decoding="async"`.
 - **Do** build surfaces from tone steps plus a 1px hairline: cards at 12px with the ambient lift, controls at 8px, chips at 5 to 6px.
+- **Do** put explanations behind a "How to read this" or "Details" disclosure and let column heads and units carry the meaning.
 - **Do** confirm an action in place: swap the icon, change the label, and for the primary copy turn Win Green for 3 seconds.
 - **Do** name loading, waiting, rate limits and errors in plain words with the next step, using Note, ErrorNote or a Skeleton.
 - **Do** keep main-window motion to 160ms on background, border, colour and shadow with `cubic-bezier(0.22, 1, 0.36, 1)`, and only under `prefers-reduced-motion: no-preference`.
@@ -381,10 +451,12 @@ The compact twin of the Live page: team heads become 13px titles over a hairline
 
 ### Don't:
 - **Don't** animate, transition or scroll anything in the overlay window.
-- **Don't** let green, red, amber or sapphire carry meaning without a number, a sign or a word.
-- **Don't** use Amber Hand or Sapphire Flame anywhere but team heads.
+- **Don't** let green, red, amber, sapphire or a lane colour carry meaning without a number, a sign or a word.
+- **Don't** use Amber Hand or Sapphire Flame anywhere but team heads, and never for tiers.
 - **Don't** use gold as decoration or as a section colour. It means action, selection, focus or "you".
-- **Don't** introduce a second typeface. Cascadia Mono is for inline code only.
+- **Don't** set labels, buttons, body text, notes or table cells in Big Shoulders, and don't add a third face. Cascadia Mono is for inline code only.
 - **Don't** place an uppercase label above a heading as a kicker. Labels name a group of items or a row, never a heading.
-- **Don't** put a shadowed card inside a card. Inner groupings step up one tone with no shadow.
+- **Don't** put a shadowed card inside a card, or a boxed Note inside a card. Inner groupings step up one tone with no shadow, and notices inside a card are plain.
 - **Don't** hide numbers behind hover. A tooltip may only add the exact count or a name.
+- **Don't** spend runtime on the signature: no blur, glow, masks, decorative motion or full-width background images. Loading motion is opacity only and stops on its own.
+- **Don't** set Ash text on Panel High; it falls to 4.1:1 there.

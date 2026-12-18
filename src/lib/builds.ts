@@ -12,7 +12,7 @@ import {
   type ItemStatsRow,
 } from "./api";
 import { heroAbilities, pickAbilityOrder } from "./abilityOrder";
-import { indexById, shopItems, useHeroes, useItems } from "./assets";
+import { shopItemIndex, useHeroes, useItems } from "./assets";
 import { filterParams, sinceDays, useCounters, useHeroStats, useSynergies, type Filters } from "./filters";
 import { wilsonLower } from "./format";
 
@@ -22,9 +22,9 @@ import { wilsonLower } from "./format";
  * are therefore compared only with items of the same price bought in the same game phase.
  */
 export const PHASES = [
-  { id: "early", label: "Early", range: "0–10 min", min: 0, max: 600 },
-  { id: "mid", label: "Mid", range: "10–25 min", min: 600, max: 1500 },
-  { id: "late", label: "Late", range: "25+ min", min: 1500, max: undefined },
+  { id: "early", label: "Lane", range: "0–10 min", min: 0, max: 600 },
+  { id: "mid", label: "Mid game", range: "10–25 min", min: 600, max: 1500 },
+  { id: "late", label: "Late game", range: "25+ min", min: 1500, max: undefined },
 ] as const;
 
 export type RatedItem = {
@@ -98,10 +98,40 @@ function rate(rows: ItemStatsRow[], itemById: Map<number, Item>, heroMatches: nu
   return { rated, average };
 }
 
+/**
+ * A difference in win rate pulled toward zero by its sample: with `k` matches it counts half.
+ * So a few lucky games don't top a list.
+ */
+function shrunk(x: { delta: number; matches: number }, k = 300): number {
+  return x.delta * (x.matches / (x.matches + k));
+}
+
+// Live shows the same build in several places (build, copy button, closest builds, auto load,
+// overlay); they all read the same cached response, so its rating is worked out once.
+const phaseBuilds = new WeakMap<ItemStatsRow[], { itemById: Map<number, Item>; heroMatches: number; build: PhaseBuild }>();
+
+function phaseBuild(phase: PhaseBuild["phase"], rows: ItemStatsRow[] | undefined, itemById: Map<number, Item>, heroMatches: number): PhaseBuild {
+  const hit = rows && phaseBuilds.get(rows);
+  if (hit && hit.itemById === itemById && hit.heroMatches === heroMatches) return hit.build;
+  const { rated, average } = rate(rows ?? [], itemById, heroMatches);
+  const core = rated
+    .filter((r) => r.pickRate >= 0.12)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
+  const coreIds = new Set(core.map((r) => r.item.id));
+  const situational = rated
+    .filter((r) => !coreIds.has(r.item.id) && r.pickRate >= 0.02 && r.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
+  const build = { phase, core, situational, rated, average };
+  if (rows) phaseBuilds.set(rows, { itemById, heroMatches, build });
+  return build;
+}
+
 /** Core and situational items per game phase for one hero. */
 export function usePhaseBuild(heroId: number | null, filters: Filters) {
   const items = useItems();
-  const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
+  const itemById = shopItemIndex(items.data);
   const heroStats = useHeroStats(filters);
   const heroMatches = heroStats.data?.find((r) => r.hero_id === heroId)?.matches ?? 0;
 
@@ -121,20 +151,7 @@ export function usePhaseBuild(heroId: number | null, filters: Filters) {
   });
 
   const phases: PhaseBuild[] = useMemo(
-    () =>
-      PHASES.map((phase, i) => {
-        const { rated, average } = rate(results[i]?.data ?? [], itemById, heroMatches);
-        const core = rated
-          .filter((r) => r.pickRate >= 0.12)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 6);
-        const coreIds = new Set(core.map((r) => r.item.id));
-        const situational = rated
-          .filter((r) => !coreIds.has(r.item.id) && r.pickRate >= 0.02 && r.score > 0)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 6);
-        return { phase, core, situational, rated, average };
-      }),
+    () => PHASES.map((phase, i) => phaseBuild(phase, results[i]?.data, itemById, heroMatches)),
     [results.map((r) => r.dataUpdatedAt).join(), itemById, heroMatches],
   );
 
@@ -155,7 +172,7 @@ export type EnemyCounters = { heroId: number; items: { item: Item; delta: number
  */
 export function useCounterItems(heroId: number | null, enemyIds: number[], filters: Filters) {
   const items = useItems();
-  const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
+  const itemById = shopItemIndex(items.data);
   const heroStats = useHeroStats(filters);
   const heroMatches = heroStats.data?.find((r) => r.hero_id === heroId)?.matches ?? 0;
   const enemies = [...new Set(enemyIds)].sort((a, b) => a - b);
@@ -200,8 +217,6 @@ export function useCounterItems(heroId: number | null, enemyIds: number[], filte
         acc.set(row.item_id, entry);
         if (row.matches >= 150 && delta >= 0.01) mine.push({ item, delta, matches: row.matches });
       }
-      // Shrink small samples toward zero, so a few lucky games don't top the list.
-      const shrunk = (x: { delta: number; matches: number }) => x.delta * (x.matches / (x.matches + 300));
       byEnemy.push({ heroId: enemy, items: mine.sort((x, y) => shrunk(y) - shrunk(x)).slice(0, 3) });
     });
     const out: CounterItem[] = [];
@@ -219,7 +234,7 @@ export function useCounterItems(heroId: number | null, enemyIds: number[], filte
         delta,
         pickRate,
         avgBuyS: b.avg_buy_time_s ?? null,
-        score: delta * (entry.matches / (entry.matches + 600)),
+        score: shrunk({ delta, matches: entry.matches }, 600),
         baseline: b.wins / b.matches,
         bestAgainst: entry.best,
         bestDelta: entry.bestDelta,
@@ -454,9 +469,7 @@ export function useRecommendedBuild(heroId: number | null, enemyIds: number[], f
       const enemies = against.get(c.item.id)?.enemies ?? (c.bestAgainst != null ? [c.bestAgainst] : []);
       counterEntries.push({ item: c.item, winRate: c.winRate, matches: c.matches, delta: c.delta, avgBuyS: c.avgBuyS, against: enemies });
     }
-    const single = [...against.values()].sort(
-      (a, b) => b.delta * (b.matches / (b.matches + 300)) - a.delta * (a.matches / (a.matches + 300)),
-    );
+    const single = [...against.values()].sort((a, b) => shrunk(b) - shrunk(a));
     for (const s of single) {
       if (counterEntries.length >= 6) break;
       if (seen.has(s.item.id)) continue;

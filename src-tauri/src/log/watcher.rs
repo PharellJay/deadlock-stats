@@ -20,7 +20,7 @@ const RESYNC_MAX_BYTES: u64 = 10 * 1024 * 1024;
 const RECENT_WRITE: Duration = Duration::from_secs(15 * 60);
 
 pub fn console_log_path(game_path: &Path) -> PathBuf {
-    game_path.join("game").join("citadel").join("console.log")
+    crate::steam::citadel_dir(game_path).join("console.log")
 }
 
 /// Incremental reader: owns the parser, the state and the read position.

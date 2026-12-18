@@ -62,12 +62,14 @@ export const heroSchema = z.object({
   in_development: z.boolean().nullish(),
   images: z
     .object({
+      /** 128×128. */
       icon_image_small: z.string().nullish(),
+      icon_image_small_webp: z.string().nullish(),
+      /** 280×380 portrait. */
       icon_hero_card: z.string().nullish(),
+      icon_hero_card_webp: z.string().nullish(),
       minimap_image: z.string().nullish(),
       top_bar_vertical_image: z.string().nullish(),
-      /** Wide collage art with the hero on the right, about 4096×2312. */
-      background_image_webp: z.string().nullish(),
     })
     .loose(),
   /** Slot name (`signature1` … `signature4`) to item class name. */

@@ -14,7 +14,7 @@
 use serde::Serialize;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 use tokio::sync::RwLock;
 
@@ -58,7 +58,19 @@ pub fn package() -> Vec<u8> {
 }
 
 pub fn addons_dir(game: &Path) -> PathBuf {
-    game.join("game").join("citadel").join("addons")
+    crate::steam::citadel_dir(game).join("addons")
+}
+
+/// `package()` built once: Settings, the setup and the minute check all compare against it.
+fn packaged() -> &'static [u8] {
+    static PACKAGE: LazyLock<Vec<u8>> = LazyLock::new(package);
+    &PACKAGE
+}
+
+/// The installed file has the current bytes; a file of another length is not read at all.
+fn is_current(path: &Path) -> bool {
+    let wanted = packaged();
+    std::fs::metadata(path).is_ok_and(|m| m.len() == wanted.len() as u64) && std::fs::read(path).is_ok_and(|bytes| bytes == wanted)
 }
 
 pub fn status(game: Option<&Path>) -> ModStatus {
@@ -67,7 +79,7 @@ pub fn status(game: Option<&Path>) -> ModStatus {
     };
     match find_installed(&addons_dir(game)) {
         Some(path) => {
-            let current = std::fs::read(&path).is_ok_and(|bytes| bytes == package());
+            let current = is_current(&path);
             ModStatus {
                 state: if current { ModState::Installed } else { ModState::Outdated },
                 file: file_name(&path),
@@ -111,7 +123,7 @@ fn write_package(game: &Path) -> Result<ModStatus, String> {
         Some(path) => path,
         None => addons.join(free_slot(&addons).ok_or("No free pak90 to pak99 slot in the addons folder")?),
     };
-    std::fs::write(&target, package()).map_err(|e| write_error(&target, &e))?;
+    std::fs::write(&target, packaged()).map_err(|e| write_error(&target, &e))?;
     Ok(status(Some(game)))
 }
 

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 export const TIER_IDS = ["S", "A", "B", "C", "D", "F"] as const;
+/** Below this many matches a tier entry is faded: its place leans on little evidence. */
+export const FEW_TIER_MATCHES = 300;
 export type TierId = (typeof TIER_IDS)[number];
 
 export type TierEntry = {
@@ -10,6 +12,8 @@ export type TierEntry = {
   icon: ReactNode;
   /** One short value under the icon, e.g. the win rate. */
   stat: ReactNode;
+  /** Few matches behind it: the entry is faded, like a pairing with few matches. */
+  few?: boolean;
 };
 
 /**
@@ -41,7 +45,7 @@ export function TierBoard({
                 <button
                   key={e.key}
                   type="button"
-                  className="tier-entry"
+                  className={e.few ? "tier-entry few" : "tier-entry"}
                   aria-pressed={selected === e.key}
                   aria-label={e.label}
                   title={e.label}

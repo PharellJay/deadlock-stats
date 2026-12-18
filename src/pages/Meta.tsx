@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { FilterBar } from "../components/FilterBar";
-import { TierBoard, ViewSwitch, type TierId } from "../components/TierBoard";
+import { FEW_TIER_MATCHES, TierBoard, ViewSwitch, type TierId } from "../components/TierBoard";
 import { Empty, ErrorNote, HeroIcon, ItemIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import { type Hero } from "../lib/api";
 import { useHeroById, useHeroes } from "../lib/assets";
@@ -73,17 +73,11 @@ export function MetaPage({
           flush
         >
           {stats.isPending || heroes.isPending ? (
-            <div style={{ padding: "8px 16px" }}>
-              <Skeleton rows={10} height={30} />
-            </div>
+            <Skeleton rows={10} height={30} />
           ) : stats.error || heroes.error ? (
-            <div style={{ padding: "8px 16px" }}>
-              <ErrorNote error={stats.error ?? heroes.error} prefix="Hero stats could not be loaded. " />
-            </div>
+            <ErrorNote error={stats.error ?? heroes.error} prefix="Hero stats could not be loaded. " />
           ) : rows.length === 0 ? (
-            <div style={{ padding: "0 16px" }}>
-              <Empty>No matches in this period and rank range. Widen the filters above.</Empty>
-            </div>
+            <Empty>No matches in this period and rank range. Widen the filters above.</Empty>
           ) : view === "tiers" ? (
             <TierBoard
               selected={shown}
@@ -97,7 +91,8 @@ export function MetaPage({
                     key: r.hero_id,
                     label: `${r.hero.name}: ${pct(r.wins, r.matches)} win rate, ${percent(r.pickRate)} pick rate, ${compact(r.matches)} matches`,
                     icon: <HeroIcon hero={r.hero} size={40} title="" />,
-                    stat: <WinRate rate={r.wins / r.matches} digits={1} />,
+                    stat: <WinRate rate={r.wins / r.matches} digits={1} tone={false} />,
+                    few: r.matches < FEW_TIER_MATCHES,
                   })),
               }))}
             />
@@ -123,7 +118,7 @@ export function MetaPage({
                       <span className={`tier tier-${tierOf(r.score)}`}>{tierOf(r.score)}</span>
                     </td>
                     <td>
-                      <button type="button" className="link inline strong" onClick={() => setSelected(r.hero_id)}>
+                      <button type="button" className="link inline strong">
                         <HeroIcon hero={r.hero} size={30} />
                         {r.hero.name}
                       </button>
@@ -182,7 +177,7 @@ function HeroDetail({
       <div className="hero-line" key={id}>
         <HeroIcon hero={h} size={26} />
         <span className="ellipsis">{h?.name ?? id}</span>
-        <WinRate rate={rate} digits={1} />
+        <WinRate rate={rate} digits={1} tone={false} />
         <Sample n={n} />
       </div>
     );

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { z } from "zod";
 import { Empty, ErrorNote, HeroIcon, Icon, Note, PageHeader, Panel, ProfileButton, RankBadge, Skeleton, SteamButton, WinRate } from "../components/ui";
 import {
@@ -7,8 +7,6 @@ import {
   apiGet,
   bulkMatchSchema,
   call,
-  matchHistorySchema,
-  mateStatsSchema,
   playerHeroStatsSchema,
   playerRankSchema,
   query,
@@ -16,8 +14,17 @@ import {
   type MatchHistoryEntry,
 } from "../lib/api";
 import { heroByCodename, rankLabel, useHeroById, useHeroes, useRanks } from "../lib/assets";
-import { duration, errorText, timeAgo } from "../lib/format";
-import { useLocalMatches } from "../lib/live";
+import { count, duration, errorText, kda, timeAgo } from "../lib/format";
+import {
+  mateStatsKey,
+  playerHeroStatsKey,
+  steamProfilesKey,
+  useLocalMatches,
+  useMatchHistory,
+  useMateStats,
+  usePlayerHeroStats,
+  useSteamProfiles,
+} from "../lib/live";
 import { rankHistory } from "../lib/rankHistory";
 import { RankHistory } from "../components/RankHistory";
 import { MatchDetail } from "../components/MatchDetail";
@@ -47,8 +54,15 @@ export function ProfilePage({ accountId, onSelect, ownAccountId }: Props) {
   const results = useQuery({
     queryKey: ["steam-search", search],
     enabled: search.length >= 2,
-    queryFn: () =>
-      apiGet(`/v1/players/steam-search${query({ search_query: search, limit: 10 })}`, z.array(steamProfileSchema)),
+    queryFn: async () => {
+      try {
+        return await apiGet(`/v1/players/steam-search${query({ search_query: search, limit: 10 })}`, z.array(steamProfileSchema));
+      } catch (error) {
+        // The API answers "no profile found" with a 404: that is an empty result, not a failure.
+        if (error instanceof ApiCallError && error.status === 404) return [];
+        throw error;
+      }
+    },
   });
 
   const submit = (e: React.FormEvent) => {
@@ -85,17 +99,11 @@ export function ProfilePage({ accountId, onSelect, ownAccountId }: Props) {
       {search && (
         <Panel title={`Players matching “${search}”`} flush>
           {results.isPending ? (
-            <div style={{ padding: "4px 16px 10px" }}>
-              <Skeleton rows={3} height={30} />
-            </div>
+            <Skeleton rows={3} height={30} />
           ) : results.error ? (
-            <div style={{ padding: "4px 16px 10px" }}>
-              <ErrorNote error={results.error} prefix="Search failed. " />
-            </div>
+            <ErrorNote error={results.error} prefix="Search failed. " />
           ) : results.data.length === 0 ? (
-            <div style={{ padding: "0 16px" }}>
-              <Empty>No players found. Try the exact Steam name, or paste a profile link.</Empty>
-            </div>
+            <Empty>No players found. Try the exact Steam name, or paste a profile link.</Empty>
           ) : (
             <table>
               <tbody>
@@ -109,10 +117,13 @@ export function ProfilePage({ accountId, onSelect, ownAccountId }: Props) {
                     }}
                   >
                     <td>
-                      <span className="inline strong">
-                        {p.avatar ? <img className="hero-icon" src={p.avatar} alt="" /> : <span className="hero-icon" />}
+                      <button
+                        type="button"
+                        className="link inline strong"
+                      >
+                        {p.avatar ? <img className="hero-icon" src={p.avatar} alt="" decoding="async" /> : <span className="hero-icon" />}
                         {p.personaname ?? p.account_id}
-                      </span>
+                      </button>
                     </td>
                     <td className="n muted">{p.matches_played_last_30d ?? 0} matches in 30 days</td>
                   </tr>
@@ -175,31 +186,26 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
   const queryClient = useQueryClient();
   const localMatches = useLocalMatches();
   const [openMatch, setOpenMatch] = useState<number | null>(null);
+  /** Closes the match detail and puts focus back on the row that opened it. */
+  const closeMatch = useCallback(() => {
+    setOpenMatch((id) => {
+      if (id != null) window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-match="${id}"]`)?.focus());
+      return null;
+    });
+  }, []);
   const [refetchMsg, setRefetchMsg] = useState<string | null>(null);
   const [refetching, setRefetching] = useState(false);
   // A hero clicked under "Most played heroes": the matches show only that hero, with its stats.
   const [focusHero, setFocusHero] = useState<number | null>(null);
 
-  const profile = useQuery({
-    queryKey: ["steam-profile", accountId],
-    queryFn: () => apiGet(`/v1/players/steam${query({ account_ids: accountId })}`, z.array(steamProfileSchema)),
-  });
+  const profile = useSteamProfiles([accountId]);
   const rank = useQuery({
     queryKey: ["rank", accountId],
     queryFn: () => apiGet(`/v1/players/${accountId}/rank`, playerRankSchema),
   });
-  const history = useQuery({
-    queryKey: ["match-history", accountId],
-    queryFn: () => apiGet(`/v1/players/${accountId}/match-history`, z.array(matchHistorySchema)),
-  });
-  const heroStats = useQuery({
-    queryKey: ["player-hero-stats", String(accountId)],
-    queryFn: () => apiGet(`/v1/players/hero-stats${query({ account_ids: accountId })}`, z.array(playerHeroStatsSchema)),
-  });
-  const mates = useQuery({
-    queryKey: ["mate-stats", accountId],
-    queryFn: () => apiGet(`/v1/players/${accountId}/mate-stats`, z.array(mateStatsSchema)),
-  });
+  const history = useMatchHistory(accountId);
+  const heroStats = usePlayerHeroStats([accountId]);
+  const mates = useMateStats(accountId);
 
   // Matches from the local log that the stored history does not have yet (own profile only).
   const historyIds = useMemo(() => new Set((history.data ?? []).map((m) => m.match_id)), [history.data]);
@@ -296,12 +302,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
   const topHeroes = (heroStats.data ?? []).slice().sort((a, b) => b.matches_played - a.matches_played).slice(0, 10);
   const topMates = (mates.data ?? []).filter((m) => m.matches_played >= 3).sort((a, b) => b.matches_played - a.matches_played).slice(0, 6);
 
-  const mateProfiles = useQuery({
-    queryKey: ["steam-profile", topMates.map((m) => m.mate_id).join(",")],
-    enabled: topMates.length > 0,
-    queryFn: () =>
-      apiGet(`/v1/players/steam${query({ account_ids: topMates.map((m) => m.mate_id).join(",") })}`, z.array(steamProfileSchema)),
-  });
+  const mateProfiles = useSteamProfiles(topMates.map((m) => m.mate_id));
   const mateName = new Map((mateProfiles.data ?? []).map((p) => [p.account_id, p]));
 
   const steam = profile.data?.[0];
@@ -313,7 +314,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
     try {
       const result = await call<{ historySynced: boolean; historyWaitMin: number | null }>("refresh_profile", { accountId });
       await Promise.all(
-        [["steam-profile", accountId], ["rank", accountId], ["match-history", accountId], ["player-hero-stats", String(accountId)], ["mate-stats", accountId]].map(
+        [steamProfilesKey([accountId]), ["rank", accountId], ["match-history", accountId], playerHeroStatsKey([accountId]), mateStatsKey(accountId)].map(
           (queryKey) => queryClient.invalidateQueries({ queryKey }),
         ),
       );
@@ -360,35 +361,45 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           <RankBadge ranks={ranks.data} badge={rank.data?.badge} size={52} />
           <div>
             <div className="strong" style={{ fontSize: "var(--fs-lg)" }}>{rank.isPending ? "…" : rankLabel(ranks.data, rank.data?.badge)}</div>
-            <span className="muted small">Rank after the last ranked match</span>
+            <span className="muted small">{rank.data?.badge ? "after the last ranked match" : "no ranked match yet"}</span>
           </div>
         </div>
       </div>
 
       <div className="tiles">
-        <Tile label={`Win rate, last ${decided.length}`} value={decided.length ? <WinRate rate={wins / decided.length} /> : "–"} />
+        <Tile
+          label={`Win rate, last ${decided.length} ${decided.length === 1 ? "match" : "matches"}`}
+          value={decided.length ? <WinRate rate={wins / decided.length} /> : "–"}
+        />
         <Tile label="Avg KDA" value={avgKda != null ? avgKda.toFixed(2) : "–"} />
-        <Tile label="Avg souls per minute" value={soulsPerMin != null ? Math.round(soulsPerMin).toLocaleString("en-US") : "–"} />
+        <Tile label="Avg souls per minute" value={soulsPerMin != null ? count(Math.round(soulsPerMin)) : "–"} />
         <Tile
           label="Streak"
           value={streak ? <span className={streak.won ? "good" : "bad"}>{streak.n} {streak.won ? (streak.n === 1 ? "win" : "wins") : (streak.n === 1 ? "loss" : "losses")}</span> : "–"}
         />
-        <Tile label="Matches" value={totalMatches ? totalMatches.toLocaleString("en-US") : "–"} sub={totalMatches ? <><WinRate rate={totalWins / totalMatches} digits={1} /> won</> : undefined} />
+        <Tile
+          label="Matches, all time"
+          value={totalMatches ? count(totalMatches) : "–"}
+          sub={totalMatches ? <><WinRate rate={totalWins / totalMatches} digits={1} /> won</> : undefined}
+        />
       </div>
 
       {decided.length > 0 && (
         <div className="row" style={{ gap: 10 }}>
           <span className="label">Form</span>
-          <div className="form-strip" aria-label="Results of recent matches, newest first">
+          <div className="form-strip" role="img" aria-label={`Last ${decided.length} matches: ${wins} wins, ${decided.length - wins} losses, newest first`}>
           {recent.map((r) => (
             <span key={r.matchId} className={`form-dot ${r.won == null ? "open" : r.won ? "win" : "loss"}`} title={`${r.won == null ? "pending" : r.won ? "Win" : "Loss"} · ${timeAgo(r.startTime)}`} />
           ))}
           </div>
+          <span className="small num">
+            <span className="good">{wins}W</span> <span className="bad">{decided.length - wins}L</span>
+          </span>
           <span className="small muted">newest first</span>
         </div>
       )}
 
-      {openMatch != null && <MatchDetail key={openMatch} matchId={openMatch} heroById={heroById} highlight={accountId} onClose={() => setOpenMatch(null)} onSelect={onSelect} />}
+      {openMatch != null && <MatchDetail key={openMatch} matchId={openMatch} heroById={heroById} highlight={accountId} onClose={closeMatch} onSelect={onSelect} />}
 
       <div className="grid-2 profile-grid">
         <Panel
@@ -405,9 +416,9 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           {focusStats && <HeroFocus stats={focusStats} />}
           {(refetchMsg || (isOwn && pendingCount > 0)) && (
             <div className="stack tight" style={{ padding: "4px 16px 8px" }}>
-              {refetchMsg && <Note>{refetchMsg}</Note>}
+              {refetchMsg && <Note plain>{refetchMsg}</Note>}
               {isOwn && pendingCount > 0 && (
-                <Note>
+                <Note plain>
               {pendingCount === 1 ? "1 match" : `${pendingCount} matches`} from your console.log {pendingCount === 1 ? "is" : "are"} not on
               deadlock-api.com yet. Statlock reports {pendingCount === 1 ? "it" : "them"} there; {pendingCount === 1 ? "it usually shows" : "they usually show"} up within a few minutes.
                 </Note>
@@ -415,21 +426,15 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
             </div>
           )}
           {history.isPending ? (
-            <div style={{ padding: "4px 16px 10px" }}>
-              <Skeleton rows={8} height={30} />
-            </div>
+            <Skeleton rows={8} height={30} />
           ) : history.error ? (
-            <div style={{ padding: "4px 16px 10px" }}>
-              <ErrorNote error={history.error} prefix="Match history could not be loaded. " />
-            </div>
+            <ErrorNote error={history.error} prefix="Match history could not be loaded. " />
           ) : listed.length === 0 ? (
-            <div style={{ padding: "0 16px" }}>
-              <Empty>
-                {focusHero == null
-                  ? "No stored matches. The profile may be private or not tracked yet."
-                  : "None of the stored matches is on this hero."}
-              </Empty>
-            </div>
+            <Empty>
+              {focusHero == null
+                ? "No stored matches. The profile may be private or not tracked yet."
+                : "None of the stored matches is on this hero."}
+            </Empty>
           ) : (
             <table className="table-tight">
               <thead>
@@ -454,8 +459,22 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                     >
                       <td>
                         <span className="inline">
-                          <HeroIcon hero={h} />
-                          <span className="strong">{h?.name ?? "?"}</span>
+                          {m.source === "pending" ? (
+                            <>
+                              <HeroIcon hero={h} />
+                              <span className="strong">{h?.name ?? "?"}</span>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="link inline strong"
+                              data-match={m.matchId}
+                              aria-expanded={openMatch === m.matchId}
+                            >
+                              <HeroIcon hero={h} />
+                              {h?.name ?? "?"}
+                            </button>
+                          )}
                           {m.source !== "history" && <span className="tag">{m.source === "fresh" ? "new" : "from log"}</span>}
                         </span>
                       </td>
@@ -484,17 +503,11 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           )}
           <Panel title="Most played heroes" aside={<span>click one for its matches</span>} flush>
             {heroStats.isPending ? (
-              <div style={{ padding: "4px 16px 10px" }}>
-                <Skeleton rows={6} height={30} />
-              </div>
+              <Skeleton rows={6} height={30} />
             ) : heroStats.error ? (
-              <div style={{ padding: "4px 16px 10px" }}>
-                <ErrorNote error={heroStats.error} prefix="Hero stats could not be loaded. " />
-              </div>
+              <ErrorNote error={heroStats.error} prefix="Hero stats could not be loaded. " />
             ) : topHeroes.length === 0 ? (
-              <div style={{ padding: "0 16px" }}>
-                <Empty>No hero stats for this player yet.</Empty>
-              </div>
+              <Empty>No hero stats for this player yet.</Empty>
             ) : (
               <table>
                 <thead>
@@ -512,10 +525,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                     return (
                       <tr key={s.hero_id} className={`clickable${on ? " selected" : ""}`} onClick={() => setFocusHero(on ? null : s.hero_id)}>
                         <td>
-                          <button type="button" className="link inline strong" aria-pressed={on} onClick={(e) => {
-                            e.stopPropagation();
-                            setFocusHero(on ? null : s.hero_id);
-                          }}>
+                          <button type="button" className="link inline strong" aria-pressed={on}>
                             <HeroIcon hero={h} />
                             {h?.name ?? s.hero_id}
                           </button>
@@ -524,7 +534,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                         <td className="n">
                           <WinRate rate={s.wins / s.matches_played} digits={1} />
                         </td>
-                        <td className="n">{((s.kills + s.assists) / Math.max(1, s.deaths)).toFixed(2)}</td>
+                        <td className="n">{kda(s)}</td>
                       </tr>
                     );
                   })}
@@ -535,17 +545,11 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
 
           <Panel title="Frequent teammates" flush>
             {mates.isPending ? (
-              <div style={{ padding: "4px 16px 10px" }}>
-                <Skeleton rows={4} height={30} />
-              </div>
+              <Skeleton rows={4} height={30} />
             ) : mates.error ? (
-              <div style={{ padding: "4px 16px 10px" }}>
-                <ErrorNote error={mates.error} prefix="Teammates could not be loaded. " />
-              </div>
+              <ErrorNote error={mates.error} prefix="Teammates could not be loaded. " />
             ) : topMates.length === 0 ? (
-              <div style={{ padding: "0 16px" }}>
-                <Empty>Nobody with at least 3 matches together.</Empty>
-              </div>
+              <Empty>Nobody with at least 3 matches together.</Empty>
             ) : (
               <div>
                 {topMates.map((m) => {
@@ -584,7 +588,7 @@ function HeroFocus({ stats }: { stats: z.infer<typeof playerHeroStatsSchema> }) 
   const share = (v: number | null) => (v == null ? "–" : `${(v * 100).toFixed(1)}%`);
   const cells: [string, React.ReactNode][] = [
     ["Win rate", <WinRate rate={stats.wins / Math.max(1, games)} digits={1} />],
-    ["KDA", ((stats.kills + stats.assists) / Math.max(1, stats.deaths)).toFixed(2)],
+    ["KDA", kda(stats)],
     ["Souls / min", fixed(n("networth_per_min"))],
     ["Damage / min", fixed(n("damage_per_min"))],
     ["Last hits / min", fixed(n("last_hits_per_min"), 1)],
@@ -601,7 +605,7 @@ function HeroFocus({ stats }: { stats: z.infer<typeof playerHeroStatsSchema> }) 
         </div>
       ))}
       <span className="small muted hero-focus-note num">
-        Over all {games.toLocaleString("en-US")} {games === 1 ? "match" : "matches"} on this hero
+        Over all {count(games)} {games === 1 ? "match" : "matches"} on this hero
       </span>
     </div>
   );

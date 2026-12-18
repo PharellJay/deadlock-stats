@@ -9,6 +9,9 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
+      // The Rust side caches every API answer for 5 minutes or longer (api.rs `ttl_for`), so a page
+      // switch within that time reuses the parsed data instead of another IPC round trip and zod pass.
+      staleTime: 5 * 60 * 1000,
       // Rate-limit and validation errors don't get better by retrying right away.
       retry: (count, error) => count < 1 && !(error instanceof ApiCallError && error.status != null && error.status < 500),
     },

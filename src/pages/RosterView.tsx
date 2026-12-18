@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { HeroIcon, HeroPortrait, Icon, ProfileButton, RankBadge, SteamButton, WinRate } from "../components/ui";
 import { call, type GameState, type LiveRoster, type PlayerHeroStats, type RosterPlayer } from "../lib/api";
 import { rankLabel, useHeroById, useRanks } from "../lib/assets";
-import { errorText, teamName } from "../lib/format";
+import { errorText, kda, teamName, wilsonLower } from "../lib/format";
 import { useHistoryWith, useRosterStats } from "../lib/live";
 
 type Props = {
@@ -10,6 +10,8 @@ type Props = {
   live: LiveRoster | null;
   onOpenProfile?: (accountId: number) => void;
   compact?: boolean;
+  /** Folds the own team away below the enemies (the Live page shows the enemies first). */
+  foldOwn?: boolean;
 };
 
 type PlayerView = RosterPlayer & {
@@ -21,9 +23,6 @@ type PlayerView = RosterPlayer & {
   againstMe: { matches: number; wins: number } | null;
 };
 
-function kda(s: { kills: number; deaths: number; assists: number }): string {
-  return ((s.kills + s.assists) / Math.max(1, s.deaths)).toFixed(1);
-}
 
 /** Players split into teams, the local player's team first. */
 export function rosterTeams(live: LiveRoster | null, ownAccountId: number | null) {
@@ -64,21 +63,27 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
   );
 }
 
-export function RosterView({ game, live, onOpenProfile, compact }: Props) {
+/** Every player in the roster with rank, hero stats and shared history. */
+function useRosterViews(game: GameState, live: LiveRoster | null) {
   const own = game.localAccountId;
-  const { players, myTeam, order } = rosterTeams(live, own);
+  // Memoised, so the player views below are only rebuilt when the roster or its stats change.
+  const { players, myTeam, order } = useMemo(() => rosterTeams(live, own), [live, own]);
   const { ranks: playerRanks, heroStats, names } = useRosterStats(players.map((p) => p.accountId));
   const history = useHistoryWith(own);
-  const rankAssets = useRanks();
-  const heroById = useHeroById();
 
   const views: PlayerView[] = useMemo(() => {
     const badgeOf = new Map((playerRanks.data ?? []).map((r) => [r.account_id, r.badge ?? null]));
     const mates = new Map((history.mates.data ?? []).map((m) => [m.mate_id, m]));
     const enemies = new Map((history.enemies.data ?? []).map((m) => [m.enemy_id, m]));
     const steamName = new Map((names.data ?? []).map((n) => [n.account_id, n.personaname ?? null]));
+    const statsOf = new Map<number, PlayerHeroStats[]>();
+    for (const s of heroStats.data ?? []) {
+      const list = statsOf.get(s.account_id);
+      if (list) list.push(s);
+      else statsOf.set(s.account_id, [s]);
+    }
     return players.map((p) => {
-      const all = (heroStats.data ?? []).filter((s) => s.account_id === p.accountId);
+      const all = statsOf.get(p.accountId) ?? [];
       const total = all.reduce((acc, s) => ({ matches: acc.matches + s.matches_played, wins: acc.wins + s.wins }), { matches: 0, wins: 0 });
       const mate = p.accountId !== own ? mates.get(p.accountId) : undefined;
       const enemy = p.accountId !== own ? enemies.get(p.accountId) : undefined;
@@ -94,8 +99,91 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
       };
     });
   }, [players, playerRanks.data, heroStats.data, names.data, history.mates.data, history.enemies.data, own]);
+  return { own, myTeam, order, views };
+}
 
-  if (players.length === 0) return null;
+/**
+ * How dangerous an enemy is on the hero they play: the lower bound of their win rate on it,
+ * so 60% over 200 games outranks 80% over 5. A player with no games on it sits at 45%.
+ */
+function threat(p: PlayerView): number {
+  const s = p.onHero;
+  return s && s.matches_played > 0 ? wilsonLower(s.wins, s.matches_played) : 0.45;
+}
+
+/** Games on a hero below which a player counts as new on it. */
+const NEW_ON_HERO = 10;
+
+/**
+ * The enemy team at a glance, most dangerous first: one ruled column per enemy with their
+ * hero, rank and win rate on that hero. The answer to "who do I watch out for" in one look.
+ */
+export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; live: LiveRoster | null; onOpenProfile?: (accountId: number) => void }) {
+  const { myTeam, views } = useRosterViews(game, live);
+  const rankAssets = useRanks();
+  const heroById = useHeroById();
+  const enemies = useMemo(
+    () => (myTeam == null ? [] : views.filter((p) => p.team !== myTeam).sort((a, b) => threat(b) - threat(a))),
+    [views, myTeam],
+  );
+  if (enemies.length === 0) return null;
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Enemies, most dangerous first</h2>
+        <span className="card-aside">by win rate on their hero, weighted by games</span>
+      </div>
+      <ol className="ledger" aria-label="Enemy players, most dangerous first">
+        {enemies.map((p) => {
+          const hero = heroById.get(p.heroId);
+          const games = p.onHero?.matches_played ?? 0;
+          const strong = games >= 30 && threat(p) >= 0.5;
+          const mainHero = p.main && p.main.hero_id !== p.heroId ? heroById.get(p.main.hero_id) : undefined;
+          const body = (
+            <>
+              <HeroPortrait hero={hero} height={64} />
+              <span className="ledger-hero">{hero?.name ?? "Unknown hero"}</span>
+              <span className="ledger-player ellipsis">{p.name ?? "Unknown player"}</span>
+              <span className="ledger-wr">{p.onHero ? <WinRate rate={p.onHero.wins / games} tone={false} /> : <span className="muted">–</span>}</span>
+              <span className="stat-label num">{games ? `${games} ${games === 1 ? "game" : "games"} on hero` : "first game on hero"}</span>
+              <span className="ledger-rank-badge">
+                <RankBadge ranks={rankAssets.data} badge={p.badge} size={20} label />
+              </span>
+              <span className="ledger-tags">
+                {strong && <span className="tag danger">Strong on hero</span>}
+                {games < NEW_ON_HERO && <span className="tag">New on hero</span>}
+                {mainHero && (
+                  <span className="tag" title={`Plays ${mainHero.name} most`}>
+                    main <HeroIcon hero={mainHero} size={14} />
+                  </span>
+                )}
+                {p.againstMe && <span className="tag">{p.againstMe.matches}× vs you</span>}
+              </span>
+            </>
+          );
+          return (
+            <li key={p.accountId} className={strong ? "ledger-cell danger" : "ledger-cell"}>
+              {onOpenProfile ? (
+                <button type="button" className="ledger-open" onClick={() => onOpenProfile(p.accountId)} title="Open profile">
+                  {body}
+                </button>
+              ) : (
+                <div className="ledger-open">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Props) {
+  const { own, myTeam, order, views } = useRosterViews(game, live);
+  const rankAssets = useRanks();
+  const heroById = useHeroById();
+
+  if (views.length === 0) return null;
 
   const teamAverage = (team: PlayerView[]) => {
     const badges = team.map((p) => p.badge).filter((b): b is number => b != null && b > 0);
@@ -149,7 +237,7 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
           <span className="stat-label">{p.onHero ? `${p.onHero.matches_played} on hero` : "on hero"}</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{p.onHero ? kda(p.onHero) : "–"}</span>
+          <span className="stat-value">{p.onHero ? kda(p.onHero, 1) : "–"}</span>
           <span className="stat-label">KDA</span>
         </div>
         <div className="stat total">
@@ -179,34 +267,46 @@ export function RosterView({ game, live, onOpenProfile, compact }: Props) {
           </div>
         </div>
         <span className="small">{p.onHero ? <WinRate rate={p.onHero.wins / p.onHero.matches_played} /> : ""}</span>
-        <span className="num small muted" title="KDA on this hero">{p.onHero ? kda(p.onHero) : ""}</span>
+        <span className="num small muted" title="KDA on this hero">{p.onHero ? kda(p.onHero, 1) : ""}</span>
       </div>
     );
   };
 
+  // Enemies first when the own team folds away below them.
+  const teams = foldOwn && myTeam != null ? order.slice().reverse() : order;
   return (
     <div className={compact ? "teams compact" : "teams"}>
-      {order.map((team) => {
+      {teams.map((team) => {
         const members = views.filter((p) => p.team === team);
         const avg = teamAverage(members);
         const side = teamName(team);
         const title = myTeam == null ? side : team === myTeam ? "Your team" : "Enemies";
+        const head = (
+          <>
+            <h2>
+              {title}
+              {myTeam != null && !compact && <span className="muted small" style={{ fontWeight: 500 }}>{side}</span>}
+            </h2>
+            <span className="team-avg">
+              avg <RankBadge ranks={rankAssets.data} badge={avg.avgBadge} size={compact ? 18 : 22} label={!compact} />
+              {avg.wr != null && (
+                <>
+                  · hero win rate <WinRate rate={avg.wr} />
+                </>
+              )}
+            </span>
+          </>
+        );
+        if (foldOwn && team === myTeam)
+          return (
+            <details key={team} className={`card team team-t${team}`}>
+              <summary className="team-head">{head}</summary>
+              {members.map(fullRow)}
+            </details>
+          );
         return (
           <div key={team} className={`${compact ? "" : "card "}team team-t${team}`}>
-            <div className="team-head">
-              <h2>
-                {title}
-                {myTeam != null && !compact && <span className="muted small" style={{ fontWeight: 500 }}>{side}</span>}
-              </h2>
-              <span className="team-avg">
-                avg <RankBadge ranks={rankAssets.data} badge={avg.avgBadge} size={compact ? 18 : 22} label={!compact} />
-                {avg.wr != null && (
-                  <>
-                    · hero WR <WinRate rate={avg.wr} />
-                  </>
-                )}
-              </span>
-            </div>
+            <div className="team-head">{head}</div>
             {members.map(compact ? compactRow : fullRow)}
           </div>
         );

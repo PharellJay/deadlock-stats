@@ -1,6 +1,6 @@
 import type { AbilityTreeNode, Hero, Item } from "./api";
 import { maxOrder } from "./buildOrder";
-import { wilsonLower } from "./format";
+import { aboutMinutes, wilsonLower } from "./format";
 
 /** After the unlock, the three upgrades cost 1, 2 and 5 ability points. */
 const UPGRADE_COST = [1, 2, 5] as const;
@@ -111,6 +111,6 @@ export function abilityCurrencyChanges(order: AbilityOrder) {
     abilityId: s.ability.id,
     currencyType: s.level === 0 ? 2 : 1,
     delta: s.level === 0 ? -1 : -(UPGRADE_COST[s.level - 1] as number),
-    annotation: s.avgTimeS != null ? `~${Math.max(1, Math.round(s.avgTimeS / 60))} min` : undefined,
+    annotation: s.avgTimeS != null ? aboutMinutes(s.avgTimeS) : undefined,
   }));
 }

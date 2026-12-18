@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useMemo, useRef, useState } from "react";
-import { z } from "zod";
-import { apiGet, matchMetadataSchema, query, steamProfileSchema, type Hero, type Item } from "../lib/api";
-import { indexById, shopItems, useItems } from "../lib/assets";
-import { compact, duration, teamName, timeAgo } from "../lib/format";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { apiGet, matchMetadataSchema, query, type Hero, type Item } from "../lib/api";
+import { useSteamProfiles } from "../lib/live";
+import { shopItemIndex, useItems } from "../lib/assets";
+import { compact, count, duration, teamName, timeAgo } from "../lib/format";
 import {
   deaths,
   flipOutcome,
@@ -36,7 +36,7 @@ export function MatchDetail({
   onSelect: (id: number) => void;
 }) {
   const items = useItems();
-  const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
+  const itemById = shopItemIndex(items.data);
   const meta = useQuery({
     queryKey: ["match-metadata", matchId],
     // Without the Steam fallback: opening a match must not use the API's scarce Steam budget.
@@ -44,12 +44,7 @@ export function MatchDetail({
     staleTime: Infinity,
   });
   const players = meta.data?.match_info.players ?? [];
-  const names = useQuery({
-    queryKey: ["steam-profile", players.map((p) => p.account_id).sort().join(",")],
-    enabled: players.length > 0,
-    queryFn: () =>
-      apiGet(`/v1/players/steam${query({ account_ids: players.map((p) => p.account_id).join(",") })}`, z.array(steamProfileSchema)),
-  });
+  const names = useSteamProfiles(players.map((p) => p.account_id));
   const nameOf = new Map((names.data ?? []).map((p) => [p.account_id, p.personaname ?? null]));
   const info = meta.data?.match_info;
   const [focusId, setFocusId] = useState(highlight);
@@ -59,10 +54,27 @@ export function MatchDetail({
   const lanes = useMemo(() => laneResults(players), [players]);
   const label = (p: DetailPlayer) => nameOf.get(p.account_id) ?? heroById.get(p.hero_id)?.name ?? `Account ${p.account_id}`;
 
+  /** Items held at the end, most expensive first; the scoreboard shows six of them. */
   const finalItems = (list: DetailPlayer["items"]) =>
-    (list ?? []).filter((i) => !i.sold_time_s && itemById.has(i.item_id)).map((i) => i.item_id);
+    (list ?? [])
+      .filter((i) => !i.sold_time_s && itemById.has(i.item_id))
+      .map((i) => i.item_id)
+      .sort((a, b) => (itemById.get(b)?.cost ?? 0) - (itemById.get(a)?.cost ?? 0));
+
+  // The detail opens above the match list: bring it into view, and let Escape close it.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const smooth = window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
+    root.current?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   return (
+    <div ref={root} className="match-detail-anchor">
     <Panel
       title={
         <>
@@ -163,11 +175,7 @@ export function MatchDetail({
                         <button type="button" className="link name" onClick={() => onSelect(p.account_id)}>
                           {nameOf.get(p.account_id) ?? `Account ${p.account_id}`}
                         </button>
-                        <div className="row" style={{ gap: 2, marginTop: 2 }}>
-                          {finalItems(p.items).slice(0, 16).map((id, i) => (
-                            <ItemIcon key={`${i}-${id}`} item={itemById.get(id)} size={20} />
-                          ))}
-                        </div>
+                        <ScoreboardItems ids={finalItems(p.items)} itemById={itemById} />
                       </div>
                       <span className="num small">
                         {p.kills}/{p.deaths}/{p.assists}
@@ -181,11 +189,26 @@ export function MatchDetail({
             ))}
           </div>
           <p className="small muted" style={{ margin: 0 }}>
-            Click a hero portrait to see that player's purchases and deaths.
+            Click a hero portrait to see that player's purchases and deaths. Esc closes the match.
           </p>
         </div>
       )}
     </Panel>
+    </div>
+  );
+}
+
+/** Six items at a readable size; the full list is one click away, under the player's portrait. */
+function ScoreboardItems({ ids, itemById }: { ids: number[]; itemById: Map<number, Item> }) {
+  const shown = ids.slice(0, 6);
+  const rest = ids.length - shown.length;
+  return (
+    <div className="row nowrap" style={{ gap: 3, marginTop: 3 }}>
+      {shown.map((id, i) => (
+        <ItemIcon key={`${i}-${id}`} item={itemById.get(id)} size={24} />
+      ))}
+      {rest > 0 && <span className="small muted num">+{rest}</span>}
+    </div>
   );
 }
 
@@ -212,7 +235,7 @@ function PlayerFocus({
   const bought = purchases(player, (id) => itemById.has(id));
   const died = deaths(player, players);
   const values: [string, string][] = [
-    ["Souls / min", Math.round(sum.soulsPerMin).toLocaleString("en-US")],
+    ["Souls / min", count(Math.round(sum.soulsPerMin))],
     ["Hero damage", sum.damage != null ? compact(sum.damage) : "–"],
     ["Damage taken", sum.damageTaken != null ? compact(sum.damageTaken) : "–"],
     ["Healing", sum.healing != null ? compact(sum.healing) : "–"],

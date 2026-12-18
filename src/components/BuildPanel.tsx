@@ -2,6 +2,8 @@ import type { Hero } from "../lib/api";
 import { useCounterItems, useImbueTargets, useMatchups, usePhaseBuild, type ImbueTarget, type RatedItem } from "../lib/builds";
 import type { Filters } from "../lib/filters";
 import { percent } from "../lib/format";
+import type { ReactNode } from "react";
+import { RecommendedBuildView } from "./RecommendedBuild";
 import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ImbueLine, ItemIcon, Panel, Sample, Skeleton, WinRate } from "./ui";
 
 type Props = {
@@ -19,7 +21,7 @@ function ItemCard({ r, imbue }: { r: RatedItem; imbue?: ImbueTarget }) {
       <div className="build-item-text">
         <span className="item-name">{r.item.name}</span>
         <span className="item-stats">
-          <WinRate rate={r.winRate} digits={1} /> <Delta value={r.delta} /> <Sample n={r.matches} unit="buys" />
+          <WinRate rate={r.winRate} digits={1} tone={false} /> <Delta value={r.delta} /> <Sample n={r.matches} unit="buys" />
         </span>
         <span className="item-stats">
           bought in {percent(r.pickRate, 0)} {r.avgBuyS != null && `· ${buyTime(r.avgBuyS)}`}
@@ -30,7 +32,18 @@ function ItemCard({ r, imbue }: { r: RatedItem; imbue?: ImbueTarget }) {
   );
 }
 
-export function MatchupStrip({ heroId, enemyIds, allyIds, filters, heroById, size = 30 }: Props & { size?: number }) {
+/** The build card on Live and Builds: matchups against and with the teams, then the build itself. */
+export function BuildCard({ aside, ...props }: Props & { aside: ReactNode }) {
+  const { heroId, enemyIds, filters, heroById } = props;
+  return (
+    <Panel title={enemyIds.length > 0 ? "Build against this team" : "Build"} aside={aside}>
+      <MatchupStrip {...props} />
+      <RecommendedBuildView heroId={heroId} enemyIds={enemyIds} filters={filters} heroById={heroById} />
+    </Panel>
+  );
+}
+
+function MatchupStrip({ heroId, enemyIds, allyIds, filters, heroById, size = 30 }: Props & { size?: number }) {
   const matchups = useMatchups(heroId, enemyIds, allyIds, filters);
   if (enemyIds.length === 0 && allyIds.length === 0) return null;
   const cell = (m: { heroId: number; winRate: number | null; matches: number }) => (
@@ -66,11 +79,14 @@ export function BuildPanel(props: Props) {
 
   return (
     <div className="stack">
-      <Panel title="Build by game phase">
-        <p className="card-intro">
-          Each item is only compared with items of the same price bought in the same phase: win rate, points above them, purchases, how
-          often it is bought and when.
-        </p>
+      <Panel title="All items by game phase">
+        <details className="why" style={{ marginBottom: 12 }}>
+          <summary>How items are compared</summary>
+          <p>
+            Each item is only compared with items of the same price bought in the same phase. Per item: win rate, points above those
+            items, purchases, how often it is bought and when.
+          </p>
+        </details>
         {build.isPending ? (
           <div className="phases">
             {[0, 1, 2].map((i) => (
@@ -101,10 +117,7 @@ export function BuildPanel(props: Props) {
 
       {enemyIds.length > 0 && (
         <Panel title="Strong against this enemy team">
-          <p className="card-intro">
-            Items that win more often than usual with this hero against these enemies. The number is points above the item's usual win
-            rate.
-          </p>
+          <p className="card-intro">Points above the item's usual win rate with this hero, against these enemies.</p>
           {counter.isPending ? (
             <Skeleton rows={3} height={44} />
           ) : counter.error ? (

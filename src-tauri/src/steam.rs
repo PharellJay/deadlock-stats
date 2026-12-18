@@ -86,8 +86,13 @@ pub fn steam_root() -> Option<PathBuf> {
     steam_roots().into_iter().find(|root| root.join("config").is_dir())
 }
 
+/// The game's own folder inside the Deadlock install: console.log, addons and resources live here.
+pub fn citadel_dir(game: &Path) -> PathBuf {
+    game.join("game").join("citadel")
+}
+
 pub fn is_game_dir(path: &Path) -> bool {
-    path.join("game").join("citadel").is_dir()
+    citadel_dir(path).is_dir()
 }
 
 pub fn detect_game_path() -> Option<PathBuf> {
