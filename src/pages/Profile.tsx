@@ -20,6 +20,8 @@ import {
 import { heroByCodename, indexById, rankLabel, shopItems, useHeroById, useHeroes, useItems, useRanks } from "../lib/assets";
 import { duration, errorText, teamName, timeAgo } from "../lib/format";
 import { useLocalMatches } from "../lib/live";
+import { rankHistory } from "../lib/rankHistory";
+import { RankHistory } from "../components/RankHistory";
 
 const STEAM_ID64_BASE = 76561197960265728n;
 
@@ -176,6 +178,8 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
   const [openMatch, setOpenMatch] = useState<number | null>(null);
   const [refetchMsg, setRefetchMsg] = useState<string | null>(null);
   const [refetching, setRefetching] = useState(false);
+  // A hero clicked under "Most played heroes": the matches show only that hero, with its stats.
+  const [focusHero, setFocusHero] = useState<number | null>(null);
 
   const profile = useQuery({
     queryKey: ["steam-profile", accountId],
@@ -266,6 +270,9 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
   }, [history.data, fresh.data, missing, accountId, heroes.data]);
 
   const recent = rows.slice(0, 30);
+  const listed = focusHero == null ? recent : rows.filter((r) => r.heroId === focusHero).slice(0, 30);
+  const focusStats = focusHero == null ? undefined : (heroStats.data ?? []).find((s) => s.hero_id === focusHero);
+  const rankPoints = useMemo(() => rankHistory(history.data ?? []), [history.data]);
   const decided = recent.filter((r) => r.won != null);
   const scored = recent.filter((r) => r.kills != null);
   const sum = (f: (r: MatchRow) => number) => scored.reduce((acc, r) => acc + f(r), 0);
@@ -386,9 +393,17 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
 
       <div className="grid-2 profile-grid">
         <Panel
-          title="Recent matches"
+          title={focusHero == null ? "Recent matches" : `Recent matches on ${heroById.get(focusHero)?.name ?? "this hero"}`}
+          aside={
+            focusHero != null && (
+              <button className="btn ghost tiny" type="button" onClick={() => setFocusHero(null)}>
+                All heroes
+              </button>
+            )
+          }
           flush
         >
+          {focusStats && <HeroFocus stats={focusStats} />}
           {(refetchMsg || (isOwn && pendingCount > 0)) && (
             <div className="stack tight" style={{ padding: "4px 16px 8px" }}>
               {refetchMsg && <Note>{refetchMsg}</Note>}
@@ -408,9 +423,13 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
             <div style={{ padding: "4px 16px 10px" }}>
               <ErrorNote error={history.error} prefix="Match history could not be loaded. " />
             </div>
-          ) : recent.length === 0 ? (
+          ) : listed.length === 0 ? (
             <div style={{ padding: "0 16px" }}>
-              <Empty>No stored matches. The profile may be private or not tracked yet.</Empty>
+              <Empty>
+                {focusHero == null
+                  ? "No stored matches. The profile may be private or not tracked yet."
+                  : "None of the stored matches is on this hero."}
+              </Empty>
             </div>
           ) : (
             <table className="table-tight">
@@ -425,7 +444,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                 </tr>
               </thead>
               <tbody>
-                {recent.map((m) => {
+                {listed.map((m) => {
                   const h = m.heroId != null ? heroById.get(m.heroId) : undefined;
                   return (
                     <tr
@@ -459,7 +478,12 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
         </Panel>
 
         <div className="profile-side">
-          <Panel title="Most played heroes" flush>
+          {rankPoints.length > 1 && (
+            <Panel title="Rank">
+              <RankHistory points={rankPoints} ranks={ranks.data} heroById={heroById} />
+            </Panel>
+          )}
+          <Panel title="Most played heroes" aside={<span>click one for its matches</span>} flush>
             {heroStats.isPending ? (
               <div style={{ padding: "4px 16px 10px" }}>
                 <Skeleton rows={6} height={30} />
@@ -485,13 +509,17 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                 <tbody>
                   {topHeroes.map((s) => {
                     const h = heroById.get(s.hero_id);
+                    const on = focusHero === s.hero_id;
                     return (
-                      <tr key={s.hero_id}>
+                      <tr key={s.hero_id} className={`clickable${on ? " selected" : ""}`} onClick={() => setFocusHero(on ? null : s.hero_id)}>
                         <td>
-                          <span className="inline strong">
+                          <button type="button" className="link inline strong" aria-pressed={on} onClick={(e) => {
+                            e.stopPropagation();
+                            setFocusHero(on ? null : s.hero_id);
+                          }}>
                             <HeroIcon hero={h} />
                             {h?.name ?? s.hero_id}
-                          </span>
+                          </button>
                         </td>
                         <td className="n">{s.matches_played}</td>
                         <td className="n">
@@ -542,6 +570,40 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           </Panel>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A player's numbers on one hero, from the hero stats the profile already loaded. */
+function HeroFocus({ stats }: { stats: z.infer<typeof playerHeroStatsSchema> }) {
+  const n = (key: string) => {
+    const v = (stats as Record<string, unknown>)[key];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  const games = stats.matches_played;
+  const fixed = (v: number | null, digits = 0) => (v == null ? "–" : v.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits }));
+  const share = (v: number | null) => (v == null ? "–" : `${(v * 100).toFixed(1)}%`);
+  const cells: [string, React.ReactNode][] = [
+    ["Win rate", <WinRate rate={stats.wins / Math.max(1, games)} digits={1} />],
+    ["KDA", ((stats.kills + stats.assists) / Math.max(1, stats.deaths)).toFixed(2)],
+    ["Souls / min", fixed(n("networth_per_min"))],
+    ["Damage / min", fixed(n("damage_per_min"))],
+    ["Last hits / min", fixed(n("last_hits_per_min"), 1)],
+    ["Accuracy", share(n("accuracy"))],
+    ["Crit shots", share(n("crit_shot_rate"))],
+    ["Deaths / match", fixed(stats.deaths / Math.max(1, games), 1)],
+  ];
+  return (
+    <div className="hero-focus">
+      {cells.map(([label, value]) => (
+        <div key={label} className="hero-focus-cell">
+          <span className="num strong">{value}</span>
+          <span className="small muted">{label}</span>
+        </div>
+      ))}
+      <span className="small muted hero-focus-note num">
+        Over all {games.toLocaleString("en-US")} {games === 1 ? "match" : "matches"} on this hero
+      </span>
     </div>
   );
 }

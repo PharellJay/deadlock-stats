@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test:web": "node --test tests/buildCode.test.mjs tests/abilityOrder.test.mjs",
+    "test:web": "node --test tests/buildCode.test.mjs tests/abilityOrder.test.mjs tests/counterPick.test.mjs tests/rankHistory.test.mjs",
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",
@@ -20,6 +20,8 @@
   "dependencies": {
     "@tanstack/react-query": "^5.95.2",
     "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "zod": "^4.1.0"

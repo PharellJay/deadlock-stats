@@ -4,6 +4,10 @@
 
 ### New
 
+- **Updates inside the app:** Statlock looks for a new version shortly after it starts and every six hours. When there is one, a button at the bottom of the sidebar installs it and restarts Statlock; Settings → Updates shows the state and checks on demand. Updates are signed, so only releases of this project are installed. This works from the first version that has it on, so 0.2.0 still needs the next installer by hand.
+- **Matchups:** a new page under Meta picks counters. Click the enemy team (and your teammates, if you know them) and every other hero is ranked by its expected win rate against exactly this team, with a cell per enemy and teammate that shows how much that matchup moves it. Matchups with few matches count less, so a lucky handful of games does not top the list. A click opens the hero's build against the team.
+- **Rank history on the profile:** a chart shows the rank after each of the last 40 ranked matches, with the change over that time. Hover or arrow keys show the match behind each step.
+- **One hero in focus on the profile:** click a hero under Most played heroes and the match list shows only that hero, with the player's numbers on it: win rate, KDA, souls and damage per minute, last hits, accuracy, crit shots and deaths per match.
 - **`-condebug` with one click:** Settings and the setup can add the launch option in Steam. Steam only keeps the change while it is closed, so Statlock closes Steam (and Deadlock, after you agree), keeps a copy of Steam's `localconfig.vdf` in its own folder, adds `-condebug` to Deadlock's launch options and starts Steam again. Before, the log only existed when the game was started through the Deadlock Mod Manager or the option was set by hand.
 
 - **Overlay hotkeys:** `Ctrl+Shift+O` folds the overlay down to its title bar and out again, `Ctrl+Shift+M` frees the mouse cursor in a match so you can click the overlay; press it again or click into the game to play on. Settings has a field for each to change or turn it off. The overlay also has a fold button.

@@ -24,7 +24,7 @@
 "use strict";
 
 var TAG = "[Statlock]";
-var VERSION = "13-probe";
+var VERSION = "14-probe";
 var AUTO = true;
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -497,111 +497,94 @@ function watchTeam() {
 }
 
 // ---------------------------------------------------------------- probe: player ids (temporary)
-// Looks for a Steam account id on the top bar / Tab view panels, for a player list without the
-// live broadcast. Logs property names and the shape of values only ("digits10"); never a player
-// name, and a full value only for the local player, to check it against the known account id.
+// v13 found readable `accountid` properties on CitadelUserName / CitadelAvatarImage panels in the
+// HUD. This probe finds out which hero and team each of them belongs to. Account ids are logged
+// as labels (A1, A2, ...) and the last three digits only; never a player name.
 
-var PROBE_KEYS = ["steamid", "steamID", "SteamID", "accountid", "accountID", "account_id", "xuid",
-    "playerslot", "player_slot", "playerSlot", "playerid", "playerID", "player_id", "entindex",
-    "entityindex", "entity_index", "userid", "user_id"];
+function walk(panel, depth, visit, limit) {
+    if (!panel || depth > (limit || 24)) return;
+    visit(panel, depth);
+    for (var i = 0; i < panel.GetChildCount(); i++) walk(panel.GetChild(i), depth + 1, visit, limit);
+}
+
+function numProp(panel, key) {
+    var v;
+    try { v = panel[key]; } catch (e) { return 0; }
+    var n = Number(v);
+    return isFinite(n) && n > 0 ? n : 0;
+}
+
+function tagOf(panel) {
+    return (panel.paneltype || "?") + "#" + (panel.id || "");
+}
+
+// Hero ids below a panel, distinct; stops at the second one, which is all the caller needs.
+function heroesBelow(panel) {
+    var ids = [];
+    (function down(d, depth) {
+        if (!d || depth > 10 || ids.length > 1) return;
+        var h = numProp(d, "heroid") || numProp(d, "heroID") || numProp(d, "hero_id");
+        if (h && ids.indexOf(h) < 0) ids.push(h);
+        for (var i = 0; i < d.GetChildCount() && ids.length < 2; i++) down(d.GetChild(i), depth + 1);
+    })(panel, 0);
+    return ids;
+}
+
+// Classes on the panel and its ancestors that hint at a team.
+function teamHint(panel) {
+    var hints = [];
+    for (var p = panel, i = 0; p && i < 14; p = p.GetParent(), i++) {
+        var id = p.id || "";
+        if (/team|friend|enemy|ally|amber|sapphire|hidden|radiant/i.test(id)) hints.push(id);
+        ["Friendly", "Enemy", "Ally", "TeamFriendly", "TeamEnemy", "Team1", "Team2", "LocalPlayer", "IsLocalPlayer"].forEach(function (c) {
+            try { if (p.BHasClass(c)) hints.push("." + c + "@" + i); } catch (e) { /* */ }
+        });
+    }
+    return hints.join(",");
+}
+
 var probeRuns = 0;
 var probeAt = 0;
-
-function shapeOf(v) {
-    if (v === undefined || v === null) return null;
-    var s = String(v);
-    if (s === "" || s === "0" || s === "-1" || s === "undefined") return null;
-    if (/^\d+$/.test(s)) return "digits" + s.length + (s.indexOf("7656119") === 0 ? "(steam64)" : "");
-    return typeof v + "(len " + s.length + ")";
-}
-
-// Property and method names a panel exposes to scripts, filtered to the interesting ones.
-function namesOf(panel) {
-    var out = [];
-    try {
-        for (var k in panel) {
-            if (/steam|account|xuid|player|slot|ent|user|dialog|attr|id$|^id|profile|avatar/i.test(k)) out.push(k);
-        }
-    } catch (e) { out.push("for-in failed: " + e); }
-    return out.join(",");
-}
-
-// Values found under PROBE_KEYS as properties, attributes or dialog variables.
-function valuesOf(panel, local) {
-    var found = [];
-    PROBE_KEYS.forEach(function (k) {
-        var tries = [];
-        try { tries.push(["prop", panel[k]]); } catch (e) { /* */ }
-        try { tries.push(["attrS", panel.GetAttributeString(k, "")]); } catch (e) { /* */ }
-        try { tries.push(["attrI", panel.GetAttributeInt(k, -1)]); } catch (e) { /* */ }
-        try { tries.push(["attrU", panel.GetAttributeUInt32(k, 0)]); } catch (e) { /* */ }
-        try { if (typeof panel.GetDialogVariable === "function") tries.push(["dvar", panel.GetDialogVariable(k)]); } catch (e) { /* */ }
-        try { if (typeof panel.GetDialogVariableInt === "function") tries.push(["dvarI", panel.GetDialogVariableInt(k)]); } catch (e) { /* */ }
-        tries.forEach(function (t) {
-            var shape = shapeOf(t[1]);
-            if (shape) found.push(t[0] + ":" + k + "=" + (local ? String(t[1]) : shape));
-        });
-    });
-    return found.join(" ");
-}
-
-function walk(panel, depth, visit) {
-    if (!panel || depth > 12) return;
-    visit(panel, depth);
-    for (var i = 0; i < panel.GetChildCount(); i++) walk(panel.GetChild(i), depth + 1, visit);
-}
 
 function probePlayers() {
     var bar = root().FindChildTraverse("TopBar");
     if (!bar) return false;
-    var lists = [];
+    var full = 0;
     ["TeamFriendly", "TeamEnemy"].forEach(function (id) {
         var team = bar.FindChildTraverse(id);
         var holder = team && team.FindChildTraverse("PlayersContainer");
-        if (holder) lists.push(holder);
+        if (!holder) return;
+        for (var i = 0; i < holder.GetChildCount(); i++) if (holder.GetChild(i).visible) full++;
     });
-    if (lists.length !== 2) return false;
-    var players = 0;
-    lists.forEach(function (holder, t) {
-        for (var i = 0; i < holder.GetChildCount(); i++) {
-            var p = holder.GetChild(i);
-            if (!p.visible) continue;
-            players++;
-            var local = false;
-            try { local = p.BHasClass("LocalPlayer") || p.FindChildrenWithClassTraverse("LocalPlayer").length > 0; } catch (e) { /* */ }
-            msg("probe p" + t + "." + i + " type=" + p.paneltype + " id=" + p.id + " local=" + local + " names=[" + namesOf(p) + "] values=[" + valuesOf(p, local) + "]");
-            // Descendants that carry anything.
-            walk(p, 0, function (d, depth) {
-                if (d === p) return;
-                var v = valuesOf(d, local);
-                var special = /Avatar|UserName|Profile|Badge|Player/i.test(d.paneltype);
-                if (v || (special && probeRuns === 0)) {
-                    msg("probe p" + t + "." + i + " child d" + depth + " type=" + d.paneltype + " id=" + d.id + (special ? " names=[" + namesOf(d) + "]" : "") + " values=[" + v + "]");
-                }
-            });
-        }
-    });
-    if (players < 2) return false;
-    // Avatar and user name panels anywhere in the HUD, and the script globals.
-    var kinds = {};
-    var nodes = 0;
+    if (full < 2) return false;
+
+    var labels = {};
+    var count = 0;
+    var lines = 0;
     walk(root(), 0, function (d) {
-        nodes++;
-        if (/Avatar|UserName/i.test(d.paneltype)) {
-            kinds[d.paneltype] = (kinds[d.paneltype] || 0) + 1;
-            if (kinds[d.paneltype] <= 2) msg("probe hud " + d.paneltype + " id=" + d.id + " visible=" + d.visible + " names=[" + namesOf(d) + "] values=[" + valuesOf(d, false) + "]");
+        if (!/UserName|AvatarImage/.test(d.paneltype || "")) return;
+        var acct = numProp(d, "accountid");
+        if (!acct) return;
+        var key = String(acct);
+        if (!labels[key]) labels[key] = "A" + (++count);
+        // The nearest ancestor with exactly one hero below it is this player's row.
+        var hero = 0;
+        var level = -1;
+        var row = null;
+        for (var p = d.GetParent(), i = 1; p && i <= 8; p = p.GetParent(), i++) {
+            var ids = heroesBelow(p);
+            if (ids.length === 1) { hero = ids[0]; level = i; row = p; break; }
+            if (ids.length > 1) break;
+        }
+        var path = [];
+        for (var q = d.GetParent(), j = 0; q && j < 9; q = q.GetParent(), j++) path.push(tagOf(q));
+        if (lines++ < 60) {
+            msg("probe id " + labels[key] + " ..." + key.slice(-3) + " " + d.paneltype + " vis=" + d.visible +
+                " hero=" + hero + (row ? " row=" + tagOf(row) + "@" + level : "") +
+                " team=[" + teamHint(d) + "] path=" + path.join("<"));
         }
     });
-    msg("probe hud nodes=" + nodes + " avatar/username panels=" + JSON.stringify(kinds));
-    ["Game", "GameUI", "Players", "Entities", "Steam", "Abilities", "Items", "Buffs", "CitadelGame"].forEach(function (g) {
-        var obj;
-        try { obj = eval("typeof " + g + " === 'undefined' ? undefined : " + g); } catch (e) { obj = undefined; }
-        if (obj === undefined) return;
-        var keys = [];
-        try { for (var k in obj) keys.push(k); } catch (e) { /* */ }
-        try { Object.getOwnPropertyNames(obj).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); } catch (e) { /* */ }
-        msg("probe global " + g + ": " + keys.slice(0, 120).join(","));
-    });
+    msg("probe ids distinct=" + count + " panels=" + lines);
     return true;
 }
 

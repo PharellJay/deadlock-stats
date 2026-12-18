@@ -427,6 +427,8 @@ fn emit_local_matches(handle: AppHandle, store: Arc<LocalMatches>) {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             if autostart::started_by_system()
                 && let Some(window) = app.get_webview_window("main")
@@ -458,6 +460,7 @@ pub fn run() {
             let line_autoload = autoload.clone();
             let team_handle = app.handle().clone();
             let team_game = game_path.clone();
+            let line_roster = roster.clone();
             let match_store = local_matches.clone();
             tauri::async_runtime::spawn(log::watcher::run(
                 game_path.clone(),
@@ -492,6 +495,7 @@ pub fn run() {
                     });
                 },
                 move |line: &str| {
+                    line_roster.on_mod_line(line);
                     let game = team_game.try_read().ok().and_then(|p| p.clone());
                     if let Some(team) = line_autoload.on_mod_line(line, game.as_deref()) {
                         let _ = team_handle.emit("mod-team", team);

@@ -42,6 +42,7 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
   if (live?.loading) text = count ? `Only ${count} of ${expected} players known, still loading …` : "Loading players from the live broadcast …";
   else if (live?.error && !count) text = `Players not available${live.nextRetryS != null ? " yet" : ""}: ${errorText(live.error)}`;
   else if (live && live.attempts > 0 && live.nextRetryS == null) text = `${count ? `Only ${count} of ${expected} players known.` : "No players from the live broadcast."} Statlock stopped after ${live.attempts} tries.`;
+  else if (count && live?.roster?.source === "Hud") text = `Only ${count} of ${expected} players read from the game so far.`;
   else if (count) text = `Only ${count} of ${expected} players known. The broadcast starts with a delay.`;
   else text = "Waiting for the live broadcast …";
   const failed = !!live?.error && !count;

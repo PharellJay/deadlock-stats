@@ -2,6 +2,8 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { call, type LaunchStatus, type SettingsView } from "../lib/api";
 import { ErrorNote, Note, PageHeader, Panel } from "../components/ui";
 import { errorText } from "../lib/format";
+import { checkForUpdate, installUpdate, useUpdateState } from "../lib/updater";
+import { getVersion } from "@tauri-apps/api/app";
 
 const modTag: Record<SettingsView["buildMod"]["state"], { text: string; cls: string }> = {
   noGame: { text: "game not found", cls: "missing" },
@@ -267,6 +269,50 @@ function TogglePanel({
   );
 }
 
+/** The installed version and the newest release; installing is the user's click. */
+function UpdatePanel() {
+  const update = useUpdateState();
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    getVersion().then(setVersion, () => {});
+  }, []);
+  const busy = update.phase === "checking" || update.phase === "downloading";
+  const line =
+    update.phase === "checking"
+      ? "Looking for a new version …"
+      : update.phase === "none"
+        ? "This is the newest version."
+        : update.phase === "available"
+          ? `Version ${update.version} is out.`
+          : update.phase === "downloading"
+            ? `Downloading version ${update.version}${update.progress != null ? ` (${Math.round(update.progress * 100)}%)` : ""} …`
+            : update.phase === "error"
+              ? `Could not check for updates: ${update.error}`
+              : "Statlock looks for a new version shortly after it starts and every six hours.";
+  return (
+    <Panel title="Updates" aside={version && <span className="num">v{version}</span>}>
+      <p className="card-intro">
+        New versions come from the project's GitHub releases and are signed, so Statlock only installs what the Statlock team published.
+        Installing restarts Statlock.
+      </p>
+      <p className={`small${update.phase === "error" ? " bad" : ""}`} role="status" style={{ margin: "0 0 10px" }}>
+        {line}
+      </p>
+      <div className="row" style={{ gap: 8 }}>
+        {update.phase === "available" ? (
+          <button className="btn primary" type="button" onClick={() => void installUpdate()}>
+            Install and restart
+          </button>
+        ) : (
+          <button className="btn" type="button" disabled={busy} onClick={() => void checkForUpdate()}>
+            Check now
+          </button>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 export function StartupPanel(props: PanelProps) {
   return (
     <TogglePanel
@@ -451,6 +497,7 @@ export function SettingsPage() {
           <OverlayPanel {...props} />
           <OverlayHotkeysPanel {...props} />
           <ReportPanel {...props} />
+          <UpdatePanel />
 
           <Panel title="API key" aside={view?.apiKeySet ? <span className="tag ok">set</span> : <span className="tag">not set</span>}>
             <p className="card-intro" style={{ margin: 0 }}>

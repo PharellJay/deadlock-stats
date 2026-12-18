@@ -73,6 +73,7 @@ Geprüft gegen `https://api.deadlock-api.com/openapi.json` (Stand 15.12.2026).
 
 ## Mitspielerliste (Roster)
 
+0. **Aus dem HUD (vorbereitet, Mod-Teil folgt):** Ist der Build-Lader installiert, liest er die Account-IDs aus den Namens- und Avatar-Panels des HUD (Probe v13 am 18.12.2026: `CitadelUserName` und `CitadelAvatarImage` tragen `accountid` und `steamid`) und schreibt `[Statlock] players 12/12: f12:<id> e7:<id> …` ins Log (`f` eigenes Team, `e` Gegner, dann Helden-ID, 0 = unbekannt). Der Tracker übernimmt die Zeile binnen einer Sekunde, ohne API-Aufruf. Eine Zeile, die vor dem Match ankam oder dieselben Spieler wie das letzte Match nennt, gilt als veraltet. Ist die Liste vollständig, gibt es keinen Spectate mehr; sonst laufen die Schritte unten weiter, und eine längere Liste ersetzt eine kürzere. Welches Panel zu welchem Helden und Team gehört, klärt Probe v14 im nächsten Match.
 1. Sobald die Live-Seite eine Match-ID hat, fragt `roster.rs` zuerst `/v1/matches/active?account_id=<eigene ID>`. Das kostet nichts, deckt aber nur die 200 meistgesehenen Matches ab.
 2. Sonst läuft eine SQL-Abfrage über den Live-Broadcast:
    ```sql
@@ -113,6 +114,13 @@ Deadlock speichert Builds beim Game Coordinator von Valve. Drei Wege wurden gepr
    - **Andere Kanäle, geprüft am 16.12.2026 mit zwei Test-Mods (`pak90`, danach entfernt):** Panorama hat keine Datei-, Convar- oder Speicher-API. `exec` einer cfg über `CitadelConCommand` zeigte keine Wirkung, ein versteckter Einstellungs-Regler gab den Convar-Wert leer zurück. Die Chromium-Ansicht (`CitadelHTMLPanel`) lädt `https://`, aber weder `http://127.0.0.1` noch `http://localhost` (bleibt auf `about:blank`, der Testserver bekam keine Anfrage). Lose Layout-Dateien unter `game/citadel/panorama/layout/` liest `BLoadLayout` auch im Online-Match, neue Dateinamen etwa 3 s nach dem Schreiben; eine geänderte Datei bleibt dagegen in der alten Fassung im Speicher. Der Mod kann die Zwischenablage selbst lesen (`TextEntryInsertFromClipboard`) und schreiben (`CopyStringToClipboard` mit zwei Werten: Text und ein Localization-Token, leer geht). Gewählt wurde die Absprache über `console.log` statt eines Dateikanals: Sie braucht keine Schreibzugriffe ins Spielverzeichnis zur Laufzeit, und Statlock kann Bilder in der Zwischenablage erkennen und schonen, der Mod nicht.
 
 Folge: Wege 3 und 4 bringen Builds nur zum nächsten Spielstart ins Spiel und sind nicht eingebaut. Weg 5 lädt zur Laufzeit und ist als Option eingebaut (Settings › Load builds in game, Entscheidung des Nutzers vom 16.12.2026).
+
+## App-Updater
+
+- `tauri-plugin-updater` liest `https://github.com/PharellJay/statlock/releases/latest/download/latest.json`. Das geht nur, weil das Repo öffentlich ist; Entwürfe zählen nicht, erst ein veröffentlichtes Release.
+- Jede Update-Datei ist mit dem Schlüssel des Projekts signiert (minisign). Der öffentliche Teil steht in `tauri.conf.json` unter `plugins.updater.pubkey`, der private nur als Repo-Secret `TAURI_SIGNING_PRIVATE_KEY` und lokal in `.local/` (nicht versioniert). Geht er verloren, können installierte Versionen keine Updates mehr annehmen; dann hilft nur ein neuer Installer von Hand.
+- Signiert wird nur im Release-Workflow: `--config src-tauri/tauri.release.conf.json` schaltet `createUpdaterArtifacts` ein, `includeUpdaterJson` legt `latest.json` dazu. Lokale Builds brauchen deshalb keinen Schlüssel.
+- `src/lib/updater.ts`: prüft 10 s nach dem Start und dann alle 6 Stunden (nicht im Dev-Build). Gefunden wird nur angezeigt: ein Knopf unten in der Seitenleiste und das Panel „Updates“ in den Einstellungen. Installieren ist immer ein Klick; danach startet `tauri-plugin-process` die App neu. Der NSIS-Installer läuft dabei `passive` (Fortschritt, keine Fragen).
 
 ## Was aus dem Fork übernommen wurde
 

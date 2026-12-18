@@ -92,6 +92,7 @@ a { color: var(--gold); text-underline-offset: 3px; }
 .badge.live { background: #5ccb8b1f; color: var(--good); }
 .badge.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 8px; }
+.update-btn { align-self: flex-start; }
 .sidebar-foot p { margin: 0; font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
 .sidebar-foot .credit { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--faint); line-height: 1.4; }
 .credit-link { all: unset; cursor: pointer; color: var(--muted); }
@@ -195,6 +196,21 @@ th.n, td.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
 .table-tight th:first-child, .table-tight td:first-child { padding-left: 16px; }
 .table-tight th:last-child, .table-tight td:last-child { padding-right: 16px; }
 tr.clickable { cursor: pointer; }
+/* Profile: one hero in focus */
+.hero-focus { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; padding: 2px 16px 14px; border-bottom: 1px solid var(--line); }
+.hero-focus-cell { display: flex; flex-direction: column; gap: 1px; }
+.hero-focus-note { grid-column: 1 / -1; }
+/* Profile: rank after each ranked match */
+.rank-history-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.rank-chart { position: relative; }
+.rank-chart svg { display: block; width: 100%; height: auto; overflow: visible; cursor: crosshair; }
+.rank-chart svg:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 4px; }
+.rank-grid { stroke: var(--line); stroke-width: 1; }
+.rank-tick { fill: var(--faint); font-size: 10px; font-variant-numeric: tabular-nums; }
+.rank-line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rank-cross { stroke: var(--line-strong); stroke-width: 1; }
+.rank-dot { fill: var(--text); stroke: var(--panel); stroke-width: 2; }
+.rank-tip { position: absolute; top: -6px; display: flex; flex-direction: column; gap: 1px; padding: 6px 9px; border-radius: var(--r-sm); background: var(--panel-3); border: 1px solid var(--line-strong); font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; box-shadow: var(--shadow); }
 tr.clickable:hover td { background: var(--panel-2); }
 tr.selected td { background: var(--gold-soft); }
 
@@ -330,6 +346,11 @@ tr.selected td { background: var(--gold-soft); }
 .picker-target.enemy.active { border-color: var(--bad); background: #ef6b611a; }
 .picker-target.ally.active { border-color: var(--good); background: #5ccb8b1a; }
 .picker-done { margin-left: auto; }
+/* Matchups: one cell per enemy or teammate, its icon and the points it moves the win rate */
+.counter-table td { vertical-align: middle; }
+.pairings { display: flex; gap: 6px; flex-wrap: wrap; }
+.pairing { display: inline-flex; align-items: center; gap: 4px; min-width: 62px; font-size: var(--fs-xs); font-weight: 600; }
+.pairing.few { opacity: 0.55; }
 .slots { display: flex; gap: 4px; }
 .slot { display: inline-block; width: 36px; height: 36px; border-radius: var(--r-sm); border: 1px dashed var(--line-strong); background: transparent; padding: 0; flex: none; }
 .slot.filled { border: 0; cursor: pointer; }

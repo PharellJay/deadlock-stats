@@ -256,6 +256,8 @@ export const matchHistorySchema = z.object({
   net_worth: num,
   match_mode: optNum,
   game_mode: optNum,
+  /** The rank after this match, in ranked matches only. */
+  ranked_display_badge: optNum,
 });
 export type MatchHistoryEntry = z.infer<typeof matchHistorySchema>;
 
@@ -313,7 +315,7 @@ export type LocalMatch = {
 };
 export type Roster = {
   matchId: number;
-  source: "ActiveMatches" | "LiveBroadcast";
+  source: "Hud" | "ActiveMatches" | "LiveBroadcast";
   players: RosterPlayer[];
   complete: boolean;
   elapsedMs: number;

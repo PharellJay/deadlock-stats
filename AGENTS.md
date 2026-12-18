@@ -28,7 +28,7 @@ These hold for every change. When one fights the task, stop and ask the user bef
 - No Overwolf, and no other overlay SDK.
 - Never touch the game process: no memory reading, injection, hooking, input simulation or screen capture. This is final, also as a fallback: an own event feed like Overwolf's would need memory reading, and the anti-cheat ban risk for every user is too high. Allowed: reading `console.log`, reading Steam files, HTTP to `api.deadlock-api.com`.
 - Write into the game folder only through the build loader (`src-tauri/src/buildmod.rs`): one VPK in `game/citadel/addons`, installed and removed by the user from Settings (decided by the user on 2026-12-16). Nothing else in game or Steam files. Builds reach the game through the clipboard and the game's own paste button, pressed by the player or by the build loader (see "Build ins Spiel bringen" in ARCHITECTURE.md).
-- No accounts, no login, no backend, no telemetry, no analytics, no crash upload. Nothing about the user leaves the machine except requests to deadlock-api.com, and match IDs when match reporting is on.
+- No accounts, no login, no backend, no telemetry, no analytics, no crash upload. Nothing about the user leaves the machine except requests to deadlock-api.com, and match IDs when match reporting is on. The update check only downloads `latest.json` from the GitHub releases of PharellJay/statlock.
 - No API keys, tokens or secrets in code. The optional key comes only from the `DEADLOCK_API_KEY` environment variable.
 - Every API request goes through the Rust client in `api.rs`: cached, rate limited, `Retry-After` respected. Read [data and API rules](.claude/context/DATA.md) before adding or changing a request.
 - Code ported from [deadlock-mod-manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) keeps an origin note in its file header. The project is GPL-3.0.
@@ -53,7 +53,7 @@ These hold for every change. When one fights the task, stop and ask the user bef
 
 ### DON'T
 
-- Add a dependency without asking. The stack is Tauri 2, React, TypeScript, Vite, TanStack Query, zod, pnpm; in Rust serde, serde_json, regex, reqwest, tokio, plus Tauri plugins for fs, http and window. Anything else needs the user's yes.
+- Add a dependency without asking. The stack is Tauri 2, React, TypeScript, Vite, TanStack Query, zod, pnpm; in Rust serde, serde_json, regex, reqwest, tokio, plus Tauri plugins for fs, http, window, updater and process. Anything else needs the user's yes.
 - Write or delete outside this repository without asking.
 - Add an endpoint that is Patreon-only, needs a login, or would exceed its rate limit at the app's polling rate. `/v1/sql` is off limits.
 - Spend scarce budgets as a side effect: the live broadcast (6 per hour without a key), `force_refetch` (1 per hour) and the Steam fallback of match metadata (`disable_steam=true` when opening a match).

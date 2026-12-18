@@ -15,10 +15,12 @@ import { LivePage, type BuildPreset } from "./pages/Live";
 import { MetaPage } from "./pages/Meta";
 import { OverlayPage } from "./pages/Overlay";
 import { ProfilePage } from "./pages/Profile";
+import { MatchupsPage } from "./pages/Matchups";
 import { SettingsPage } from "./pages/Settings";
+import { installUpdate, useUpdateChecks, useUpdateState } from "./lib/updater";
 import { SetupPage } from "./pages/Setup";
 
-type PageId = "live" | "profile" | "builds" | "builds-best" | "builds-high-elo" | "meta" | "meta-items" | "settings";
+type PageId = "live" | "profile" | "builds" | "builds-best" | "builds-high-elo" | "meta" | "meta-items" | "meta-matchups" | "settings";
 
 type NavPage = { id: PageId; label: string; icon: IconName; children?: { id: PageId; label: string }[] };
 
@@ -42,6 +44,7 @@ const pages: NavPage[] = [
     children: [
       { id: "meta", label: "Heroes" },
       { id: "meta-items", label: "Items" },
+      { id: "meta-matchups", label: "Matchups" },
     ],
   },
   { id: "settings", label: "Settings", icon: "settings" },
@@ -108,6 +111,8 @@ function MainWindow() {
   useEffect(() => {
     getVersion().then(setVersion, () => {});
   }, []);
+  useUpdateChecks();
+  const update = useUpdateState();
 
   const openProfile = (accountId: number) => {
     setProfileAccount(accountId);
@@ -196,6 +201,19 @@ function MainWindow() {
             <span className="status-dot" aria-hidden="true" />
             {status}
           </div>
+          {(update.phase === "available" || update.phase === "downloading") && (
+            <button
+              type="button"
+              className="btn primary tiny update-btn"
+              disabled={update.phase === "downloading"}
+              onClick={() => void installUpdate()}
+              title="Downloads the new version, installs it and restarts Statlock"
+            >
+              {update.phase === "downloading"
+                ? `Updating${update.progress != null ? ` ${Math.round(update.progress * 100)}%` : ""} …`
+                : `Update to v${update.version}`}
+            </button>
+          )}
           <div className="credit">
             {version && <span className="num">Statlock v{version}</span>}
             <button type="button" className="credit-link" onClick={() => setTeamOpen(true)}>
@@ -217,6 +235,7 @@ function MainWindow() {
         {page === "builds-high-elo" && <CommunityBuildsPage key="high-elo" highElo heroId={buildHero} onHero={setBuildHero} />}
         {page === "meta" && <MetaPage onOpenBuilds={openBuilds} filters={metaFilters} onFilters={setMetaFilters} />}
         {page === "meta-items" && <ItemsPage filters={metaFilters} onFilters={setMetaFilters} />}
+        {page === "meta-matchups" && <MatchupsPage filters={metaFilters} onFilters={setMetaFilters} onOpenBuilds={openBuilds} />}
         {page === "settings" && <SettingsPage />}
       </main>
       </div>
