@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { FilterBar } from "../components/FilterBar";
 import { FEW_TIER_MATCHES, TierBoard, ViewSwitch, type TierId } from "../components/TierBoard";
 import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ItemIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
@@ -119,9 +119,11 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
   const [sort, setSort] = useState<SortKey>("score");
   const [selected, setSelected] = useState<number | null>(null);
   const [view, setView] = useState<"tiers" | "list">("tiers");
+  // The list follows the search box a beat later, so typing stays smooth while ~150 rows re-render.
+  const query = useDeferredValue(search);
 
   const shownRows = useMemo(() => {
-    const needle = search.trim().toLowerCase();
+    const needle = query.trim().toLowerCase();
     const filtered = rows.filter(
       (r) =>
         (slot === "all" || r.item.item_slot_type === slot) &&
@@ -135,7 +137,7 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
       buy: (r) => r.avgBuyS ?? Infinity,
     };
     return filtered.sort((a, b) => by[sort](a) - by[sort](b));
-  }, [rows, slot, tier, search, sort]);
+  }, [rows, slot, tier, query, sort]);
 
   // An item the filters hide gives way to the first one still listed.
   const shown = shownRows.find((r) => r.item.id === selected) ?? shownRows[0];

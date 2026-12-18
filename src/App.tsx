@@ -19,13 +19,36 @@ import { installUpdate, useUpdateChecks, useUpdateState } from "./lib/updater";
 function lazyPage<P>(load: () => Promise<ComponentType<P>>) {
   return lazy(async () => ({ default: await load() }));
 }
-const ProfilePage = lazyPage(() => import("./pages/Profile").then((m) => m.ProfilePage));
-const BuildsPage = lazyPage(() => import("./pages/Builds").then((m) => m.BuildsPage));
-const CommunityBuildsPage = lazyPage(() => import("./pages/CommunityBuilds").then((m) => m.CommunityBuildsPage));
-const MetaPage = lazyPage(() => import("./pages/Meta").then((m) => m.MetaPage));
-const ItemsPage = lazyPage(() => import("./pages/Items").then((m) => m.ItemsPage));
-const MatchupsPage = lazyPage(() => import("./pages/Matchups").then((m) => m.MatchupsPage));
-const SettingsPage = lazyPage(() => import("./pages/Settings").then((m) => m.SettingsPage));
+const loadProfile = () => import("./pages/Profile");
+const loadBuilds = () => import("./pages/Builds");
+const loadCommunityBuilds = () => import("./pages/CommunityBuilds");
+const loadMeta = () => import("./pages/Meta");
+const loadItems = () => import("./pages/Items");
+const loadMatchups = () => import("./pages/Matchups");
+const loadSettings = () => import("./pages/Settings");
+const ProfilePage = lazyPage(() => loadProfile().then((m) => m.ProfilePage));
+const BuildsPage = lazyPage(() => loadBuilds().then((m) => m.BuildsPage));
+const CommunityBuildsPage = lazyPage(() => loadCommunityBuilds().then((m) => m.CommunityBuildsPage));
+const MetaPage = lazyPage(() => loadMeta().then((m) => m.MetaPage));
+const ItemsPage = lazyPage(() => loadItems().then((m) => m.ItemsPage));
+const MatchupsPage = lazyPage(() => loadMatchups().then((m) => m.MatchupsPage));
+const SettingsPage = lazyPage(() => loadSettings().then((m) => m.SettingsPage));
+
+/** Chunks behind each sidebar entry. Pointing at an entry starts loading it, so the click finds it parsed. */
+const pageChunks: Partial<Record<string, () => Promise<unknown>>> = {
+  profile: loadProfile,
+  builds: loadBuilds,
+  "builds-best": loadCommunityBuilds,
+  "builds-high-elo": loadCommunityBuilds,
+  meta: loadMeta,
+  "meta-items": loadItems,
+  "meta-matchups": loadMatchups,
+  settings: loadSettings,
+};
+function preloadPage(target: EventTarget) {
+  const id = target instanceof Element ? target.closest<HTMLElement>("[data-page]")?.dataset.page : undefined;
+  if (id) void pageChunks[id]?.();
+}
 const SetupPage = lazyPage(() => import("./pages/Setup").then((m) => m.SetupPage));
 const TeamDialog = lazyPage(() => import("./components/TeamDialog").then((m) => m.TeamDialog));
 
@@ -158,13 +181,14 @@ function MainWindow() {
           <LogoMark />
           <span>Statlock</span>
         </div>
-        <div className="nav-list">
+        <div className="nav-list" onPointerOver={(e) => preloadPage(e.target)} onFocus={(e) => preloadPage(e.target)}>
           {pages.map((p) =>
             p.children ? (
               <div key={p.id} className="nav-group">
                 <button
                   type="button"
                   className="nav"
+                  data-page={p.id}
                   aria-expanded={openGroups.includes(p.id)}
                   aria-current={!openGroups.includes(p.id) && groupOf(page) === p.id ? "page" : undefined}
                   onClick={() => {
@@ -187,7 +211,7 @@ function MainWindow() {
                 {openGroups.includes(p.id) && (
                   <div className="nav-sub">
                     {p.children.map((c) => (
-                      <button key={c.id} type="button" className="nav sub" aria-current={page === c.id ? "page" : undefined} onClick={() => setPage(c.id)}>
+                      <button key={c.id} type="button" className="nav sub" data-page={c.id} aria-current={page === c.id ? "page" : undefined} onClick={() => setPage(c.id)}>
                         {c.label}
                       </button>
                     ))}
@@ -199,6 +223,7 @@ function MainWindow() {
                 key={p.id}
                 type="button"
                 className="nav"
+                data-page={p.id}
                 aria-current={page === p.id ? "page" : undefined}
                 onClick={() => {
                   // "Profile" in the sidebar always leads back to the own profile.
