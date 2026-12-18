@@ -99,7 +99,7 @@ Run from the repository root.
 - `pnpm test:rust` — unit tests plus the `console.log` fixture test.
 - `pnpm check:rust` — `cargo check`.
 - `pnpm build` — typecheck and frontend build. `pnpm app:build` — NSIS installer.
-- `cargo run --manifest-path src-tauri/Cargo.toml --bin roster_spike -- auto` — roster against a real live match. Costs one of the 6 live lookups per hour; ask first.
+- `cargo run --manifest-path src-tauri/Cargo.toml --example roster_spike -- auto` — roster against a real live match. Costs one of the 6 live lookups per hour; ask first.
 
 ## Architecture
 

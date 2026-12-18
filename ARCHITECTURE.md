@@ -37,7 +37,7 @@ Alle HTTP-Anfragen laufen über Rust (`api.rs`; `github.rs` für die öffentlich
 | `src-tauri/src/heronames.rs` | Heldennamen in allen Sprachen des Spiels aus dessen Übersetzungsdateien, für die Gegnerliste des Mods. Lädt beim ersten Gebrauch und erneut, wenn ein Name unbekannt ist (höchstens einmal pro Minute). |
 | `src-tauri/src/autostart.rs` | Start beim Anmelden: Windows `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (Wert „Statlock“, direkt über advapi32), Linux `~/.config/autostart/statlock.desktop`, macOS `~/Library/LaunchAgents`. Mit `--autostart` gestartet, öffnet sich das Fenster minimiert. Ob es an ist, liest die App aus dem System, nicht aus `settings.json`. |
 | `src/pages/Setup.tsx` | Einrichtung beim ersten Start in vier Schritten (Spielordner, `-condebug`, Build-Lader, Autostart und Match-Meldung); nutzt dieselben Panels wie die Einstellungen und lässt sich dort erneut starten. |
-| `src-tauri/src/bin/roster_spike.rs` | Kommandozeilen-Test für den Live-Abruf. |
+| `src-tauri/examples/roster_spike.rs` | Kommandozeilen-Test für den Live-Abruf (ein Example, damit der Installer ihn nicht mitliefert). |
 | `src/lib/abilityOrder.ts` | Wählt die Skill-Reihenfolge aus der Statistik und übersetzt sie ins Build-Format. |
 | `src/lib/builds.ts` | Build-Logik: Items je Phase, Konter-Items, Matchups, Community-Builds. `useRecommendedBuild` baut daraus einen Build (Lane, Mid, Late, Counter, Optional, jedes Item einmal), `useClosestBuilds` sucht den veröffentlichten Build mit der besten Übereinstimmung. |
 | `src/pages/*` | Live, Profil, Builds, Meta, Einstellungen, Overlay. |

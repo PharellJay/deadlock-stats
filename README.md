@@ -69,7 +69,7 @@ pnpm test:web
 Test the roster against a real match in progress (uses one of the 6 lookups per hour):
 
 ```powershell
-cargo run --manifest-path src-tauri/Cargo.toml --bin roster_spike -- auto
+cargo run --manifest-path src-tauri/Cargo.toml --example roster_spike -- auto
 ```
 
 ## Limits

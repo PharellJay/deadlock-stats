@@ -14,10 +14,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "deadlock-companion"
 path = "src/main.rs"
 
-[[bin]]
-name = "roster_spike"
-path = "src/bin/roster_spike.rs"
-
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

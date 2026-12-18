@@ -1,7 +1,9 @@
 //! Spike: can we get the 12 players of a running match?
 //!
-//!   cargo run --bin roster_spike -- auto        # pick a running 6v6 match from /v1/matches/active
-//!   cargo run --bin roster_spike -- <match_id>  # a specific match
+//! An example, not a bin target, so the installer does not ship it.
+//!
+//!   cargo run --example roster_spike -- auto        # pick a running 6v6 match from /v1/matches/active
+//!   cargo run --example roster_spike -- <match_id>  # a specific match
 //!
 //! Uses the live-broadcast path only (the expensive one). Each new match costs one
 //! spectate: without DEADLOCK_API_KEY that is 6 per hour per IP. Player names are not
