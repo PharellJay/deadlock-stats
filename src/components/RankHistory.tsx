@@ -74,7 +74,7 @@ export function RankHistory({ points, ranks, heroById }: { points: RankPoint[]; 
           {change === 0 ? "no change" : `${change > 0 ? "+" : "−"}${Math.abs(change)} ${Math.abs(change) === 1 ? "subrank" : "subranks"}`}
         </span>
       </div>
-      <div className="rank-chart">
+      <div className="chart">
         <svg
           ref={svg}
           viewBox={`0 0 ${W} ${H}`}
@@ -93,26 +93,26 @@ export function RankHistory({ points, ranks, heroById }: { points: RankPoint[]; 
         >
           {geo.ticks.map((s) => (
             <g key={s}>
-              <line className="rank-grid" x1={PAD.left} x2={W - PAD.right} y1={geo.y(s)} y2={geo.y(s)} />
-              <text className="rank-tick" x={PAD.left - 6} y={geo.y(s) + 3.5} textAnchor="end">
+              <line className="chart-grid" x1={PAD.left} x2={W - PAD.right} y1={geo.y(s)} y2={geo.y(s)} />
+              <text className="chart-tick" x={PAD.left - 6} y={geo.y(s) + 3.5} textAnchor="end">
                 {rankLabel(ranks, badgeOf(s))}
               </text>
             </g>
           ))}
-          <path className="rank-line" d={geo.d} />
-          {shown && active != null && <line className="rank-cross" x1={geo.x(active)} x2={geo.x(active)} y1={PAD.top} y2={H - PAD.bottom} />}
+          <path className="chart-line" d={geo.d} />
+          {shown && active != null && <line className="chart-cross" x1={geo.x(active)} x2={geo.x(active)} y1={PAD.top} y2={H - PAD.bottom} />}
           {(shown ? [active as number] : [points.length - 1]).map((i) => (
-            <circle key={i} className="rank-dot" cx={geo.x(i)} cy={geo.y(points[i]!.step)} r={4} />
+            <circle key={i} className="chart-dot" cx={geo.x(i)} cy={geo.y(points[i]!.step)} r={4} />
           ))}
-          <text className="rank-tick" x={PAD.left} y={H - 4}>
+          <text className="chart-tick" x={PAD.left} y={H - 4}>
             {timeAgo(first.startTime)}
           </text>
-          <text className="rank-tick" x={W - PAD.right} y={H - 4} textAnchor="end">
+          <text className="chart-tick" x={W - PAD.right} y={H - 4} textAnchor="end">
             {timeAgo(last.startTime)}
           </text>
         </svg>
         {shown && active != null && (
-          <div className="rank-tip" style={{ left: `${(geo.x(active) / W) * 100}%`, transform: `translateX(${active > points.length / 2 ? "-100%" : "0"})` }}>
+          <div className="chart-tip" style={{ left: `${(geo.x(active) / W) * 100}%`, transform: `translateX(${active > points.length / 2 ? "-100%" : "0"})` }}>
             <strong>{rankLabel(ranks, shown.badge)}</strong>
             <span>
               {shown.won ? "Win" : "Loss"} on {heroById.get(shown.heroId)?.name ?? "?"} · {timeAgo(shown.startTime)}

@@ -196,6 +196,19 @@ export const bulkMatchSchema = z
 
 /** `GET /v1/matches/{id}/metadata`: full post-match data, only the parts the app shows. */
 const metaItemSchema = z.object({ game_time_s: num, item_id: num, sold_time_s: optNum, upgrade_id: optNum }).loose();
+/** A player's totals at one point of the match: every 3 minutes up to 15, then every 5, and at the end. */
+const metaSnapshotSchema = z
+  .object({
+    time_stamp_s: num,
+    net_worth: num,
+    player_damage: optNum,
+    player_damage_taken: optNum,
+    player_healing: optNum,
+    shots_hit: optNum,
+    shots_missed: optNum,
+  })
+  .loose();
+const metaDeathSchema = z.object({ game_time_s: num, killer_player_slot: optNum, time_to_kill_s: optNum }).loose();
 export const matchMetadataSchema = z
   .object({
     match_info: z
@@ -217,7 +230,11 @@ export const matchMetadataSchema = z
               last_hits: optNum,
               denies: optNum,
               level: optNum,
+              player_slot: optNum,
+              assigned_lane: optNum,
               items: z.array(metaItemSchema).nullish(),
+              stats: z.array(metaSnapshotSchema).nullish(),
+              death_details: z.array(metaDeathSchema).nullish(),
             })
             .loose(),
         ),

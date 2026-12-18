@@ -1,27 +1,26 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { z } from "zod";
-import { Empty, ErrorNote, HeroIcon, Icon, ItemIcon, Note, PageHeader, Panel, ProfileButton, RankBadge, Skeleton, SteamButton, WinRate } from "../components/ui";
+import { Empty, ErrorNote, HeroIcon, Icon, Note, PageHeader, Panel, ProfileButton, RankBadge, Skeleton, SteamButton, WinRate } from "../components/ui";
 import {
   ApiCallError,
   apiGet,
   bulkMatchSchema,
   call,
   matchHistorySchema,
-  matchMetadataSchema,
   mateStatsSchema,
   playerHeroStatsSchema,
   playerRankSchema,
   query,
   steamProfileSchema,
-  type Hero,
   type MatchHistoryEntry,
 } from "../lib/api";
-import { heroByCodename, indexById, rankLabel, shopItems, useHeroById, useHeroes, useItems, useRanks } from "../lib/assets";
-import { duration, errorText, teamName, timeAgo } from "../lib/format";
+import { heroByCodename, rankLabel, useHeroById, useHeroes, useRanks } from "../lib/assets";
+import { duration, errorText, timeAgo } from "../lib/format";
 import { useLocalMatches } from "../lib/live";
 import { rankHistory } from "../lib/rankHistory";
 import { RankHistory } from "../components/RankHistory";
+import { MatchDetail } from "../components/MatchDetail";
 
 const STEAM_ID64_BASE = 76561197960265728n;
 
@@ -389,7 +388,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
         </div>
       )}
 
-      {openMatch != null && <MatchDetail matchId={openMatch} heroById={heroById} highlight={accountId} onClose={() => setOpenMatch(null)} onSelect={onSelect} />}
+      {openMatch != null && <MatchDetail key={openMatch} matchId={openMatch} heroById={heroById} highlight={accountId} onClose={() => setOpenMatch(null)} onSelect={onSelect} />}
 
       <div className="grid-2 profile-grid">
         <Panel
@@ -617,99 +616,5 @@ function Tile({ label, value, sub }: { label: string; value: React.ReactNode; su
         {sub && <> · {sub}</>}
       </span>
     </div>
-  );
-}
-
-/** Scoreboard of one match: both teams with K/D/A, souls and final items. */
-function MatchDetail({
-  matchId,
-  heroById,
-  highlight,
-  onClose,
-  onSelect,
-}: {
-  matchId: number;
-  heroById: Map<number, Hero>;
-  highlight: number;
-  onClose: () => void;
-  onSelect: (id: number) => void;
-}) {
-  const items = useItems();
-  const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
-  const meta = useQuery({
-    queryKey: ["match-metadata", matchId],
-    // Without the Steam fallback: opening a match must not use the API's scarce Steam budget.
-    queryFn: () => apiGet(`/v1/matches/${matchId}/metadata${query({ disable_steam: "true" })}`, matchMetadataSchema),
-    staleTime: Infinity,
-  });
-  const players = meta.data?.match_info.players ?? [];
-  const names = useQuery({
-    queryKey: ["steam-profile", players.map((p) => p.account_id).sort().join(",")],
-    enabled: players.length > 0,
-    queryFn: () =>
-      apiGet(`/v1/players/steam${query({ account_ids: players.map((p) => p.account_id).join(",") })}`, z.array(steamProfileSchema)),
-  });
-  const nameOf = new Map((names.data ?? []).map((p) => [p.account_id, p.personaname ?? null]));
-  const info = meta.data?.match_info;
-
-  const finalItems = (list: { item_id: number; sold_time_s?: number | null }[] | null | undefined) =>
-    (list ?? []).filter((i) => !i.sold_time_s && itemById.has(i.item_id)).map((i) => i.item_id);
-
-  return (
-    <Panel
-      title={
-        <>
-          Match <span className="num">{matchId}</span>
-          {info && (
-            <span className="muted small num" style={{ fontWeight: 400 }}>
-              {duration(info.duration_s)} · {timeAgo(info.start_time)}
-            </span>
-          )}
-        </>
-      }
-      aside={
-        <button className="btn ghost tiny" type="button" onClick={onClose}>
-          <Icon name="close" size={13} />
-          Close
-        </button>
-      }
-    >
-      {meta.isPending ? (
-        <Skeleton rows={6} height={40} />
-      ) : meta.error ? (
-        <ErrorNote error={meta.error} prefix="Details not available. " />
-      ) : (
-        <div className="grid-even">
-          {[0, 1].map((team) => (
-            <div key={team} className={`team team-t${team} scoreboard-team`}>
-              <div className="team-head">
-                <h2>{teamName(team)}</h2>
-                <span className={`result ${info?.winning_team === team ? "win" : "loss"}`}>{info?.winning_team === team ? "Win" : "Loss"}</span>
-              </div>
-              {players
-                .filter((p) => p.team === team)
-                .sort((a, b) => b.net_worth - a.net_worth)
-                .map((p) => (
-                  <div key={p.account_id} className={`scoreboard-row${p.account_id === highlight ? " me" : ""}`}>
-                    <HeroIcon hero={heroById.get(p.hero_id)} size={32} />
-                    <div style={{ minWidth: 0 }}>
-                      <button type="button" className="link name" onClick={() => onSelect(p.account_id)}>
-                        {nameOf.get(p.account_id) ?? `Account ${p.account_id}`}
-                      </button>
-                      <div className="row" style={{ gap: 2, marginTop: 2 }}>
-                        {finalItems(p.items).slice(0, 16).map((id, i) => (
-                          <ItemIcon key={`${i}-${id}`} item={itemById.get(id)} size={20} />
-                        ))}
-                      </div>
-                    </div>
-                    <span className="num small">{p.kills}/{p.deaths}/{p.assists}</span>
-                    <span className="num small muted" style={{ textAlign: "right" }}>{(p.net_worth / 1000).toFixed(1)}k</span>
-                  </div>
-                ))}
-            </div>
-          ))}
-        </div>
-      )}
-    </Panel>
   );
 }

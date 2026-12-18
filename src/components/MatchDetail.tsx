@@ -1,0 +1,385 @@
+import { useQuery } from "@tanstack/react-query";
+import { useId, useMemo, useRef, useState } from "react";
+import { z } from "zod";
+import { apiGet, matchMetadataSchema, query, steamProfileSchema, type Hero, type Item } from "../lib/api";
+import { indexById, shopItems, useItems } from "../lib/assets";
+import { compact, duration, teamName, timeAgo } from "../lib/format";
+import {
+  deaths,
+  flipOutcome,
+  laneResults,
+  LANE_TIME_S,
+  playerSummary,
+  purchases,
+  soulsLead,
+  type DetailPlayer,
+  type LaneOutcome,
+  type LeadPoint,
+} from "../lib/matchDetail";
+import { ErrorNote, HeroIcon, Icon, ItemIcon, Panel, Skeleton } from "./ui";
+
+/**
+ * One match: the souls lead over time, how each lane went, one player's numbers, purchases and
+ * deaths, and the scoreboard. Everything comes from a single metadata request.
+ */
+export function MatchDetail({
+  matchId,
+  heroById,
+  highlight,
+  onClose,
+  onSelect,
+}: {
+  matchId: number;
+  heroById: Map<number, Hero>;
+  highlight: number;
+  onClose: () => void;
+  onSelect: (id: number) => void;
+}) {
+  const items = useItems();
+  const itemById = useMemo(() => indexById(shopItems(items.data)), [items.data]);
+  const meta = useQuery({
+    queryKey: ["match-metadata", matchId],
+    // Without the Steam fallback: opening a match must not use the API's scarce Steam budget.
+    queryFn: () => apiGet(`/v1/matches/${matchId}/metadata${query({ disable_steam: "true" })}`, matchMetadataSchema),
+    staleTime: Infinity,
+  });
+  const players = meta.data?.match_info.players ?? [];
+  const names = useQuery({
+    queryKey: ["steam-profile", players.map((p) => p.account_id).sort().join(",")],
+    enabled: players.length > 0,
+    queryFn: () =>
+      apiGet(`/v1/players/steam${query({ account_ids: players.map((p) => p.account_id).join(",") })}`, z.array(steamProfileSchema)),
+  });
+  const nameOf = new Map((names.data ?? []).map((p) => [p.account_id, p.personaname ?? null]));
+  const info = meta.data?.match_info;
+  const [focusId, setFocusId] = useState(highlight);
+  const focus = players.find((p) => p.account_id === focusId) ?? players.find((p) => p.account_id === highlight) ?? players[0];
+
+  const lead = useMemo(() => soulsLead(players), [players]);
+  const lanes = useMemo(() => laneResults(players), [players]);
+  const label = (p: DetailPlayer) => nameOf.get(p.account_id) ?? heroById.get(p.hero_id)?.name ?? `Account ${p.account_id}`;
+
+  const finalItems = (list: DetailPlayer["items"]) =>
+    (list ?? []).filter((i) => !i.sold_time_s && itemById.has(i.item_id)).map((i) => i.item_id);
+
+  return (
+    <Panel
+      title={
+        <>
+          Match <span className="num">{matchId}</span>
+          {info && (
+            <span className="muted small num" style={{ fontWeight: 400 }}>
+              {duration(info.duration_s)} · {timeAgo(info.start_time)}
+            </span>
+          )}
+        </>
+      }
+      aside={
+        <button className="btn ghost tiny" type="button" onClick={onClose}>
+          <Icon name="close" size={13} />
+          Close
+        </button>
+      }
+    >
+      {meta.isPending ? (
+        <Skeleton rows={6} height={40} />
+      ) : meta.error ? (
+        <ErrorNote error={meta.error} prefix="Details not available. " />
+      ) : (
+        <div className="match-detail">
+          {(lead.length > 1 || lanes.length > 0) && (
+            <div className="match-overview">
+              {lead.length > 1 && (
+                <section>
+                  <h3 className="label">Souls lead</h3>
+                  <SoulsLeadChart points={lead} />
+                </section>
+              )}
+              {lanes.length > 0 && focus && (
+                <section>
+                  <h3 className="label">
+                    Lanes at {duration(LANE_TIME_S)}, for {teamName(focus.team)}
+                  </h3>
+                  <div className="lane-list">
+                    {lanes.map((l) => {
+                      const outcome = focus.team === 0 ? l.outcome : flipOutcome(l.outcome);
+                      const own = focus.team === 0 ? 0 : 1;
+                      const other = own === 0 ? 1 : 0;
+                      return (
+                        <div key={l.lane} className={`lane-row${focus.assigned_lane === l.lane ? " mine" : ""}`}>
+                          <span className={`lane-name lane-${l.lane}`}>{l.name}</span>
+                          <span className="lane-heroes">
+                            {l.heroes[own].map((h) => (
+                              <HeroIcon key={h} hero={heroById.get(h)} size={22} />
+                            ))}
+                          </span>
+                          <span className="num small">{compact(l.souls[own])}</span>
+                          <span className={`lane-outcome ${outcomeTone(outcome)}`} title={`Souls lead at ${duration(LANE_TIME_S)}`}>
+                            {OUTCOME_LABEL[outcome]}
+                            <span className="num"> {signedPercent(own === 0 ? l.lead : -l.lead)}</span>
+                          </span>
+                          <span className="num small muted">{compact(l.souls[other])}</span>
+                          <span className="lane-heroes">
+                            {l.heroes[other].map((h) => (
+                              <HeroIcon key={h} hero={heroById.get(h)} size={22} />
+                            ))}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+
+          {focus && info && <PlayerFocus player={focus} players={players} durationS={info.duration_s} name={label(focus)} heroById={heroById} itemById={itemById} />}
+
+          <div className="grid-even">
+            {[0, 1].map((team) => (
+              <div key={team} className={`team team-t${team} scoreboard-team`}>
+                <div className="team-head">
+                  <h2>{teamName(team)}</h2>
+                  <span className={`result ${info?.winning_team === team ? "win" : "loss"}`}>{info?.winning_team === team ? "Win" : "Loss"}</span>
+                </div>
+                {players
+                  .filter((p) => p.team === team)
+                  .sort((a, b) => b.net_worth - a.net_worth)
+                  .map((p) => (
+                    <div
+                      key={p.account_id}
+                      className={`scoreboard-row${p.account_id === highlight ? " me" : ""}${p.account_id === focus?.account_id ? " focused" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className="hero-pick"
+                        aria-pressed={p.account_id === focus?.account_id}
+                        title={`Show ${label(p)}'s match`}
+                        onClick={() => setFocusId(p.account_id)}
+                      >
+                        <HeroIcon hero={heroById.get(p.hero_id)} size={32} />
+                      </button>
+                      <div style={{ minWidth: 0 }}>
+                        <button type="button" className="link name" onClick={() => onSelect(p.account_id)}>
+                          {nameOf.get(p.account_id) ?? `Account ${p.account_id}`}
+                        </button>
+                        <div className="row" style={{ gap: 2, marginTop: 2 }}>
+                          {finalItems(p.items).slice(0, 16).map((id, i) => (
+                            <ItemIcon key={`${i}-${id}`} item={itemById.get(id)} size={20} />
+                          ))}
+                        </div>
+                      </div>
+                      <span className="num small">
+                        {p.kills}/{p.deaths}/{p.assists}
+                      </span>
+                      <span className="num small muted" style={{ textAlign: "right" }}>
+                        {(p.net_worth / 1000).toFixed(1)}k
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            ))}
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>
+            Click a hero portrait to see that player's purchases and deaths.
+          </p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+const OUTCOME_LABEL: Record<LaneOutcome, string> = { stomp: "Stomp", won: "Won", even: "Even", lost: "Lost", stomped: "Stomped" };
+const outcomeTone = (o: LaneOutcome) => (o === "stomp" || o === "won" ? "good" : o === "even" ? "muted" : "bad");
+const signedPercent = (x: number) => `${x >= 0 ? "+" : "−"}${Math.round(Math.abs(x) * 100)}%`;
+
+function PlayerFocus({
+  player,
+  players,
+  durationS,
+  name,
+  heroById,
+  itemById,
+}: {
+  player: DetailPlayer;
+  players: DetailPlayer[];
+  durationS: number;
+  name: string;
+  heroById: Map<number, Hero>;
+  itemById: Map<number, Item>;
+}) {
+  const sum = playerSummary(player, durationS);
+  const bought = purchases(player, (id) => itemById.has(id));
+  const died = deaths(player, players);
+  const values: [string, string][] = [
+    ["Souls / min", Math.round(sum.soulsPerMin).toLocaleString("en-US")],
+    ["Hero damage", sum.damage != null ? compact(sum.damage) : "–"],
+    ["Damage taken", sum.damageTaken != null ? compact(sum.damageTaken) : "–"],
+    ["Healing", sum.healing != null ? compact(sum.healing) : "–"],
+    ["Accuracy", sum.accuracy != null ? `${(sum.accuracy * 100).toFixed(1)}%` : "–"],
+    ["Last hits / denies", `${player.last_hits ?? "–"} / ${player.denies ?? "–"}`],
+  ];
+  return (
+    <section className="player-focus">
+      <div className="player-focus-head">
+        <HeroIcon hero={heroById.get(player.hero_id)} size={28} />
+        <h3>{name}</h3>
+        <span className="small muted">{heroById.get(player.hero_id)?.name}</span>
+      </div>
+      <div className="hero-focus">
+        {values.map(([label, value]) => (
+          <div key={label} className="hero-focus-cell">
+            <span className="num strong">{value}</span>
+            <span className="small muted">{label}</span>
+          </div>
+        ))}
+      </div>
+      {bought.length > 0 && (
+        <div>
+          <h4 className="label">Purchases</h4>
+          <div className="purchase-row">
+            {bought.map((b, i) => (
+              <div key={`${i}-${b.itemId}`} className={`purchase${b.sold != null ? " sold" : ""}`} title={b.sold != null ? `Sold at ${duration(b.sold)}` : undefined}>
+                <ItemIcon item={itemById.get(b.itemId)} size={28} />
+                <span className="num">{duration(b.time)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div>
+        <h4 className="label">Deaths</h4>
+        {died.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>
+            No deaths.
+          </p>
+        ) : (
+          <div className="death-row">
+            {died.map((d, i) => (
+              <span key={i} className="death-chip">
+                <span className="num">{duration(d.time)}</span>
+                {d.killerHeroId != null ? <HeroIcon hero={heroById.get(d.killerHeroId)} size={18} /> : <span className="muted">?</span>}
+                {d.timeToKill != null && <span className="num muted">{d.timeToKill.toFixed(1)} s</span>}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+const W = 520;
+const H = 150;
+const PAD = { left: 44, right: 8, top: 10, bottom: 18 };
+
+/** Team 0's souls lead over the match: above the line Amber Hand leads, below Sapphire Flame. */
+function SoulsLeadChart({ points }: { points: LeadPoint[] }) {
+  const id = useId();
+  const svg = useRef<SVGSVGElement>(null);
+  const [active, setActive] = useState<number | null>(null);
+
+  const geo = useMemo(() => {
+    const end = points[points.length - 1]!.time;
+    const peak = Math.max(1000, ...points.map((p) => Math.abs(p.lead)));
+    // At most three gridlines on each side of zero.
+    const step = [1000, 2000, 5000, 10000, 20000, 50000].find((s) => peak / s <= 3) ?? 100000;
+    const top = Math.ceil(peak / step) * step;
+    const plotW = W - PAD.left - PAD.right;
+    const plotH = H - PAD.top - PAD.bottom;
+    const x = (t: number) => PAD.left + (t / end) * plotW;
+    const y = (v: number) => PAD.top + ((top - v) / (2 * top)) * plotH;
+    const line = points.map((p, i) => `${i ? "L" : "M"}${x(p.time)},${y(p.lead)}`).join("");
+    const area = `${line}L${x(end)},${y(0)}L${x(0)},${y(0)}Z`;
+    const ticks: number[] = [];
+    for (let v = -top; v <= top; v += step) ticks.push(v);
+    const minutes: number[] = [];
+    for (let m = 10; m * 60 < end - 120; m += 10) minutes.push(m);
+    return { x, y, line, area, ticks, minutes, end };
+  }, [points]);
+
+  const pick = (clientX: number) => {
+    const box = svg.current?.getBoundingClientRect();
+    if (!box) return;
+    const px = ((clientX - box.left) / box.width) * W;
+    let best = 0;
+    points.forEach((p, i) => {
+      if (Math.abs(geo.x(p.time) - px) < Math.abs(geo.x(points[best]!.time) - px)) best = i;
+    });
+    setActive(best);
+  };
+
+  const last = points[points.length - 1]!;
+  const shown = active != null ? points[active]! : null;
+  const leader = (lead: number) => (lead === 0 ? "Even" : `${teamName(lead > 0 ? 0 : 1)} +${compact(Math.abs(lead))}`);
+
+  return (
+    <div className="chart">
+      <svg
+        ref={svg}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`Souls lead over the match. At the end: ${leader(last.lead)}.`}
+        tabIndex={0}
+        onPointerMove={(e) => pick(e.clientX)}
+        onPointerLeave={() => setActive(null)}
+        onBlur={() => setActive(null)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          const at = active ?? points.length - 1;
+          setActive(Math.min(points.length - 1, Math.max(0, at + (e.key === "ArrowRight" ? 1 : -1))));
+        }}
+      >
+        <defs>
+          <clipPath id={`${id}-up`}>
+            <rect x={0} y={0} width={W} height={geo.y(0)} />
+          </clipPath>
+          <clipPath id={`${id}-down`}>
+            <rect x={0} y={geo.y(0)} width={W} height={H} />
+          </clipPath>
+        </defs>
+        {geo.ticks.map((v) => (
+          <g key={v}>
+            <line className={v === 0 ? "chart-zero" : "chart-grid"} x1={PAD.left} x2={W - PAD.right} y1={geo.y(v)} y2={geo.y(v)} />
+            <text className="chart-tick" x={PAD.left - 6} y={geo.y(v) + 3.5} textAnchor="end">
+              {v === 0 ? "0" : `${v > 0 ? "+" : "−"}${compact(Math.abs(v))}`}
+            </text>
+          </g>
+        ))}
+        <path className="lead-area t0" d={geo.area} clipPath={`url(#${id}-up)`} />
+        <path className="lead-area t1" d={geo.area} clipPath={`url(#${id}-down)`} />
+        <text className="chart-tick lead-team t0" x={PAD.left + 6} y={PAD.top + 10}>
+          {teamName(0)} ahead
+        </text>
+        <text className="chart-tick lead-team t1" x={PAD.left + 6} y={H - PAD.bottom - 5}>
+          {teamName(1)} ahead
+        </text>
+        <path className="chart-line" d={geo.line} />
+        {shown && <line className="chart-cross" x1={geo.x(shown.time)} x2={geo.x(shown.time)} y1={PAD.top} y2={H - PAD.bottom} />}
+        <circle className="chart-dot" cx={geo.x((shown ?? last).time)} cy={geo.y((shown ?? last).lead)} r={4} />
+        {geo.minutes.map((m) => (
+          <text key={m} className="chart-tick" x={geo.x(m * 60)} y={H - 4} textAnchor="middle">
+            {m}:00
+          </text>
+        ))}
+        <text className="chart-tick" x={W - PAD.right} y={H - 4} textAnchor="end">
+          {duration(geo.end)}
+        </text>
+      </svg>
+      {shown && (
+        <div
+          className="chart-tip"
+          style={{ left: `${(geo.x(shown.time) / W) * 100}%`, transform: `translateX(${shown.time > geo.end / 2 ? "-100%" : "0"})` }}
+        >
+          <strong>
+            {duration(shown.time)} · {leader(shown.lead)}
+          </strong>
+          <span className="num">
+            {compact(shown.souls[0])} vs {compact(shown.souls[1])} souls
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
