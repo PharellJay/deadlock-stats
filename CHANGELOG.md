@@ -20,6 +20,7 @@
 
 ### Changed
 
+- **Less scrolling in a normal window:** at the default 1200 × 780 the page headers are lower, the build explorer folds its hero grid away once your hero is picked, the profile keeps most played heroes and teammates beside the matches, and Settings shows the Deadlock and Statlock groups side by side.
 - **Smaller windows:** below 1000 pixels the two-column pages stack into one column and the sidebar gets slimmer. On Meta the chosen hero stays in view while the tier list scrolls and the Matches column steps aside, the five profile tiles stay in one row, and Settings is split into Deadlock and Statlock.
 - **Build pipeline:** the GitHub Actions run on Node 24 (checkout v7, setup-node v7, pnpm/action-setup v6, tauri-action v1).
 

@@ -20,13 +20,27 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
   const [allyIds, setAllyIds] = useState<number[]>(preset?.allyIds.filter((id) => id !== preset.heroId) ?? []);
   const [mode, setMode] = useState<Mode>(preset || heroId != null ? "enemy" : "hero");
   const [filters, setFilters] = useState<Filters>(defaultFilters);
+  // The hero grid takes three rows; once the hero is chosen it folds away until a target is clicked.
+  const [gridOpen, setGridOpen] = useState(heroId == null && !preset);
 
   useEffect(() => {
     if (!preset) return;
     setHeroId(preset.heroId);
     setEnemyIds(preset.enemyIds);
     setAllyIds(preset.allyIds.filter((id) => id !== preset.heroId));
+    setGridOpen(false);
   }, [preset]);
+
+  const showGrid = gridOpen || heroId == null;
+  /** A target opens the grid for it; the open one closes it again. */
+  const choose = (target: Mode) => {
+    if (showGrid && mode === target && heroId != null) {
+      setGridOpen(false);
+    } else {
+      setMode(target);
+      setGridOpen(true);
+    }
+  };
 
   const toggle = (list: number[], id: number) =>
     list.includes(id) ? list.filter((x) => x !== id) : list.length >= MAX_TEAM ? list : [...list, id];
@@ -37,6 +51,7 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
       setEnemyIds((l) => l.filter((x) => x !== id));
       setAllyIds((l) => l.filter((x) => x !== id));
       setMode("enemy");
+      setGridOpen(false);
     } else if (mode === "enemy") {
       setEnemyIds((l) => toggle(l, id));
     } else if (id !== heroId) {
@@ -74,18 +89,29 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
           <div className="picker-head">
             <button
               type="button"
-              className={`picker-target${mode === "hero" ? " active" : ""}`}
+              className={`picker-target${showGrid && mode === "hero" ? " active" : ""}`}
               aria-label={hero ? `Your hero: ${hero.name}` : "Your hero"}
-              onClick={() => setMode("hero")}
+              aria-expanded={showGrid && mode === "hero"}
+              onClick={() => choose("hero")}
             >
               {hero ? <HeroIcon hero={hero} size={30} /> : <span className="slot" style={{ width: 30, height: 30 }} />}
               {hero ? hero.name : "Your hero"}
             </button>
-            <button type="button" className={`picker-target enemy${mode === "enemy" ? " active" : ""}`} onClick={() => setMode("enemy")}>
+            <button
+              type="button"
+              className={`picker-target enemy${showGrid && mode === "enemy" ? " active" : ""}`}
+              aria-expanded={showGrid && mode === "enemy"}
+              onClick={() => choose("enemy")}
+            >
               Enemies <span className="num muted">{enemyIds.length}/{MAX_TEAM}</span>
             </button>
             {slot(enemyIds, MAX_TEAM, (id) => setEnemyIds((l) => l.filter((x) => x !== id)))}
-            <button type="button" className={`picker-target ally${mode === "ally" ? " active" : ""}`} onClick={() => setMode("ally")}>
+            <button
+              type="button"
+              className={`picker-target ally${showGrid && mode === "ally" ? " active" : ""}`}
+              aria-expanded={showGrid && mode === "ally"}
+              onClick={() => choose("ally")}
+            >
               Allies <span className="num muted">{allyIds.length}/{MAX_TEAM - 1}</span>
             </button>
             {slot(allyIds, MAX_TEAM - 1, (id) => setAllyIds((l) => l.filter((x) => x !== id)))}
@@ -101,26 +127,33 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
                 Clear teams
               </button>
             )}
+            {showGrid && heroId != null && (
+              <button type="button" className="btn tiny picker-done" onClick={() => setGridOpen(false)}>
+                Done
+              </button>
+            )}
           </div>
-          <div className="hero-grid" role="listbox" aria-label={mode === "hero" ? "Pick your hero" : mode === "enemy" ? "Pick enemies" : "Pick allies"}>
-            {sorted.map((h) => {
-              const state = h.id === heroId ? "hero" : enemyIds.includes(h.id) ? "enemy" : allyIds.includes(h.id) ? "ally" : "";
-              return (
-                <button
-                  key={h.id}
-                  type="button"
-                  role="option"
-                  className={`hero-pick ${state}`}
-                  title={h.name}
-                  aria-label={h.name}
-                  aria-selected={state !== ""}
-                  onClick={() => pick(h.id)}
-                >
-                  <HeroIcon hero={h} size={38} />
-                </button>
-              );
-            })}
-          </div>
+          {showGrid && (
+            <div className="hero-grid" role="listbox" aria-label={mode === "hero" ? "Pick your hero" : mode === "enemy" ? "Pick enemies" : "Pick allies"}>
+              {sorted.map((h) => {
+                const state = h.id === heroId ? "hero" : enemyIds.includes(h.id) ? "enemy" : allyIds.includes(h.id) ? "ally" : "";
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    role="option"
+                    className={`hero-pick ${state}`}
+                    title={h.name}
+                    aria-label={h.name}
+                    aria-selected={state !== ""}
+                    onClick={() => pick(h.id)}
+                  >
+                    <HeroIcon hero={h} size={38} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="row between" style={{ alignItems: "flex-end", gap: 16 }}>
             <FilterBar filters={filters} onChange={setFilters} />
             {heroId != null && (

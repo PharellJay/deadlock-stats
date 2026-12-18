@@ -437,29 +437,33 @@ export function SettingsPage() {
         subtitle="Statlock reads Deadlock's log and calls the Deadlock API. The optional build loader is the only file it puts in the game folder."
       />
 
-      <div className="stack settings">
+      <div className="settings">
         {error && <ErrorNote error={error} />}
-        <h2 className="section-label">Deadlock</h2>
-        <GameFolderPanel {...props} />
-        <CondebugPanel view={view} />
-        <BuildLoaderPanel {...props} />
-        <h2 className="section-label">Statlock</h2>
-        <StartupPanel {...props} />
-        <OverlayPanel {...props} />
-        <OverlayHotkeysPanel {...props} />
-        <ReportPanel {...props} />
+        <div className="settings-group">
+          <h2 className="section-label">Deadlock</h2>
+          <GameFolderPanel {...props} />
+          <CondebugPanel view={view} />
+          <BuildLoaderPanel {...props} />
+        </div>
+        <div className="settings-group">
+          <h2 className="section-label">Statlock</h2>
+          <StartupPanel {...props} />
+          <OverlayPanel {...props} />
+          <OverlayHotkeysPanel {...props} />
+          <ReportPanel {...props} />
 
-        <Panel title="API key" aside={view?.apiKeySet ? <span className="tag ok">set</span> : <span className="tag">not set</span>}>
-          <p className="card-intro" style={{ margin: 0 }}>
-            Optional. Without a key the Deadlock API allows 6 live lookups per hour and IP. A key is only read from the environment
-            variable <code>DEADLOCK_API_KEY</code> and never stored. Restart Statlock afterwards.
-          </p>
-        </Panel>
+          <Panel title="API key" aside={view?.apiKeySet ? <span className="tag ok">set</span> : <span className="tag">not set</span>}>
+            <p className="card-intro" style={{ margin: 0 }}>
+              Optional. Without a key the Deadlock API allows 6 live lookups per hour and IP. A key is only read from the environment
+              variable <code>DEADLOCK_API_KEY</code> and never stored. Restart Statlock afterwards.
+            </p>
+          </Panel>
 
-        <div className="row">
-          <button className="btn ghost" type="button" onClick={() => window.dispatchEvent(new Event("statlock:setup"))}>
-            Run the setup again
-          </button>
+          <div className="row">
+            <button className="btn ghost" type="button" onClick={() => window.dispatchEvent(new Event("statlock:setup"))}>
+              Run the setup again
+            </button>
+          </div>
         </div>
       </div>
     </>

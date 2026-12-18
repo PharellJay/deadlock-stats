@@ -413,7 +413,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
               <Empty>No stored matches. The profile may be private or not tracked yet.</Empty>
             </div>
           ) : (
-            <table>
+            <table className="table-tight">
               <thead>
                 <tr>
                   <th>Hero</th>

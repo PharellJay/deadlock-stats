@@ -71,7 +71,7 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
           {hero.images.background_image_webp && (
             <img className="live-hero-art" src={hero.images.background_image_webp} alt="" aria-hidden="true" />
           )}
-          <HeroPortrait hero={hero} height={96} />
+          <HeroPortrait hero={hero} height={80} />
           <div className="live-hero-text">
             <div className="chips">
               <span className={`badge${inMatch ? " live" : ""}`}>{phaseText[game.phase]}</span>
