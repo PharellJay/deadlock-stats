@@ -4,7 +4,7 @@ Skills for coding agents (Claude Code reads `.claude/skills/<name>/SKILL.md`). T
 
 ## Origin
 
-All skills except `api-endpoints` come from the `.agents/skills` folder of [deadlock-mod-manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0), copied on 2026-12-16 and adapted to this repository: paths, commands, commit scopes and project rules. `api-endpoints` is new and is modeled on that repo's `stats-dashboard-endpoints` skill.
+All skills except `api-endpoints` and `react-best-practices` come from the `.agents/skills` folder of [deadlock-mod-manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0), copied on 2026-12-16 and adapted to this repository: paths, commands, commit scopes and project rules. `api-endpoints` is new and is modeled on that repo's `stats-dashboard-endpoints` skill.
 
 Some skills carry their own upstream license, kept in the skill folder:
 
@@ -13,6 +13,7 @@ Some skills carry their own upstream license, kept in the skill folder:
 | babysit | t3dotgg/tstack (Theo Browne) | MIT, `babysit/LICENSE` |
 | humanizer | Siqi Chen | MIT, `humanizer/LICENSE` |
 | logging-best-practices | boristane | MIT (frontmatter) |
+| react-best-practices | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) at 18e8440, copied unchanged on 2026-12-19 | MIT (frontmatter) |
 | security-best-practices | not named upstream | Apache-2.0, `security-best-practices/LICENSE.txt` |
 | security-threat-model | not named upstream | Apache-2.0, `security-threat-model/LICENSE.txt` |
 | security-review | OWASP Cheat Sheet Series | CC BY-SA 4.0, `security-review/LICENSE` |

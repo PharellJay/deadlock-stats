@@ -116,6 +116,7 @@ Read [Tauri conventions](.claude/context/TAURI.md) before changing commands, win
 ## Agent Workflows
 
 - For UI design, redesign, critique or polish, use [impeccable](.claude/skills/impeccable/SKILL.md) with PRODUCT.md and DESIGN.md.
+- For React performance (re-renders, bundle size, data fetching), use [react-best-practices](.claude/skills/react-best-practices/SKILL.md). Its Next.js, server and RSC rules do not apply here, and libraries it suggests (SWR, better-all, lru-cache) still need the user's yes.
 - For API drift ("Unexpected response from …", a dead endpoint), use [api-endpoints](.claude/skills/api-endpoints/SKILL.md).
 - For security questions on commands, file access or rendering of player names, use [security-review](.claude/skills/security-review/SKILL.md).
 - For commits use [commit](.claude/skills/commit/SKILL.md); for history clean-up [recomposing-commits](.claude/skills/recomposing-commits/SKILL.md) or [rebase](.claude/skills/rebase/SKILL.md).
