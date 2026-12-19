@@ -4,10 +4,27 @@ Guidance for AI coding agents (Claude Code, Cursor, Codex, Copilot) working on t
 
 ## Before You Begin
 
-1. Follow this file, and read the task-specific guidance linked below before changing the affected code. Detailed reference lives in `.claude/context/`, workflows in `.claude/skills/`.
-2. Read [PRODUCT.md](PRODUCT.md) for who uses the app and what it must never do. For any UI work, also read [DESIGN.md](DESIGN.md).
-3. Read [ARCHITECTURE.md](ARCHITECTURE.md) (German) for the data flow, the module map, the endpoint table and the build-import route.
-4. `package.json` scripts and `src-tauri/Cargo.toml` are authoritative for commands and dependencies.
+This file holds everything every task needs, the Hard Rules included. Everything else is read only when the task touches its subject.
+
+1. Find the affected code with Grep or Glob, then read the files the change needs, and in large files only the part around the symbol you change. Do not read whole directories or the whole repository.
+2. Read a document only when the task is about its subject, and then only the section you need:
+
+   | Read | When the task |
+   | --- | --- |
+   | [PRODUCT.md](PRODUCT.md) | decides scope, a user flow or user-facing text |
+   | [DESIGN.md](DESIGN.md) | changes how something looks: layout, colors, type, a new UI pattern |
+   | [ARCHITECTURE.md](ARCHITECTURE.md) (German) | crosses modules, adds an endpoint or event, changes a data flow, or touches the build-import route |
+   | [CODING.md](.claude/context/CODING.md) | writes TypeScript or Rust beyond a few lines |
+   | [DATA.md](.claude/context/DATA.md) | adds or changes an API request or schema |
+   | [TESTING.md](.claude/context/TESTING.md) | adds or changes tests |
+   | [TAURI.md](.claude/context/TAURI.md) | changes commands, windows, capabilities or the CSP |
+
+3. `package.json` scripts and `src-tauri/Cargo.toml` are authoritative for commands and dependencies.
+4. Keep tool output small: search for the lines you need instead of printing files, logs or full test runs. Report failing tests, not passing ones. To check the UI, read the page text and take a screenshot only for layout.
+5. For a broad search across many files, use a read-only Explore subagent and ask for paths, symbols and findings, not file contents. Do not use subagents for small changes.
+6. One task per session. When the user starts unrelated work, suggest a fresh session.
+
+When the conversation is compacted, keep: the task and its requirements, decisions and constraints, changed files and their purpose, API and data contracts in play, test results, and what is left. Drop search results, file contents already understood, abandoned approaches and passing test output.
 
 ## Project Context
 
@@ -16,7 +33,7 @@ Statlock is a Deadlock companion app in the style of Blitz.gg or Porofessor, wit
 Key directories:
 
 - `src/` — React frontend. `pages/` one file per page (Live, Profile, Builds, Meta, Settings, Overlay, RosterView), `components/` shared UI, `lib/` data hooks, schemas and pure logic.
-- `src-tauri/src/` — Rust backend. `api.rs` HTTP client with cache and rate limiting, `log/` console.log watcher, parser and game state, `roster.rs` live roster from the broadcast, `matches.rs` local matches and match reporting, `steam.rs` game folder detection, `settings.rs`, `buildmod.rs` the in-game build loader mod (packed from `src-tauri/buildmod/`), `clipboard.rs`, `autoload.rs` copying the live build and putting the player's clipboard back, `lib.rs` commands, events and windows.
+- `src-tauri/src/` — Rust backend. `api.rs` HTTP client with cache and rate limiting, `log/` console.log watcher, parser and game state, `roster.rs` live roster from the broadcast, `matches.rs` local matches and match reporting, `steam.rs` game folder detection, `settings.rs`, `buildmod.rs` the in-game build loader mod (packed from `src-tauri/buildmod/`), `gameinfo.rs` the addons line in gameinfo.gi, `matchcache.rs` finished matches' metadata on disk, `clipboard.rs`, `autoload.rs` copying the live build and putting the player's clipboard back, `lib.rs` commands, events and windows.
 - `src-tauri/tests/` — fixture tests against a recorded `console.log`.
 - `tests/` — Node tests for the build-code encoder.
 - `src/lib/team.ts` and `src/data/contributors.json` — the team and contributors in the sidebar's credit dialog. New team members go into `CORE_TEAM`; `pnpm contributors` rewrites the JSON through the GitHub CLI (the repository is private). The app itself never calls GitHub.
@@ -27,7 +44,7 @@ These hold for every change. When one fights the task, stop and ask the user bef
 
 - No Overwolf, and no other overlay SDK.
 - Never touch the game process: no memory reading, injection, hooking, input simulation or screen capture. This is final, also as a fallback: an own event feed like Overwolf's would need memory reading, and the anti-cheat ban risk for every user is too high. Allowed: reading `console.log`, reading Steam files, HTTP to `api.deadlock-api.com`.
-- Write into the game folder only through the build loader (`src-tauri/src/buildmod.rs`): one VPK in `game/citadel/addons`, installed and removed by the user from Settings (decided by the user on 2026-12-16). Nothing else in game or Steam files. Builds reach the game through the clipboard and the game's own paste button, pressed by the player or by the build loader (see "Build ins Spiel bringen" in ARCHITECTURE.md).
+- Write into the game folder only through the build loader (`src-tauri/src/buildmod.rs`): one VPK in `game/citadel/addons`, installed and removed by the user from Settings (decided by the user on 2026-12-16). The one exception: when a game update took `Game citadel/addons` out of `game/citadel/gameinfo.gi`, `gameinfo.rs` puts that single line back inside `SearchPaths` on the user's click, after a backup (decided by the user on 2026-12-19). Nothing else in game or Steam files. Builds reach the game through the clipboard and the game's own paste button, pressed by the player or by the build loader (see "Build ins Spiel bringen" in ARCHITECTURE.md).
 - No accounts, no login, no backend, no telemetry, no analytics, no crash upload. Nothing about the user leaves the machine except requests to deadlock-api.com, and match IDs when match reporting is on. The update check only downloads `latest.json` from the GitHub releases of PharellJay/statlock.
 - No API keys, tokens or secrets in code. The optional key comes only from the `DEADLOCK_API_KEY` environment variable.
 - Every API request goes through the Rust client in `api.rs`: cached, rate limited, `Retry-After` respected. Read [data and API rules](.claude/context/DATA.md) before adding or changing a request.
