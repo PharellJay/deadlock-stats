@@ -4,6 +4,16 @@
 
 ### New
 
+- **Overall, Ranked, Normal or Street Brawl:** the profile filters matches, tiles, form, heroes and teammates by game mode with one click. Overall puts everything together.
+- **Rank points:** under your rank the profile shows the points to the next subrank, about how many wins that is, and how many placement matches and protected losses are left. Eternus has no points; its subranks go by percentile.
+- **Sessions:** the profile shows how the current play session stands and your win rate in the 1st, 2nd, 3rd … match of a session, so you see when it is time to stop for the day.
+- **Notes on the profile:** short notes on a losing run, form clearly above or below your usual, the hero you win most with, and the one you play often but lose with.
+- **Against your rank:** your typical match (souls and damage per minute, KDA, deaths, accuracy) placed among the players of your rank over the last 30 days.
+- **Damage by source:** a match's player view lists damage to heroes by weapon, ability and item, with the share of crits.
+- **Mods switched off by a game update:** when an update resets `gameinfo.gi` so Deadlock ignores mods, Settings and Live say so, and "Turn mods back on" adds the one line again, after a backup.
+- **Why a match is missing:** matches from your log that deadlock-api.com does not have yet say how long they have been waiting and what happens next, and a match without details explains why.
+- **Whose fault an error is:** when the API does not answer, Statlock asks deadlock-api.com how it is and says whether the problem is on its side or your connection.
+
 - **Enemies first in a match:** the Live page now opens a match with the enemy team as one ruled column per player, most dangerous first: their win rate on the hero they play, weighted by how many games it rests on, with rank, main hero and a "Strong on hero" or "New on hero" mark. The build follows, and your own team folds away below the enemies.
 - **A look of its own:** headings and headline numbers use Big Shoulders, a condensed face after 1920s city signs, shipped with the app (27 KB, no download at runtime). Headings that open numbers sit on a double "ledger" rule, and tiers run from polished brass (S) down to rust (D) and red (F) instead of borrowing the team colours.
 - **Hero search in the pickers:** type a few letters above the hero grid in Builds and Matchups; Enter picks the first match.
@@ -29,6 +39,8 @@
 
 ### Changed
 
+- **Matches load once:** a finished match's details are kept on disk (the newest 60, about 400 KB each), so opening it again, even after a restart, needs no request.
+- **Privacy up front:** the README opens with what Statlock does not do: no Overwolf, no ads, no account, no tracking.
 - **Builds opens on your hero:** the build explorer starts on the hero you are playing, or the one you played last, and shows the same build that Copy build puts in the game, with the filters at the top like on the Meta pages. The detailed tables follow below it, with the same phase names (Lane, Mid game, Late game).
 - **Colour only where it decides:** win rates within a point of 50% stay uncoloured, and where the points above the usual win rate carry the decision (build items, Matchups, tier lists, enemies) only those points are coloured.
 - **Less to read:** explanations moved behind "How to read this" and "Details", Settings shows one line per option, and Live says whether it is ready instead of always asking for `-condebug`. With the build loader installed, "Use it in game" says the build loads by itself instead of listing the paste steps.

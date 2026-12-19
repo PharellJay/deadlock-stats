@@ -1,7 +1,7 @@
 // Run with: pnpm test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deaths, flipOutcome, laneResults, outcomeOf, playerSummary, purchases, soulsLead } from "../src/lib/matchDetail.ts";
+import { damageBySource, deaths, flipOutcome, laneResults, outcomeOf, playerSummary, purchases, soulsLead } from "../src/lib/matchDetail.ts";
 
 const snap = (time_stamp_s, net_worth, extra = {}) => ({ time_stamp_s, net_worth, ...extra });
 const player = (slot, team, lane, hero, nw540, extra = {}) => ({
@@ -59,4 +59,37 @@ test("summary, purchases and deaths read one player's match", () => {
     { time: 300, killerHeroId: null, timeToKill: null },
     { time: 700, killerHeroId: 42, timeToKill: 2.5 },
   ]);
+});
+
+test("damage by source counts enemy heroes only, folds crits in and sums with the kind rows", () => {
+  const me = { account_id: 1, hero_id: 10, team: 0, player_slot: 1, net_worth: 0 };
+  const ally = { account_id: 2, hero_id: 11, team: 0, player_slot: 2, net_worth: 0 };
+  const foe = { account_id: 3, hero_id: 12, team: 1, player_slot: 7, net_worth: 0 };
+  const hit = (slot, ...damage) => ({ target_player_slot: slot, damage });
+  const matrix = {
+    source_details: {
+      stat_type: [0, 0, 0, 0, 6, 0],
+      source_name: ["citadel_weapon_x_set", "citadel_weapon_x_set_crit", "ability_bomb", "Bullet", "ability_bomb", "Ability"],
+    },
+    damage_dealers: [
+      {
+        dealer_player_slot: 1,
+        damage_sources: [
+          { source_details_index: 0, damage_to_players: [hit(7, 100, 300), hit(2, 50)] },
+          { source_details_index: 1, damage_to_players: [hit(7, 100)] },
+          { source_details_index: 2, damage_to_players: [hit(7, 250)] },
+          { source_details_index: 3, damage_to_players: [hit(7, 400)] },
+          { source_details_index: 4, damage_to_players: [hit(7, 9999)] },
+          { source_details_index: 5, damage_to_players: [hit(7, 250)] },
+        ],
+      },
+    ],
+  };
+  const b = damageBySource(matrix, me, [me, ally, foe]);
+  assert.equal(b.total, 650);
+  assert.deepEqual(b.sources, [
+    { name: "citadel_weapon_x_set", damage: 400, crit: 100 },
+    { name: "ability_bomb", damage: 250, crit: 0 },
+  ]);
+  assert.equal(damageBySource(undefined, me, [me]), null);
 });

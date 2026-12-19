@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { AddonsWarning } from "../components/AddonsWarning";
 import { BuildCard } from "../components/BuildPanel";
 import { AbilityOrderView, ClosestBuilds, CopyBuildButton, UseInGame } from "../components/RecommendedBuild";
 import { Empty, ErrorNote, HeroIcon, HeroPortrait, Icon, Note, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
@@ -102,6 +103,8 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
           actions={overlayButton}
         />
       )}
+
+      {modInstalled && <AddonsWarning />}
 
       {inMatch && <RosterStatus live={live} expected={expected} />}
 

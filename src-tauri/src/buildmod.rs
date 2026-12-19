@@ -45,6 +45,8 @@ pub struct ModStatus {
     pub state: ModState,
     /// File name in the addons folder, when installed.
     pub file: Option<String>,
+    /// Whether `gameinfo.gi` lets the game load the addons folder at all; None without a game.
+    pub addons: Option<crate::gameinfo::AddonsState>,
 }
 
 /// The mod as it is written to disk. The same bytes every time, so an installed copy can be
@@ -75,17 +77,19 @@ fn is_current(path: &Path) -> bool {
 
 pub fn status(game: Option<&Path>) -> ModStatus {
     let Some(game) = game else {
-        return ModStatus { state: ModState::NoGame, file: None };
+        return ModStatus { state: ModState::NoGame, file: None, addons: None };
     };
+    let addons = Some(crate::gameinfo::addons_state(game));
     match find_installed(&addons_dir(game)) {
         Some(path) => {
             let current = is_current(&path);
             ModStatus {
                 state: if current { ModState::Installed } else { ModState::Outdated },
                 file: file_name(&path),
+                addons,
             }
         }
-        None => ModStatus { state: ModState::NotInstalled, file: None },
+        None => ModStatus { state: ModState::NotInstalled, file: None, addons },
     }
 }
 

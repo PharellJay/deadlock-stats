@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import { call, type LaunchStatus, type SettingsView } from "../lib/api";
 import { ErrorNote, Note, PageHeader, Panel } from "../components/ui";
+import { AddonsWarning } from "../components/AddonsWarning";
 import { errorText } from "../lib/format";
 import { modPresent, settingsViewKey, useSettingsQuery } from "../lib/live";
 import { checkForUpdate, installUpdate, useUpdateState } from "../lib/updater";
@@ -49,6 +50,7 @@ export function BuildLoaderPanel(props: PanelProps) {
         <p className="card-intro" style={{ margin: 0 }}>
           A small mod that adds a <strong>Load Statlock build</strong> button to the shop in Deadlock.
         </p>
+        <AddonsWarning />
         <div className="row">
           {mod?.state !== "installed" && (
             <button className="btn primary" type="button" disabled={busy || !mod || mod.state === "noGame"} onClick={() => run("install_build_mod")}>
@@ -504,7 +506,7 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        subtitle="Statlock reads Deadlock's log and calls the Deadlock API. The optional build loader is the only file it puts in the game folder."
+        subtitle="Statlock reads Deadlock's log and calls the Deadlock API. In the game folder it only adds the optional build loader, and fixes gameinfo.gi when you ask it to."
       />
 
       <div className="settings">

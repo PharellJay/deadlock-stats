@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Semaphore};
@@ -56,6 +57,8 @@ pub struct ApiClient {
     /// ask for the same data at match start).
     in_flight: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     uncached: Semaphore,
+    /// Where finished matches' metadata is kept between runs (`matchcache`).
+    match_dir: Option<PathBuf>,
 }
 
 fn check_path(path_and_query: &str) -> Result<(), ApiError> {
@@ -82,7 +85,29 @@ impl ApiClient {
             blocked_until: Mutex::new(HashMap::new()),
             in_flight: Mutex::new(HashMap::new()),
             uncached: Semaphore::new(MAX_PARALLEL_UNCACHED),
+            match_dir: None,
         }
+    }
+
+    /// Keeps finished matches' metadata in `dir`, so a match is downloaded only once.
+    pub fn with_match_cache(mut self, dir: PathBuf) -> Self {
+        self.match_dir = Some(dir);
+        self
+    }
+
+    async fn match_from_disk(&self, path: &str) -> Option<Arc<serde_json::Value>> {
+        let (dir, id) = (self.match_dir.clone()?, crate::matchcache::match_id_of(path)?);
+        let body = tokio::task::spawn_blocking(move || crate::matchcache::load(&dir, id)).await.ok()??;
+        let body = Arc::new(body);
+        self.cache.lock().await.insert(
+            path.to_string(),
+            CacheEntry {
+                stored: Instant::now(),
+                ttl: ttl_for(path),
+                body: body.clone(),
+            },
+        );
+        Some(body)
     }
 
     pub fn has_api_key(&self) -> bool {
@@ -101,6 +126,9 @@ impl ApiClient {
     pub async fn get_json(&self, path_and_query: &str) -> Result<Arc<serde_json::Value>, ApiError> {
         check_path(path_and_query)?;
         if let Some(body) = self.cached(path_and_query).await {
+            return Ok(body);
+        }
+        if let Some(body) = self.match_from_disk(path_and_query).await {
             return Ok(body);
         }
         self.check_blocked(path_and_query).await?;
@@ -151,7 +179,15 @@ impl ApiClient {
             .json()
             .await
             .map_err(|error| ApiError::new(format!("invalid JSON: {error}")))?;
-        let body = Arc::new(body);
+        let body = match (self.match_dir.clone(), crate::matchcache::match_id_of(store_as)) {
+            (Some(dir), Some(id)) => {
+                let trimmed = crate::matchcache::trim(&body);
+                let saved = trimmed.clone();
+                tauri::async_runtime::spawn_blocking(move || crate::matchcache::store(&dir, id, &saved));
+                Arc::new(trimmed)
+            }
+            _ => Arc::new(body),
+        };
         let mut cache = self.cache.lock().await;
         // Analytics URLs carry an hourly timestamp, so old entries are never asked for again.
         cache.retain(|_, entry| entry.stored.elapsed() < entry.ttl);
@@ -232,6 +268,8 @@ pub fn ttl_for(path: &str) -> Duration {
         60 * MIN
     } else if path.starts_with("/v1/matches/active") {
         20
+    } else if path.starts_with("/v1/info/") {
+        MIN
     } else if path.contains("/match-history") || path.contains("/rank") {
         5 * MIN
     } else {

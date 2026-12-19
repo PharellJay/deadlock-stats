@@ -23,8 +23,23 @@ import {
   useMatchHistory,
   useMateStats,
   usePlayerHeroStats,
+  useSettingsView,
   useSteamProfiles,
 } from "../lib/live";
+import {
+  MODES,
+  currentSession,
+  inMode,
+  insights,
+  modeOfHistory,
+  modeOfName,
+  rankProgress,
+  sessionSlots,
+  sessions,
+  type MatchModeKind,
+  type ModeId,
+} from "../lib/profileStats";
+import { InsightList, ModeTabs, RankBenchmark, RankPoints, SessionPanel, isEternus, useRankedSeason } from "../components/ProfileExtras";
 import { rankHistory } from "../lib/rankHistory";
 import { RankHistory } from "../components/RankHistory";
 import { MatchDetail } from "../components/MatchDetail";
@@ -157,7 +172,11 @@ type MatchRow = {
   deaths: number | null;
   assists: number | null;
   netWorth: number | null;
+  mode: MatchModeKind | null;
   source: "history" | "fresh" | "pending";
+  /** Local matches only: how often Statlock has reported it, and when it ended. */
+  reports?: number;
+  endedAt?: number;
 };
 
 function fromHistory(m: MatchHistoryEntry): MatchRow {
@@ -171,6 +190,7 @@ function fromHistory(m: MatchHistoryEntry): MatchRow {
     deaths: m.player_deaths,
     assists: m.player_assists,
     netWorth: m.net_worth,
+    mode: modeOfHistory(m.match_mode, m.game_mode),
     source: "history",
   };
 }
@@ -197,6 +217,8 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
   const [refetching, setRefetching] = useState(false);
   // A hero clicked under "Most played heroes": the matches show only that hero, with its stats.
   const [focusHero, setFocusHero] = useState<number | null>(null);
+  const [mode, setMode] = useState<ModeId>("all");
+  const modeFilter = MODES.find((m) => m.id === mode) ?? MODES[0]!;
 
   const profile = useSteamProfiles([accountId]);
   const rank = useQuery({
@@ -204,8 +226,10 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
     queryFn: () => apiGet(`/v1/players/${accountId}/rank`, playerRankSchema),
   });
   const history = useMatchHistory(accountId);
-  const heroStats = usePlayerHeroStats([accountId]);
-  const mates = useMateStats(accountId);
+  const heroStats = usePlayerHeroStats([accountId], modeFilter.params);
+  const mates = useMateStats(accountId, modeFilter.params);
+  const season = useRankedSeason();
+  const settings = useSettingsView();
 
   // Matches from the local log that the stored history does not have yet (own profile only).
   const historyIds = useMemo(() => new Set((history.data ?? []).map((m) => m.match_id)), [history.data]);
@@ -254,6 +278,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           deaths: me.deaths ?? null,
           assists: me.assists ?? null,
           netWorth: me.net_worth ?? null,
+          mode: modeOfName(meta.match_mode, meta.game_mode),
           source: "fresh",
         });
       } else {
@@ -267,15 +292,27 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           deaths: null,
           assists: null,
           netWorth: null,
+          mode: modeOfName(local.matchMode),
           source: "pending",
+          reports: local.reports,
+          endedAt: local.endedAt,
         });
       }
     }
     return out.sort((a, b) => b.startTime - a.startTime);
   }, [history.data, fresh.data, missing, accountId, heroes.data]);
 
-  const recent = rows.slice(0, 30);
-  const listed = focusHero == null ? recent : rows.filter((r) => r.heroId === focusHero).slice(0, 30);
+  const modeRows = useMemo(() => rows.filter((r) => inMode(r.mode, mode)), [rows, mode]);
+  const recent = modeRows.slice(0, 30);
+  const listed = focusHero == null ? recent : modeRows.filter((r) => r.heroId === focusHero).slice(0, 30);
+  const playSessions = useMemo(() => sessions(modeRows), [modeRows]);
+  const slots = useMemo(() => sessionSlots(playSessions), [playSessions]);
+  const session = currentSession(playSessions, Date.now() / 1000);
+  const notes = useMemo(
+    () => insights(modeRows, (heroStats.data ?? []).map((h) => ({ heroId: h.hero_id, matches: h.matches_played, wins: h.wins })), slots),
+    [modeRows, heroStats.data, slots],
+  );
+  const points = rankProgress(rank.data?.badge, rank.data?.last_match, season.data?.subrankPoints, season.data?.winGrant ?? 350);
   const focusStats = focusHero == null ? undefined : (heroStats.data ?? []).find((s) => s.hero_id === focusHero);
   const rankPoints = useMemo(() => rankHistory(history.data ?? []), [history.data]);
   const decided = recent.filter((r) => r.won != null);
@@ -306,7 +343,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
   const mateName = new Map((mateProfiles.data ?? []).map((p) => [p.account_id, p]));
 
   const steam = profile.data?.[0];
-  const pendingCount = rows.filter((r) => r.source === "pending").length;
+  const pending = rows.filter((r) => r.source === "pending");
 
   const refresh = async () => {
     setRefetching(true);
@@ -361,9 +398,21 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           <RankBadge ranks={ranks.data} badge={rank.data?.badge} size={52} />
           <div>
             <div className="strong" style={{ fontSize: "var(--fs-lg)" }}>{rank.isPending ? "…" : rankLabel(ranks.data, rank.data?.badge)}</div>
-            <span className="muted small">{rank.data?.badge ? "after the last ranked match" : "no ranked match yet"}</span>
+            <span className="muted small">
+              {rank.data?.badge
+                ? isEternus(rank.data.badge)
+                  ? "after the last ranked match · Eternus subranks go by percentile"
+                  : "after the last ranked match"
+                : "no ranked match yet"}
+            </span>
+            {points && rank.data?.badge && <RankPoints progress={points} badge={rank.data.badge} ranks={ranks.data} />}
           </div>
         </div>
+      </div>
+
+      <div className="row" style={{ justifyContent: "space-between", gap: 10 }}>
+        <ModeTabs modes={MODES} value={mode} onChange={(id) => { setMode(id); setFocusHero(null); }} />
+        {mode !== "all" && <span className="small muted">Matches, heroes and teammates show {modeFilter.label} only.</span>}
       </div>
 
       <div className="tiles">
@@ -378,7 +427,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           value={streak ? <span className={streak.won ? "good" : "bad"}>{streak.n} {streak.won ? (streak.n === 1 ? "win" : "wins") : (streak.n === 1 ? "loss" : "losses")}</span> : "–"}
         />
         <Tile
-          label="Matches, all time"
+          label={mode === "all" ? "Matches, all time" : `${modeFilter.label} matches, all time`}
           value={totalMatches ? count(totalMatches) : "–"}
           sub={totalMatches ? <><WinRate rate={totalWins / totalMatches} digits={1} /> won</> : undefined}
         />
@@ -399,6 +448,8 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
         </div>
       )}
 
+      <InsightList items={notes} heroById={heroById} />
+
       {openMatch != null && <MatchDetail key={openMatch} matchId={openMatch} heroById={heroById} highlight={accountId} onClose={closeMatch} onSelect={onSelect} />}
 
       <div className="grid-2 profile-grid">
@@ -414,15 +465,10 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
           flush
         >
           {focusStats && <HeroFocus stats={focusStats} />}
-          {(refetchMsg || (isOwn && pendingCount > 0)) && (
+          {(refetchMsg || (isOwn && pending.length > 0)) && (
             <div className="stack tight" style={{ padding: "4px 16px 8px" }}>
               {refetchMsg && <Note plain>{refetchMsg}</Note>}
-              {isOwn && pendingCount > 0 && (
-                <Note plain>
-              {pendingCount === 1 ? "1 match" : `${pendingCount} matches`} from your console.log {pendingCount === 1 ? "is" : "are"} not on
-              deadlock-api.com yet. Statlock reports {pendingCount === 1 ? "it" : "them"} there; {pendingCount === 1 ? "it usually shows" : "they usually show"} up within a few minutes.
-                </Note>
-              )}
+              {isOwn && pending.length > 0 && <Note plain>{pendingText(pending, settings?.reportMatches ?? true)}</Note>}
             </div>
           )}
           {history.isPending ? (
@@ -455,7 +501,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                       key={m.matchId}
                       className={`${m.source === "pending" ? "" : "clickable"}${openMatch === m.matchId ? " selected" : ""}`}
                       onClick={() => m.source !== "pending" && setOpenMatch(m.matchId)}
-                      title={m.source === "pending" ? "Not on deadlock-api.com yet" : "Show details"}
+                      title={m.source === "pending" ? pendingTitle(m) : "Show details"}
                     >
                       <td>
                         <span className="inline">
@@ -496,11 +542,17 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
         </Panel>
 
         <div className="profile-side">
-          {rankPoints.length > 1 && (
+          {rankPoints.length > 1 && (mode === "all" || mode === "ranked") && (
             <Panel title="Rank">
               <RankHistory points={rankPoints} ranks={ranks.data} heroById={heroById} />
             </Panel>
           )}
+          <Panel title="Sessions">
+            <SessionPanel slots={slots} current={session} />
+          </Panel>
+          <Panel title="Against your rank" aside={<span>typical match</span>}>
+            <RankBenchmark accountId={accountId} badge={rank.data?.badge} ranks={ranks.data} />
+          </Panel>
           <Panel title="Most played heroes" aside={<span>click one for its matches</span>} flush>
             {heroStats.isPending ? (
               <Skeleton rows={6} height={30} />
@@ -609,6 +661,27 @@ function HeroFocus({ stats }: { stats: z.infer<typeof playerHeroStatsSchema> }) 
       </span>
     </div>
   );
+}
+
+/** Why matches from the log are not listed with results yet, and what happens next. */
+function pendingText(pending: MatchRow[], reporting: boolean): string {
+  const n = pending.length;
+  const these = n === 1 ? "1 match" : `${n} matches`;
+  const now = Date.now() / 1000;
+  const oldestEnd = Math.min(...pending.map((m) => m.endedAt ?? now));
+  const hours = (now - oldestEnd) / 3600;
+  if (!reporting) {
+    return `${these} from your console.log ${n === 1 ? "is" : "are"} not on deadlock-api.com yet. Statlock does not report matches (Settings → Report matches), so ${n === 1 ? "it shows" : "they show"} up only once Valve's data reaches the API, which can take hours.`;
+  }
+  if (hours < 1) {
+    return `${these} from your console.log ${n === 1 ? "is" : "are"} not on deadlock-api.com yet. Statlock reports ${n === 1 ? "it" : "them"} there; ${n === 1 ? "it usually shows" : "they usually show"} up within a few minutes.`;
+  }
+  return `${these} from your console.log ${n === 1 ? "is" : "are"} still missing after ${hours < 24 ? `${Math.floor(hours)} h` : `${Math.floor(hours / 24)} d`}. Statlock keeps reporting ${n === 1 ? "it" : "them"}, but deadlock-api.com can only store a match once Valve hands out its data, and for some matches it never does.`;
+}
+
+function pendingTitle(m: MatchRow): string {
+  const tries = m.reports ?? 0;
+  return tries ? `Not on deadlock-api.com yet · reported ${tries} ${tries === 1 ? "time" : "times"}` : "Not on deadlock-api.com yet";
 }
 
 function Tile({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {

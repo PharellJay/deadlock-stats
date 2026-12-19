@@ -22,7 +22,7 @@ Statlock shows public Deadlock statistics where they help a decision: the player
 ## Positioning
 
 - No Overwolf and no other overlay SDK.
-- It never touches the game process: no memory reading, injection, hooking or screen capture. It reads the game's `console.log` and Steam's library files and calls `api.deadlock-api.com`. Its only file in the game folder is the optional build loader mod, which the player installs and removes in Settings.
+- It never touches the game process: no memory reading, injection, hooking or screen capture. It reads the game's `console.log` and Steam's library files and calls `api.deadlock-api.com`. Its only file in the game folder is the optional build loader mod, which the player installs and removes in Settings. When a game update switches mods off in `gameinfo.gi`, it says so and puts the one addons line back on the player's click.
 - The build is built for this enemy team, not a generic tier build, and it reaches the game through the game's own "paste build" button: pressed by the player, or by the optional build loader mod, which the player installs from Settings. The build code is written locally; nothing is published.
 - No accounts, no login, no backend, no telemetry.
 

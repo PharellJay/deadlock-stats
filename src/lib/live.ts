@@ -136,8 +136,12 @@ const TEN_MIN = 10 * 60 * 1000;
 /** Account ids as one cache key part: sorted as numbers, so every caller with the same players shares the entry. */
 const idList = (ids: number[]) => [...new Set(ids)].sort((a, b) => a - b).join(",");
 export const steamProfilesKey = (ids: number[]) => ["steam-profile", idList(ids)];
-export const playerHeroStatsKey = (ids: number[]) => ["player-hero-stats", idList(ids)];
-export const mateStatsKey = (id: number | null) => ["mate-stats", id];
+/** A game and match mode filter for the player stats endpoints; none means the API's default. */
+export type StatsModeParams = { game_mode?: string; match_mode?: string };
+export const playerHeroStatsKey = (ids: number[], mode?: StatsModeParams) =>
+  mode ? ["player-hero-stats", idList(ids), mode.game_mode ?? "", mode.match_mode ?? ""] : ["player-hero-stats", idList(ids)];
+export const mateStatsKey = (id: number | null, mode?: StatsModeParams) =>
+  mode ? ["mate-stats", id, mode.game_mode ?? "", mode.match_mode ?? ""] : ["mate-stats", id];
 
 /** Steam names and avatars, one batched request. */
 export function useSteamProfiles(accountIds: number[]) {
@@ -151,22 +155,22 @@ export function useSteamProfiles(accountIds: number[]) {
 }
 
 /** Every hero each player has played, one batched request. */
-export function usePlayerHeroStats(accountIds: number[]) {
+export function usePlayerHeroStats(accountIds: number[], mode?: StatsModeParams) {
   const ids = idList(accountIds);
   return useQuery({
-    queryKey: playerHeroStatsKey(accountIds),
+    queryKey: playerHeroStatsKey(accountIds, mode),
     enabled: ids.length > 0,
-    queryFn: () => apiGet(`/v1/players/hero-stats${query({ account_ids: ids })}`, z.array(playerHeroStatsSchema)),
+    queryFn: () => apiGet(`/v1/players/hero-stats${query({ account_ids: ids, ...mode })}`, z.array(playerHeroStatsSchema)),
     staleTime: TEN_MIN,
   });
 }
 
 /** Who a player has played with, and how it went. */
-export function useMateStats(accountId: number | null) {
+export function useMateStats(accountId: number | null, mode?: StatsModeParams) {
   return useQuery({
-    queryKey: mateStatsKey(accountId),
+    queryKey: mateStatsKey(accountId, mode),
     enabled: accountId != null,
-    queryFn: () => apiGet(`/v1/players/${accountId}/mate-stats`, z.array(mateStatsSchema)),
+    queryFn: () => apiGet(`/v1/players/${accountId}/mate-stats${query({ ...mode })}`, z.array(mateStatsSchema)),
     staleTime: TEN_MIN,
   });
 }

@@ -1,0 +1,106 @@
+// Run with: pnpm test:web
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  currentSession,
+  inMode,
+  insights,
+  modeOfHistory,
+  modeOfName,
+  rankProgress,
+  rulerPosition,
+  sessionDrop,
+  sessionSlots,
+  sessions,
+} from "../src/lib/profileStats.ts";
+
+test("modes from the history numbers and from names", () => {
+  assert.equal(modeOfHistory(4, 1), "ranked");
+  assert.equal(modeOfHistory(1, 1), "normal");
+  assert.equal(modeOfHistory(1, 4), "brawl");
+  assert.equal(modeOfHistory(2, 1), "other");
+  assert.equal(modeOfName("Ranked", "Normal"), "ranked");
+  assert.equal(modeOfName("Unranked", "StreetBrawl"), "brawl");
+  assert.equal(modeOfName("StreetBrawl"), "brawl");
+  assert.equal(modeOfName("Calibration"), "ranked");
+  assert.equal(modeOfName("PrivateLobby"), "other");
+  assert.equal(modeOfName("Unknown"), null);
+  assert.ok(inMode("other", "all"));
+  assert.ok(!inMode("other", "ranked"));
+  assert.ok(!inMode(null, "normal"));
+});
+
+test("rank points count from Initiate I, five subranks of 1000 and one of 1500", () => {
+  // Tier 6 subrank 4 starts at 5 × 6500 + 3 × 1000.
+  const p = rankProgress(64, { player_rank_final_flat_progress: 35500 + 640 });
+  assert.equal(p.into, 640);
+  assert.equal(p.size, 1000);
+  assert.equal(p.winsToNext, 2);
+  const six = rankProgress(66, { player_rank_final_flat_progress: 5 * 6500 + 5000 + 100 });
+  assert.equal(six.size, 1500);
+  assert.equal(six.into, 100);
+  // Eternus has no points; numbers that do not fit the badge show nothing.
+  assert.equal(rankProgress(114, { player_rank_final_flat_progress: 68000 }), null);
+  assert.equal(rankProgress(64, { player_rank_final_flat_progress: 10 }), null);
+  assert.equal(rankProgress(null, { player_rank_final_flat_progress: 10 }), null);
+});
+
+test("placement and demotion protection left after the last match", () => {
+  const p = rankProgress(64, {
+    player_rank_final_flat_progress: 35500,
+    player_rank_initial_calibration_games: 3,
+    player_rank_initial_demotion_protection_games: 2,
+    player_rank_consumed_demotion_protection: true,
+  });
+  assert.equal(p.calibrationLeft, 2);
+  assert.equal(p.protectionLeft, 1);
+});
+
+const H = 3600;
+const m = (start, won, heroId = 1) => ({ startTime: start, durationS: 1800, won, heroId });
+
+test("a break of more than 90 minutes starts a new session", () => {
+  // Newest first, as the profile lists them.
+  const list = [m(10 * H, true), m(9 * H, false), m(2 * H, true), m(1.5 * H, true), m(1 * H, false)];
+  const s = sessions(list);
+  assert.equal(s.length, 2);
+  assert.deepEqual(s[0].map((x) => x.startTime), [9 * H, 10 * H]);
+  assert.deepEqual(s[1].map((x) => x.startTime), [1 * H, 1.5 * H, 2 * H]);
+  const slots = sessionSlots(s);
+  assert.deepEqual(slots.slice(0, 3).map((x) => [x.wins, x.matches]), [[0, 2], [2, 2], [1, 1]]);
+  const now = currentSession(s, 10 * H + 1800 + 60);
+  assert.deepEqual([now.wins, now.losses, now.active], [1, 1, true]);
+  assert.equal(currentSession(s, 20 * H).active, false);
+});
+
+test("a session drop needs enough matches on both sides", () => {
+  const slot = (slot, wins, matches) => ({ slot, wins, matches });
+  const drop = sessionDrop([slot(1, 12, 20), slot(2, 11, 20), slot(3, 8, 20), slot(4, 7, 20), slot(5, 6, 20)]);
+  assert.equal(drop.after, 2);
+  assert.ok(drop.before > drop.later);
+  assert.equal(sessionDrop([slot(1, 6, 8), slot(2, 1, 4), slot(3, 0, 0), slot(4, 0, 0), slot(5, 0, 0)]), null);
+});
+
+test("notes: losing run, form, comfort hero and trap", () => {
+  const recent = [m(30, false), m(29, false), m(28, false), ...Array.from({ length: 17 }, (_, i) => m(27 - i, false))];
+  const heroes = [
+    { heroId: 1, matches: 100, wins: 50 },
+    { heroId: 2, matches: 40, wins: 26 },
+    { heroId: 3, matches: 60, wins: 24 },
+    { heroId: 4, matches: 5, wins: 5 },
+  ];
+  const notes = insights(recent, heroes, []);
+  assert.deepEqual(notes.map((n) => n.kind), ["streak", "form", "comfort", "trap"]);
+  assert.equal(notes.find((n) => n.kind === "comfort").heroId, 2);
+  assert.equal(notes.find((n) => n.kind === "trap").heroId, 3);
+  // A winning run is the streak tile's job, not a note.
+  assert.ok(!insights([m(3, true), m(2, true), m(1, true)], [], []).some((n) => n.kind === "streak"));
+});
+
+test("ruler position runs from the 5th to the 95th percentile", () => {
+  const range = { percentile5: 100, percentile95: 300 };
+  assert.equal(rulerPosition(200, range), 0.5);
+  assert.equal(rulerPosition(50, range), 0);
+  assert.equal(rulerPosition(400, range), 1);
+  assert.equal(rulerPosition(1, { percentile5: 5, percentile95: 5 }), null);
+});

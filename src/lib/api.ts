@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
+import type { DamageMatrix } from "./matchDetail";
 
 export type ApiError = { status?: number | null; message: string; retryAfterS?: number | null };
 
@@ -192,6 +193,7 @@ export const bulkMatchSchema = z
     winning_team: z.string().nullish(),
     duration_s: optNum,
     match_mode: z.string().nullish(),
+    game_mode: z.string().nullish(),
     players: z.array(bulkPlayerSchema).nullish(),
   })
   .loose();
@@ -219,6 +221,8 @@ export const matchMetadataSchema = z
         start_time: num,
         duration_s: num,
         winning_team: num,
+        /** Who dealt how much damage to whom, by source; read by `damageBySource`. */
+        damage_matrix: z.custom<DamageMatrix>((v) => v == null || typeof v === "object").nullish(),
         players: z.array(
           z
             .object({
@@ -259,7 +263,40 @@ export const playerRankSchema = z.object({
   badge: optNum,
   rank: optNum,
   subrank: optNum,
-  last_match: z.unknown().optional(),
+  /** The last ranked match's rank data: points, placement and demotion protection. */
+  last_match: z
+    .object({
+      start_time: optNum,
+      player_rank_final_flat_progress: optNum,
+      player_rank_initial_calibration_games: optNum,
+      player_rank_initial_demotion_protection_games: optNum,
+      player_rank_consumed_demotion_protection: z.boolean().nullish(),
+    })
+    .loose()
+    .nullish(),
+});
+
+/** `GET /v1/assets/ranked-seasons`: points per subrank and per win. */
+export const rankedSeasonSchema = z
+  .object({
+    ranked_type: z.string().nullish(),
+    base_win_loss_point_grant: optNum,
+    intervals: z.array(z.object({ interval: num }).loose()).nullish(),
+    rank_info: z.array(z.object({ sub_rank_xp: z.array(num).nullish() }).loose()).nullish(),
+  })
+  .loose();
+
+/** One metric's spread over single matches (`/v1/analytics/player-stats/metrics`). */
+const metricValuesSchema = z
+  .object({ percentile5: optNum, percentile25: optNum, percentile50: optNum, percentile75: optNum, percentile95: optNum })
+  .loose();
+export const playerMetricsSchema = z.record(z.string(), z.unknown()).transform((raw) => {
+  const out: Record<string, z.infer<typeof metricValuesSchema>> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const parsed = metricValuesSchema.safeParse(value);
+    if (parsed.success) out[key] = parsed.data;
+  }
+  return out;
 });
 
 export const matchHistorySchema = z.object({
@@ -359,7 +396,12 @@ export type SettingsView = {
   consoleLogExists: boolean;
   apiKeySet: boolean;
   reportMatches: boolean;
-  buildMod: { state: "noGame" | "notInstalled" | "installed" | "outdated"; file: string | null };
+  buildMod: {
+    state: "noGame" | "notInstalled" | "installed" | "outdated";
+    file: string | null;
+    /** Whether gameinfo.gi lets Deadlock load the addons folder; null without a game folder. */
+    addons: "enabled" | "missing" | "unknown" | null;
+  };
   autoLoad: boolean;
   autoOverlay: boolean;
   /** "" when off. */

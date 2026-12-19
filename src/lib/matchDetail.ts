@@ -148,3 +148,68 @@ export function deaths(p: DetailPlayer, players: DetailPlayer[]): Death[] {
     }))
     .sort((a, b) => a.time - b.time);
 }
+
+// ---------------------------------------------------------------- damage by source
+
+/** The parts of the match's damage matrix the detail reads (`CMsgMatchPlayerDamageMatrix`). */
+export type DamageMatrix = {
+  damage_dealers?:
+    | {
+        dealer_player_slot: number;
+        damage_sources?: { source_details_index: number; damage_to_players?: { target_player_slot: number; damage?: number[] | null }[] | null }[] | null;
+      }[]
+    | null;
+  source_details?: { stat_type?: number[] | null; source_name?: string[] | null } | null;
+};
+
+/** `EStatType`: only damage counts here (healing, mitigation and crowd control are other rows). */
+const STAT_DAMAGE = 0;
+/**
+ * Rows that add the named sources up again by the game's own grouping. Their sum is the
+ * player's hero damage; the named rows can miss a little ("UnknownAbility").
+ */
+const SUM_ROWS = new Set(["Bullet", "Ability", "Melee", "Misc"]);
+
+export type DamageSource = { name: string; damage: number; crit: number };
+export type DamageBreakdown = { total: number; sources: DamageSource[] };
+
+/**
+ * One player's damage to enemy heroes by named source: weapon, each ability, each item. Each
+ * dealer's rows hold a running total per target; the last value is the match total. A source's
+ * `_crit` row is its critical part and is folded into the source.
+ */
+export function damageBySource(matrix: DamageMatrix | null | undefined, player: DetailPlayer, players: DetailPlayer[]): DamageBreakdown | null {
+  const names = matrix?.source_details?.source_name;
+  const types = matrix?.source_details?.stat_type;
+  const dealer = matrix?.damage_dealers?.find((d) => d.dealer_player_slot === player.player_slot);
+  if (!names || !types || !dealer || player.player_slot == null) return null;
+  const enemySlots = new Set(players.filter((p) => p.team !== player.team && p.player_slot != null).map((p) => p.player_slot!));
+  let summed = 0;
+  const sources = new Map<string, DamageSource>();
+  for (const source of dealer.damage_sources ?? []) {
+    const i = source.source_details_index;
+    if (types[i] !== STAT_DAMAGE) continue;
+    const name = names[i];
+    if (!name) continue;
+    let damage = 0;
+    for (const target of source.damage_to_players ?? []) {
+      const series = target.damage;
+      if (enemySlots.has(target.target_player_slot) && series?.length) damage += series[series.length - 1]!;
+    }
+    if (!damage) continue;
+    if (SUM_ROWS.has(name)) {
+      summed += damage;
+      continue;
+    }
+    if (name === "UnknownAbility") continue;
+    const crit = name.endsWith("_crit");
+    const base = crit ? name.slice(0, -"_crit".length) : name;
+    const entry = sources.get(base) ?? { name: base, damage: 0, crit: 0 };
+    entry.damage += damage;
+    if (crit) entry.crit += damage;
+    sources.set(base, entry);
+  }
+  const total = summed || [...sources.values()].reduce((a, s) => a + s.damage, 0);
+  if (!total) return null;
+  return { total, sources: [...sources.values()].sort((a, b) => b.damage - a.damage) };
+}

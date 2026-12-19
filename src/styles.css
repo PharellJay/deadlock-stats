@@ -689,3 +689,29 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 @media (prefers-reduced-motion: no-preference) { .tier-entry { transition: background-color 160ms var(--ease), box-shadow 160ms var(--ease); } }
 /* In the picker column the search sizes by width only. */
 .hero-search { flex: none; width: min(320px, 100%); min-width: 0; }
+
+/* Profile: rank points, sessions, notes, comparison with the rank. */
+.rank-points { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; min-width: 220px; }
+.rank-points-bar { height: 6px; border-radius: 999px; background: var(--panel-3); overflow: hidden; }
+.rank-points-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--tier-a); }
+.session-bars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.session-bar { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.session-bar-track { position: relative; display: flex; align-items: flex-end; width: 100%; max-width: 34px; height: 64px; border-radius: var(--r-chip); background: var(--panel-2); }
+.session-bar-track > span { display: block; width: 100%; border-radius: 4px 4px var(--r-chip) var(--r-chip); background: var(--tier-b); }
+.session-bar-track > span.thin { background: var(--line-strong); }
+.insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.insight { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); font-size: var(--fs-sm); }
+.insight-mark { flex: none; min-width: 28px; font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+.bench-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 52px; align-items: center; gap: 10px; }
+.bench-ruler { position: relative; height: 14px; }
+.bench-ruler::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 1px; background: var(--line-strong); }
+.bench-band { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.bench-median { position: absolute; top: 1px; width: 2px; height: 12px; margin-left: -1px; background: var(--muted); }
+.bench-dot { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
+.bench-dot.above { background: var(--good); }
+/* Match detail: damage by source. */
+.damage-list { display: flex; flex-direction: column; gap: 4px; max-width: 560px; }
+.damage-row { display: grid; grid-template-columns: 22px minmax(90px, 180px) minmax(0, 1fr) 40px 52px; align-items: center; gap: 8px; }
+.damage-icon { display: inline-grid; width: 22px; height: 22px; }
+.damage-bar { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.damage-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--tier-b); }

@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { apiGet, matchMetadataSchema, query, type Hero, type Item } from "../lib/api";
+import { ApiCallError, apiGet, matchMetadataSchema, query, type Hero, type Item } from "../lib/api";
 import { useSteamProfiles } from "../lib/live";
 import { shopItemIndex, useItems } from "../lib/assets";
 import { compact, count, duration, teamName, timeAgo } from "../lib/format";
 import {
+  damageBySource,
   deaths,
   flipOutcome,
   laneResults,
@@ -12,11 +13,12 @@ import {
   playerSummary,
   purchases,
   soulsLead,
+  type DamageMatrix,
   type DetailPlayer,
   type LaneOutcome,
   type LeadPoint,
 } from "../lib/matchDetail";
-import { ErrorNote, HeroIcon, Icon, ItemIcon, Panel, Skeleton } from "./ui";
+import { AbilityIcon, ErrorNote, HeroIcon, Icon, ItemIcon, Panel, Skeleton } from "./ui";
 
 /**
  * One match: the souls lead over time, how each lane went, one player's numbers, purchases and
@@ -37,6 +39,7 @@ export function MatchDetail({
 }) {
   const items = useItems();
   const itemById = shopItemIndex(items.data);
+  const itemByClass = useMemo(() => new Map((items.data ?? []).map((i) => [(i.class_name ?? "").toLowerCase(), i])), [items.data]);
   const meta = useQuery({
     queryKey: ["match-metadata", matchId],
     // Without the Steam fallback: opening a match must not use the API's scarce Steam budget.
@@ -95,6 +98,12 @@ export function MatchDetail({
     >
       {meta.isPending ? (
         <Skeleton rows={6} height={40} />
+      ) : meta.error instanceof ApiCallError && meta.error.status === 404 ? (
+        <p className="small muted" style={{ margin: 0 }}>
+          deadlock-api.com has no details for this match. It can store a match only once it gets the match's data from Valve; match
+          reports like Statlock's help it ask in time. A match that just ended usually shows up within minutes, older ones without details
+          may never get them.
+        </p>
       ) : meta.error ? (
         <ErrorNote error={meta.error} prefix="Details not available. " />
       ) : (
@@ -145,7 +154,18 @@ export function MatchDetail({
             </div>
           )}
 
-          {focus && info && <PlayerFocus player={focus} players={players} durationS={info.duration_s} name={label(focus)} heroById={heroById} itemById={itemById} />}
+          {focus && info && (
+            <PlayerFocus
+              player={focus}
+              players={players}
+              durationS={info.duration_s}
+              name={label(focus)}
+              heroById={heroById}
+              itemById={itemById}
+              itemByClass={itemByClass}
+              matrix={info.damage_matrix}
+            />
+          )}
 
           <div className="grid-even">
             {[0, 1].map((team) => (
@@ -223,6 +243,8 @@ function PlayerFocus({
   name,
   heroById,
   itemById,
+  itemByClass,
+  matrix,
 }: {
   player: DetailPlayer;
   players: DetailPlayer[];
@@ -230,6 +252,8 @@ function PlayerFocus({
   name: string;
   heroById: Map<number, Hero>;
   itemById: Map<number, Item>;
+  itemByClass: Map<string, Item>;
+  matrix: DamageMatrix | null | undefined;
 }) {
   const sum = playerSummary(player, durationS);
   const bought = purchases(player, (id) => itemById.has(id));
@@ -270,6 +294,7 @@ function PlayerFocus({
           </div>
         </div>
       )}
+      <DamageSources matrix={matrix} player={player} players={players} itemByClass={itemByClass} />
       <div>
         <h4 className="label">Deaths</h4>
         {died.length === 0 ? (
@@ -289,6 +314,83 @@ function PlayerFocus({
         )}
       </div>
     </section>
+  );
+}
+
+/** How many named sources the damage list shows; the rest add up to one line. */
+const SOURCE_ROWS = 6;
+
+/** "ability_nano_clustergrenade" → "Nano clustergrenade", for sources the item list does not name. */
+function sourceLabel(name: string): string {
+  const words = name.replace(/^(citadel_weapon_|citadel_ability_|ability_|upgrade_|modifier_)/, "").replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function sourceKind(item: Item | undefined, name: string): string {
+  if (name.includes("melee") || item?.name === "Melee") return "Melee";
+  if (item?.type === "weapon" || name.startsWith("citadel_weapon_")) return "Gun";
+  if (item?.type === "upgrade" || name.startsWith("upgrade_")) return "Item";
+  return "Ability";
+}
+
+/** Damage to enemy heroes by weapon, ability and item, as shares of the player's hero damage. */
+function DamageSources({
+  matrix,
+  player,
+  players,
+  itemByClass,
+}: {
+  matrix: DamageMatrix | null | undefined;
+  player: DetailPlayer;
+  players: DetailPlayer[];
+  itemByClass: Map<string, Item>;
+}) {
+  const breakdown = useMemo(() => damageBySource(matrix, player, players), [matrix, player, players]);
+  if (!breakdown) return null;
+  const shown = breakdown.sources.slice(0, SOURCE_ROWS);
+  const rest = breakdown.total - shown.reduce((a, s) => a + s.damage, 0);
+  const top = shown[0]?.damage ?? 1;
+  return (
+    <div>
+      <h4 className="label">Damage to heroes by source</h4>
+      <div className="damage-list">
+        {shown.map((s) => {
+          const item = itemByClass.get(s.name.toLowerCase());
+          const kind = sourceKind(item, s.name);
+          const label = kind === "Gun" ? `${item?.name ? `${item.name} (gun)` : "Gun"}` : kind === "Melee" ? "Melee" : (item?.name ?? sourceLabel(s.name));
+          return (
+            <div key={s.name} className="damage-row" title={s.crit ? `${compact(s.crit)} of it from crits (${Math.round((s.crit / s.damage) * 100)}%)` : undefined}>
+              <span className="damage-icon">
+                {item && kind === "Item" ? <ItemIcon item={item} size={22} /> : item?.image ? <AbilityIcon ability={item} size={22} /> : <span className="ability-icon" style={{ width: 22, height: 22 }} />}
+              </span>
+              <span className="ellipsis small">{label}</span>
+              <span className="damage-bar" aria-hidden="true">
+                <span style={{ width: `${(s.damage / top) * 100}%` }} />
+              </span>
+              <span className="num small" style={{ textAlign: "right" }}>
+                {Math.round((s.damage / breakdown.total) * 100)}%
+              </span>
+              <span className="num small muted" style={{ textAlign: "right" }}>
+                {compact(s.damage)}
+              </span>
+            </div>
+          );
+        })}
+        {rest > breakdown.total * 0.005 && (
+          <div className="damage-row rest">
+            <span className="damage-icon" />
+            <span className="small muted">Everything else</span>
+            <span />
+            <span className="num small muted" style={{ textAlign: "right" }}>
+              {Math.round((rest / breakdown.total) * 100)}%
+            </span>
+            <span className="num small muted" style={{ textAlign: "right" }}>
+              {compact(rest)}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

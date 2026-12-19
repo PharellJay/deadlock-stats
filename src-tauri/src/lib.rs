@@ -4,11 +4,13 @@ pub mod autostart;
 pub mod buildmod;
 pub mod hotkeys;
 pub mod clipboard;
+pub mod gameinfo;
 pub mod github;
 pub mod heronames;
 pub mod launchoptions;
 pub mod overlay;
 pub mod log;
+pub mod matchcache;
 pub mod matches;
 pub mod roster;
 pub mod settings;
@@ -332,6 +334,18 @@ async fn remove_build_mod(state: State<'_, AppState>) -> Result<SettingsView, St
     Ok(settings_view(&state))
 }
 
+/// Adds `Game citadel/addons` to gameinfo.gi so Deadlock loads mods again (the player's click).
+#[tauri::command]
+async fn enable_addons(state: State<'_, AppState>) -> Result<SettingsView, String> {
+    let game = state.game_path.read().await.clone().ok_or("Deadlock was not found. Set the game folder first.")?;
+    let backups = state.config_dir.join("backups");
+    tauri::async_runtime::spawn_blocking(move || gameinfo::enable_addons(&game, &backups))
+        .await
+        .map_err(|e| e.to_string())??;
+    refresh_build_mod(&state).await;
+    Ok(settings_view(&state))
+}
+
 #[tauri::command]
 async fn set_auto_load(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
     settings::update(&state.config_dir, |s| s.auto_load = Some(enabled))?;
@@ -439,7 +453,7 @@ pub fn run() {
             let stored = settings::load(&config_dir);
             let game_path = Arc::new(RwLock::new(settings::effective_game_path(&stored)));
             let game_state = Arc::new(RwLock::new(GameState::new()));
-            let api = Arc::new(ApiClient::from_env());
+            let api = Arc::new(ApiClient::from_env().with_match_cache(config_dir.join("matches")));
             let roster = Arc::new(RosterService::default());
             let local_matches = Arc::new(LocalMatches::load(&config_dir));
             let report_matches = Arc::new(AtomicBool::new(stored.report_matches()));
@@ -563,6 +577,7 @@ pub fn run() {
             install_build_mod,
             set_hotkey,
             remove_build_mod,
+            enable_addons,
             offer_live_build,
             open_overlay
         ])

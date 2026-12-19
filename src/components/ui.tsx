@@ -3,6 +3,7 @@ import type { Hero, Item, Rank } from "../lib/api";
 import { call } from "../lib/api";
 import { rankImage, rankLabel } from "../lib/assets";
 import { compact, count, duration, errorText, percent } from "../lib/format";
+import { healthText, needsHealthCheck, useApiHealth } from "../lib/health";
 
 export function HeroIcon({ hero, size = 28, title }: { hero: Hero | undefined; size?: number; title?: string }) {
   const src = hero?.images.icon_image_small_webp ?? hero?.images.icon_image_small ?? undefined;
@@ -176,13 +177,17 @@ export function Skeleton({ rows = 3, height = 34 }: { rows?: number; height?: nu
   );
 }
 
+/** A failed request. When the API or the connection may be at fault, says which of the two. */
 export function ErrorNote({ error, prefix }: { error: unknown; prefix?: string }) {
+  const health = useApiHealth(needsHealthCheck(error));
+  const cause = healthText(health.data);
   return (
     <div className="note error" role="alert">
       <Icon name="alert" size={15} />
       <span>
         {prefix}
-        {errorText(error)}
+        {cause ?? errorText(error)}
+        {cause && <span className="muted small"> ({errorText(error)})</span>}
       </span>
     </div>
   );
