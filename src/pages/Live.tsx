@@ -98,7 +98,7 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
               ? `${phaseText[game.phase]}. Pick a hero and the build for it shows up here.`
               : settings?.consoleLogExists
                 ? "Ready. Start Deadlock; the build and both teams show up here once you pick a hero."
-                : "Deadlock needs the launch option -condebug once, so Statlock can follow the game. Settings adds it for you."
+                : "Deadlock needs the launch option -condebug once, so Deadlock Stats can follow the game. Settings adds it for you."
           }
           actions={overlayButton}
         />
@@ -189,7 +189,7 @@ function LastMatches({
       }
     >
       {accountId == null ? (
-        <Empty>Shows up once Deadlock has run with -condebug and Statlock knows your account.</Empty>
+        <Empty>Shows up once Deadlock has run with -condebug and Deadlock Stats knows your account.</Empty>
       ) : history.isPending ? (
         <Skeleton rows={8} height={30} />
       ) : history.error ? (

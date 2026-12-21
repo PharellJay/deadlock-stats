@@ -2,10 +2,10 @@
 //!
 //! Steam keeps launch options per account in `userdata/<account>/config/localconfig.vdf`
 //! (`UserLocalConfigStore › Software › Valve › Steam › apps › 1422450 › LaunchOptions`) and
-//! writes that file again when it exits, so a change made while Steam runs is lost. Statlock
+//! writes that file again when it exits, so a change made while Steam runs is lost. Deadlock Stats
 //! therefore only writes it while Steam is closed: on the player's click it closes Deadlock
 //! (only after the player agreed), closes Steam with Steam's own `-shutdown`, backs the file up
-//! to Statlock's folder, adds `-condebug` to whatever options are there and starts Steam again.
+//! to Deadlock Stats' folder, adds `-condebug` to whatever options are there and starts Steam again.
 //! Only that one value is changed; every other byte of the file stays as it was.
 //!
 //! The Deadlock Mod Manager adds `-condebug` itself when it starts the game and never writes this

@@ -5,7 +5,7 @@ description: >-
   Use when asked to "security review", "find vulnerabilities", "check for security issues",
   "audit security", or review code for injection, XSS, IPC abuse, path traversal,
   or secret handling. Provides confidence-based reporting tuned to the
-  Statlock stack.
+  Deadlock Stats stack.
 allowed-tools: Read Glob Grep Bash(git diff:*) Bash(git log:*) Bash(git show:*)
 ---
 

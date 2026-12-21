@@ -1,4 +1,4 @@
-# Statlock babysitting policy
+# Deadlock Stats babysitting policy
 
 Use the shared workflow in [SKILL.md](../SKILL.md) with these repository rules.
 The user's explicit readiness criteria take precedence when supplied.

@@ -1,6 +1,6 @@
-//! Start Statlock when the user signs in. Windows: a value under
+//! Start Deadlock Stats when the user signs in. Windows: a value under
 //! HKCU\Software\Microsoft\Windows\CurrentVersion\Run; Linux: ~/.config/autostart/statlock.desktop;
-//! macOS: ~/Library/LaunchAgents/dev.local.statlock.plist. Started that way, Statlock gets the
+//! macOS: ~/Library/LaunchAgents/dev.local.statlock.plist. Started that way, Deadlock Stats gets the
 //! argument `--autostart` and opens minimized.
 
 use std::io;
@@ -18,7 +18,7 @@ fn program() -> io::Result<PathBuf> {
     std::env::current_exe()
 }
 
-/// Statlock was started by the system at sign-in.
+/// Deadlock Stats was started by the system at sign-in.
 pub fn started_by_system() -> bool {
     std::env::args().any(|a| a == ARG)
 }
@@ -56,16 +56,15 @@ mod platform {
         wide(r"Software\Microsoft\Windows\CurrentVersion\Run")
     }
 
-    fn name() -> Vec<u16> {
-        wide("Statlock")
-    }
+    /// Statlock until the rename; the installer hook (`windows/hooks.nsh`) carries an old entry over.
+    const NAME: &str = "Deadlock Stats";
 
     fn command() -> io::Result<String> {
         Ok(format!("\"{}\" {ARG}", program()?.display()))
     }
 
-    fn current() -> Option<String> {
-        let (key, name) = (run_key(), name());
+    fn current(name: &str) -> Option<String> {
+        let (key, name) = (run_key(), wide(name));
         let mut buf = vec![0u16; 2048];
         let mut len = (buf.len() * 2) as u32;
         // SAFETY: the buffer is len bytes long; the strings are NUL-terminated.
@@ -80,13 +79,13 @@ mod platform {
         Some(String::from_utf16_lossy(&units[..end]))
     }
 
-    /// On, and pointing at this copy of Statlock.
+    /// On, and pointing at this copy of Deadlock Stats.
     pub fn is_enabled() -> bool {
-        current().is_some_and(|value| command().is_ok_and(|c| c == value))
+        current(NAME).is_some_and(|value| command().is_ok_and(|c| c == value))
     }
 
     pub fn set_enabled(on: bool) -> io::Result<()> {
-        let (key, name) = (run_key(), name());
+        let (key, name) = (run_key(), wide(NAME));
         // SAFETY: all strings are NUL-terminated; the data is the value's bytes with its NUL.
         let status = unsafe {
             if on {
@@ -140,11 +139,11 @@ mod platform {
         }
         let quoted = program.replace('\\', "\\\\").replace('"', "\\\"");
         Ok(format!(
-            "[Desktop Entry]\nType=Application\nName=Statlock\nExec=\"{quoted}\" {ARG}\nX-GNOME-Autostart-enabled=true\nTerminal=false\n"
+            "[Desktop Entry]\nType=Application\nName=Deadlock Stats\nExec=\"{quoted}\" {ARG}\nX-GNOME-Autostart-enabled=true\nTerminal=false\n"
         ))
     }
 
-    /// On, and pointing at this copy of Statlock.
+    /// On, and pointing at this copy of Deadlock Stats.
     pub fn is_enabled() -> bool {
         match (entry(), content()) {
             (Ok(path), Ok(expected)) => std::fs::read_to_string(path).is_ok_and(|c| c == expected),

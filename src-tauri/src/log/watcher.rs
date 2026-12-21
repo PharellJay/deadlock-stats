@@ -12,7 +12,11 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tokio::sync::RwLock;
 
-/// Short, because the build loader mod waits on Statlock's answer to its log lines.
+/// Lines of the build loader mod start with this tag; mods from before the rename use the old one.
+const MOD_TAG: &str = "[DeadlockStats] ";
+const OLD_MOD_TAG: &str = "[Statlock] ";
+
+/// Short, because the build loader mod waits on Deadlock Stats' answer to its log lines.
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const RESYNC_MAX_BYTES: u64 = 10 * 1024 * 1024;
 /// A log written to this recently belongs to a running game. A normal exit logs a
@@ -29,9 +33,9 @@ pub struct LogFollower {
     pub state: GameState,
     offset: u64,
     partial: String,
-    /// Lines of the build loader mod ("[Statlock] ..."), waiting for `take_mod_lines`.
+    /// Lines of the build loader mod ("[DeadlockStats] ..."), waiting for `take_mod_lines`.
     mod_lines: Vec<String>,
-    /// False until the first poll. What that poll reads was written before Statlock started,
+    /// False until the first poll. What that poll reads was written before Deadlock Stats started,
     /// so its mod lines are old requests that nobody waits for anymore.
     started: bool,
 }
@@ -57,8 +61,11 @@ impl LogFollower {
         let complete = buffer.rfind('\n').map_or(0, |pos| pos + 1);
         for line in buffer[..complete].lines() {
             let line = line.trim();
-            if line.contains("[Statlock] ") {
+            if line.contains(MOD_TAG) {
                 self.mod_lines.push(line.to_string());
+            } else if line.contains(OLD_MOD_TAG) {
+                // A build loader installed before the rename, until it is replaced.
+                self.mod_lines.push(line.replacen(OLD_MOD_TAG, MOD_TAG, 1));
             } else if !line.is_empty() {
                 changed |= self.parser.process_line(line, &mut self.state);
             }
@@ -258,17 +265,24 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("statlock-watcher-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("console.log");
-        std::fs::write(&path, "12/16 17:34:14 [PanoramaScript] [Statlock] want build (auto)\n").unwrap();
+        std::fs::write(&path, "12/16 17:34:14 [PanoramaScript] [DeadlockStats] want build (auto)\n").unwrap();
 
         let mut follower = LogFollower::new();
         follower.poll(&path).unwrap();
         assert!(follower.take_mod_lines().is_empty());
 
         let mut file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
-        std::io::Write::write_all(&mut file, b"12/16 17:40:00 [PanoramaScript] [Statlock] want build (button)\n").unwrap();
+        std::io::Write::write_all(&mut file, b"12/16 17:40:00 [PanoramaScript] [DeadlockStats] want build (button)\n").unwrap();
         follower.poll(&path).unwrap();
         assert_eq!(follower.take_mod_lines().len(), 1);
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn reads_lines_of_a_mod_from_before_the_rename() {
+        let mut follower = LogFollower::new();
+        follower.feed_text("12/16 17:40:00 [PanoramaScript] [Statlock] want build (button)\n");
+        assert_eq!(follower.take_mod_lines(), vec!["12/16 17:40:00 [PanoramaScript] [DeadlockStats] want build (button)".to_string()]);
     }
 }

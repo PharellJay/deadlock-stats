@@ -175,13 +175,13 @@ export function toGameBuild(
     },
   ].filter((c) => c.mods.length > 0);
   const enemyNames = names(enemyIds);
-  const name = `${hero.name} vs ${enemyIds.length ? "this team" : "any team"} (Statlock)`;
+  const name = `${hero.name} vs ${enemyIds.length ? "this team" : "any team"} (Deadlock Stats)`;
   return {
     heroId: hero.id,
-    name: name.length > 40 ? `${hero.name} (Statlock)` : name,
+    name: name.length > 40 ? `${hero.name} (Deadlock Stats)` : name,
     description: enemyNames
-      ? `Made by Statlock against ${enemyNames}. Counter: items that win more often than usual against them.`
-      : "Made by Statlock from recent match statistics.",
+      ? `Made by Deadlock Stats against ${enemyNames}. Counter: items that win more often than usual against them.`
+      : "Made by Deadlock Stats from recent match statistics.",
     categories,
     abilityOrder: abilityOrder ? abilityCurrencyChanges(abilityOrder) : undefined,
   };
@@ -277,7 +277,7 @@ export function UseInGame({ modInstalled }: { modInstalled: boolean }) {
           <details className="why">
             <summary>Load it by hand</summary>
             <p>
-              Click <strong>Load Statlock build</strong> in the shop, or paste it:
+              Click <strong>Load Deadlock Stats build</strong> in the shop, or paste it:
             </p>
             {steps}
           </details>
@@ -286,7 +286,7 @@ export function UseInGame({ modInstalled }: { modInstalled: boolean }) {
         <>
           {steps}
           <p className="card-intro" style={{ margin: 0 }}>
-            Quicker: the build loader under Settings adds a <strong>Load Statlock build</strong> button to the shop.
+            Quicker: the build loader under Settings adds a <strong>Load Deadlock Stats build</strong> button to the shop.
           </p>
         </>
       )}

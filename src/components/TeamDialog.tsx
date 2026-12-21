@@ -80,7 +80,7 @@ export function TeamDialog({ open, version, onClose }: { open: boolean; version:
       <div className="dialog-head">
         <LogoMark size={40} />
         <div className="stack tight" style={{ gap: 2, flex: 1 }}>
-          <h2 id="team-title">Statlock</h2>
+          <h2 id="team-title">Deadlock Stats</h2>
           {version && <span className="small muted num">Version {version}</span>}
         </div>
         <button className="icon-btn" type="button" aria-label="Close" onClick={onClose}>
@@ -89,7 +89,7 @@ export function TeamDialog({ open, version, onClose }: { open: boolean; version:
       </div>
       <div className="dialog-body">
         <p className="muted" style={{ margin: 0 }}>
-          Stats, builds and a calm live overlay for Deadlock, made by the Statlock team and contributors.
+          Stats, builds and a calm live overlay for Deadlock, made by the Deadlock Stats team and contributors.
         </p>
 
         <span className="label">Team</span>

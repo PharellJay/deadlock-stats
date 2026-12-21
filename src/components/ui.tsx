@@ -117,13 +117,13 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   );
 }
 
-/** The app mark: a rising bar chart under a lock shackle. */
+/** The app mark: a watching eye whose iris is a bar chart. */
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
     <svg className="logo-mark" viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
-      <path d="M10 11V8.5a6 6 0 0 1 12 0V11" fill="none" stroke="var(--gold)" strokeWidth="3" strokeLinecap="round" />
-      <rect x="4" y="11" width="24" height="19" rx="5" fill="var(--gold)" />
-      <path d="M10.5 25v-3.5M16 25v-8M21.5 25v-5.5" stroke="var(--gold-ink)" strokeWidth="3" strokeLinecap="round" />
+      <path d="M2.5 16C6.5 9 11 6.5 16 6.5S25.5 9 29.5 16C25.5 23 21 25.5 16 25.5S6.5 23 2.5 16z" fill="var(--gold)" />
+      <circle cx="16" cy="16" r="6.8" fill="var(--gold-ink)" />
+      <path d="M13.2 18.5v-2M16 18.5v-5M18.8 18.5v-3.5" stroke="var(--gold)" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }
@@ -229,7 +229,7 @@ export function ProfileButton({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       className="btn ghost tiny"
-      title="Open the profile in Statlock"
+      title="Open the profile in Deadlock Stats"
       onClick={(e) => {
         e.stopPropagation();
         onClick();

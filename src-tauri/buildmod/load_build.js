@@ -1,35 +1,35 @@
-// Statlock build loader: a Panorama script for Deadlock's shop (citadel_shop_mods_build).
-// Statlock packs it into a mod and installs it from its settings page (src-tauri/src/buildmod.rs).
+// Deadlock Stats build loader: a Panorama script for Deadlock's shop (citadel_shop_mods_build).
+// Deadlock Stats packs it into a mod and installs it from its settings page (src-tauri/src/buildmod.rs).
 //
 // Panorama cannot reach the network, and the game takes a build only from the clipboard, so
-// the two talk like this: the script logs "[Statlock] want build (auto|button)" to console.log, which
-// Statlock reads; Statlock puts the build on the clipboard; the script sees it there (through
+// the two talk like this: the script logs "[DeadlockStats] want build (auto|button)" to console.log, which
+// Deadlock Stats reads; Deadlock Stats puts the build on the clipboard; the script sees it there (through
 // a hidden TextEntry), presses the game's own buttons (it fires the same events they fire):
-// edit or create a build, Paste, Save, and logs "[Statlock] done ok" or "done failed".
-// Statlock then puts the player's own clipboard back, a few seconds after it took it.
-// - One Statlock build per hero, like a rune page: the build whose name ends in "(Statlock)"
+// edit or create a build, Paste, Save, and logs "[DeadlockStats] done ok" or "done failed".
+// Deadlock Stats then puts the player's own clipboard back, a few seconds after it took it.
+// - One Deadlock Stats build per hero, like a rune page: the build whose name ends in "(Deadlock Stats)"
 //   is overwritten, extra ones are deleted.
 // - Automatic: once per match, as soon as the shop is open (checked every AUTO_TICK_S). It asks
 //   for the build and opens the build list at the same time. A try that gets no build is
 //   repeated after RETRY_S seconds. Not with the shop closed: creating a build opens the editor
 //   on screen then, and the closed shop may still show the previous hero's builds (tested in v4/v5).
-// - The button does the same; when Statlock does not answer, it uses a build code that is
+// - The button does the same; when Deadlock Stats does not answer, it uses a build code that is
 //   already on the clipboard (copied by hand).
 // - The enemy team: the script reads the hero names of the enemy team from the top bar and logs
-//   "[Statlock] enemies 6/6: Abrams, Haze, ..." (hero names only, never player names), so
-//   Statlock can add counter items before the first purchase. A shop that opens before the
+//   "[DeadlockStats] enemies 6/6: Abrams, Haze, ..." (hero names only, never player names), so
+//   Deadlock Stats can add counter items before the first purchase. A shop that opens before the
 //   build is ready waits up to AUTO_WAIT_S and says so next to the button.
-// - Every step is logged to console.log as "[Statlock] ...".
+// - Every step is logged to console.log as "[DeadlockStats] ...".
 (function () {
 "use strict";
 
-var TAG = "[Statlock]";
+var TAG = "[DeadlockStats]";
 var VERSION = "14-probe";
 var AUTO = true;
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
-var WANT_WAIT_S = 5;                  // how long Statlock gets to put the build on the clipboard (button)
-var AUTO_WAIT_S = 30;                 // ... with the shop open, while Statlock still works out the counters
+var WANT_WAIT_S = 5;                  // how long Deadlock Stats gets to put the build on the clipboard (button)
+var AUTO_WAIT_S = 30;                 // ... with the shop open, while Deadlock Stats still works out the counters
 var TEAM_LOG_S = 30;                  // the enemy list is logged when it changes, and again this often
 var BUSY_MS = 45000;
 var MAX_DELETES = 6;
@@ -89,7 +89,8 @@ function labelText(panel, cls) {
 
 function selectedName() { return labelText(child("SelectedBuildOuter"), "SelectedBuildName"); }
 
-function isStatlock(name) { return /\(Statlock\)\s*$/.test(name || ""); }
+// Builds made before the rename end in "(Statlock)"; they still count as ours.
+function isOwnBuild(name) { return /\((Deadlock Stats|Statlock)\)\s*$/.test(name || ""); }
 
 // The game's own build for the hero ("Default Venator Build"), which the list never shows.
 function isDefault(name) { return /^Default\b.*\bBuild$/.test(name || ""); }
@@ -134,7 +135,7 @@ function sameMatch(a, b) { return a > 0 && b > 0 && Math.abs(a - b) < 5 * 60 * 1
 
 // The clock runs backwards only when a new match starts, also when the player leaves the
 // hideout (which has a clock and a shop too) for a match. Then the match state is reset and a
-// load that waits for Statlock stops (see requestBuild).
+// load that waits for Deadlock Stats stops (see requestBuild).
 var lastClock = null;
 
 function watchClock() {
@@ -160,7 +161,7 @@ function busy() { return Date.now() - (Number(shared("busy")) || 0) < BUSY_MS; }
 function finish(ok, reason) {
     shared("busy", "0");
     if (ok) shared("loaded_match", matchStart());
-    status(ok ? "Statlock build loaded" : "Statlock: " + reason);
+    status(ok ? "Deadlock Stats build loaded" : "Deadlock Stats: " + reason);
     msg("done " + (ok ? "ok" : "failed") + ": " + reason + " | selected '" + selectedName() + "' editing=" + editing());
 }
 
@@ -193,9 +194,9 @@ function clipboardText() {
 // A build code as the game's Paste button takes it: base64, a few hundred characters.
 function isBuildCode(text) { return /^[A-Za-z0-9+\/]{40,}={0,2}$/.test(String(text).trim()); }
 
-// Asks Statlock for the build and waits until it is on the clipboard. next(true, source) when
+// Asks Deadlock Stats for the build and waits until it is on the clipboard. next(true, source) when
 // a build code is there, next(false, reason) when none came.
-// While it waits the load stays busy, and the shop button only asks Statlock again.
+// While it waits the load stays busy, and the shop button only asks Deadlock Stats again.
 var waiting = false;
 
 function requestBuild(why, seconds, next, stillWanted) {
@@ -209,7 +210,7 @@ function requestBuild(why, seconds, next, stillWanted) {
         if (stillWanted && !stillWanted()) { waiting = false; next(false, "the shop was closed"); return; }
         shared("busy", Date.now());
         var now = clipboardText();
-        if (now !== before && isBuildCode(now)) { waiting = false; next(true, "Statlock"); return; }
+        if (now !== before && isBuildCode(now)) { waiting = false; next(true, "Deadlock Stats"); return; }
         if (waited >= seconds * 1000) {
             waiting = false;
             if (isBuildCode(now)) { next(true, "the clipboard"); return; }
@@ -273,7 +274,7 @@ function pick(entry, next) {
     waitFor(function () { return selectedName() === entry.name; }, 1.5, next);
 }
 
-// Leaves exactly one Statlock build for this hero and selects it. next(true) when one is
+// Leaves exactly one Deadlock Stats build for this hero and selects it. next(true) when one is
 // selected, next(false) when there is none yet, next(null) when the list could not be used.
 function tidy(next, deletes, tries) {
     deletes = deletes || 0;
@@ -287,18 +288,18 @@ function tidy(next, deletes, tries) {
             $.Schedule(0.5, function () { tidy(next, deletes, tries + 1); });
             return;
         }
-        var own = list.filter(function (e) { return isStatlock(e.name); });
-        msg("builds: " + list.length + " [" + names(list) + "], Statlock: " + own.length);
+        var own = list.filter(function (e) { return isOwnBuild(e.name); });
+        msg("builds: " + list.length + " [" + names(list) + "], Deadlock Stats: " + own.length);
         if (own.length === 0) { closeList(opened); next(false); return; }
 
         if (own.length > 1 && deletes < MAX_DELETES) {
             var extra = own[own.length - 1];
             pick(extra, function (ok) {
-                // Deletes only a build that is shown as selected and is a Statlock build.
-                if (!ok || !isStatlock(selectedName())) {
+                // Deletes only a build that is shown as selected and is a Deadlock Stats build.
+                if (!ok || !isOwnBuild(selectedName())) {
                     msg("could not select '" + extra.name + "' to delete it");
                     closeList(opened);
-                    next(isStatlock(selectedName()) ? true : null);
+                    next(isOwnBuild(selectedName()) ? true : null);
                     return;
                 }
                 fire("CitadelHudHeroBuildsDeleteSelectedBuild", child("SelectedBuildOuter"));
@@ -310,7 +311,7 @@ function tidy(next, deletes, tries) {
             return;
         }
 
-        if (isStatlock(selectedName())) { closeList(opened); next(true); return; }
+        if (isOwnBuild(selectedName())) { closeList(opened); next(true); return; }
         pick(own[0], function (ok) {
             closeList(opened);
             next(ok ? true : null);
@@ -340,11 +341,11 @@ function save(reason) {
 
 function pasteAndSave(existing) {
     fire("CitadelHudHeroBuildsPasteBuildFromClipboard", child("PasteFromClipboardButton"));
-    waitFor(function () { return isStatlock(selectedName()); }, 1.0, function () {
+    waitFor(function () { return isOwnBuild(selectedName()); }, 1.0, function () {
         var name = selectedName();
         msg("after paste: '" + name + "' editing=" + editing());
-        if (isStatlock(name)) { save(existing ? "Statlock build updated" : "Statlock build created"); return; }
-        discard("clipboard held no Statlock build");
+        if (isOwnBuild(name)) { save(existing ? "Deadlock Stats build updated" : "Deadlock Stats build created"); return; }
+        discard("clipboard held no Deadlock Stats build");
     });
 }
 
@@ -365,7 +366,7 @@ function load(why, seconds) {
     }
     shared("busy", Date.now());
     msg("load (" + why + "): selected '" + selectedName() + "' editing=" + editing());
-    status("Statlock: waiting for the build ...");
+    status("Deadlock Stats: waiting for the build ...");
     // An automatic load only runs while the shop is open: closed, the editor would open mid-game.
     var shopStays = why === "auto" ? function () { return shopOpen() !== false; } : null;
 
@@ -375,17 +376,17 @@ function load(why, seconds) {
     var left = 2;
     function both() {
         if (--left > 0) return;
-        if (!got.ok) { finish(false, got.source || "no build from Statlock (is it running?)"); return; }
+        if (!got.ok) { finish(false, got.source || "no build from Deadlock Stats (is it running?)"); return; }
         if (shopStays && !shopStays()) { finish(false, "the shop was closed"); return; }
         msg("build from " + got.source);
-        if (editing()) { pasteAndSave(isStatlock(selectedName())); return; }
-        if (found === null) { finish(false, "the Statlock build could not be selected"); return; }
+        if (editing()) { pasteAndSave(isOwnBuild(selectedName())); return; }
+        if (found === null) { finish(false, "the Deadlock Stats build could not be selected"); return; }
         edit(found);
     }
     requestBuild(why, seconds || WANT_WAIT_S, function (ok, source) { got = { ok: ok, source: source }; both(); }, shopStays);
-    if (editing() || isStatlock(selectedName())) {
-        // Already on the Statlock build: no need for the list.
-        found = isStatlock(selectedName());
+    if (editing() || isOwnBuild(selectedName())) {
+        // Already on the Deadlock Stats build: no need for the list.
+        found = isOwnBuild(selectedName());
         both();
     } else {
         tidy(function (f) { found = f; both(); });
@@ -405,7 +406,7 @@ function addButton() {
     btn.style.marginRight = "6px";
     btn.style.verticalAlign = "center";
     var lbl = $.CreatePanel("Label", btn, "");
-    lbl.text = "Load Statlock build";
+    lbl.text = "Load Deadlock Stats build";
     lbl.style.color = "#1b150c";
     lbl.style.fontSize = "15px";
     lbl.style.fontWeight = "bold";
@@ -452,7 +453,7 @@ function heroOf(player) {
         }
         // Player name, then hero name. An empty hero label gives "", never the player name;
         // before the names arrive the label shows "#" and the like. The name is in the client's
-        // language (Cyrillic, CJK, ...); Statlock maps it to English with the game's own files.
+        // language (Cyrillic, CJK, ...); Deadlock Stats maps it to English with the game's own files.
         if (labels.length >= 2) {
             var hero = String(labels[labels.length - 1].text || "").trim();
             return !/[#{]/.test(hero) && /[A-Za-z]|[^\x00-\x7F]/.test(hero) ? hero : "";

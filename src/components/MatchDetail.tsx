@@ -101,7 +101,7 @@ export function MatchDetail({
       ) : meta.error instanceof ApiCallError && meta.error.status === 404 ? (
         <p className="small muted" style={{ margin: 0 }}>
           deadlock-api.com has no details for this match. It can store a match only once it gets the match's data from Valve; match
-          reports like Statlock's help it ask in time. A match that just ended usually shows up within minutes, older ones without details
+          reports from this app help it ask in time. A match that just ended usually shows up within minutes, older ones without details
           may never get them.
         </p>
       ) : meta.error ? (

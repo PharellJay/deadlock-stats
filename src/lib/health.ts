@@ -37,6 +37,6 @@ export function useApiHealth(enabled: boolean) {
 /** One sentence on whose fault a failed request is, or null when the API itself is fine. */
 export function healthText(health: ApiHealth | undefined): string | null {
   if (!health || health.state === "up") return null;
-  if (health.state === "unreachable") return "Statlock cannot reach deadlock-api.com. Check your internet connection or firewall.";
+  if (health.state === "unreachable") return "Deadlock Stats cannot reach deadlock-api.com. Check your internet connection or firewall.";
   return "deadlock-api.com has a problem on its side right now, not your connection. Try again in a few minutes.";
 }

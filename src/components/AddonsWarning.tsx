@@ -43,8 +43,8 @@ export function AddonsWarning() {
         <details className="why">
           <summary>What it changes</summary>
           <p>
-            Statlock adds one line, <code>Game citadel/addons</code>, to the search paths in <code>game/citadel/gameinfo.gi</code>: the
-            same line mod managers add. Nothing else in the file changes, and a copy of the old file goes to Statlock's backups folder.
+            Deadlock Stats adds one line, <code>Game citadel/addons</code>, to the search paths in <code>game/citadel/gameinfo.gi</code>: the
+            same line mod managers add. Nothing else in the file changes, and a copy of the old file goes to the app's backups folder.
             Verifying the game files in Steam undoes it.
           </p>
         </details>

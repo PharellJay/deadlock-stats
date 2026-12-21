@@ -9,12 +9,12 @@ type Step = { title: string; intro: string; done: (v: SettingsView) => boolean }
 const steps: Step[] = [
   {
     title: "Find Deadlock",
-    intro: "Statlock reads the game's log to know your hero, your match and who you play with.",
+    intro: "Deadlock Stats reads the game's log to know your hero, your match and who you play with.",
     done: (v) => v.effectiveGamePath != null,
   },
   {
     title: "Turn on the game log",
-    intro: "Deadlock only writes its log with one launch option. Statlock can set it in Steam for you.",
+    intro: "Deadlock only writes its log with one launch option. Deadlock Stats can set it in Steam for you.",
     done: (v) => v.consoleLogExists,
   },
   {
@@ -52,7 +52,7 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
         <header className="setup-head">
           <LogoMark size={34} />
           <div>
-            <h1>Set up Statlock</h1>
+            <h1>Set up Deadlock Stats</h1>
             <p>
               Step {index + 1} of {steps.length}
             </p>
@@ -97,7 +97,7 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
             Back
           </button>
           <button className="btn primary lg" type="button" onClick={last ? finish : () => setIndex(index + 1)}>
-            {last ? "Start using Statlock" : "Next"}
+            {last ? "Start using Deadlock Stats" : "Next"}
           </button>
         </footer>
       </div>

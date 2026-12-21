@@ -2,7 +2,7 @@ import contributors from "../data/contributors.json";
 
 export type CoreMember = { name: string; login: string; role: "creator" | "core" };
 
-/** The Statlock team, shown first. New team members go here; `pnpm contributors` then leaves them out of the list below. */
+/** The Deadlock Stats team, shown first. New team members go here; `pnpm contributors` then leaves them out of the list below. */
 export const CORE_TEAM: CoreMember[] = [
   { name: "PharellJay", login: "PharellJay", role: "creator" },
   { name: "zenbiscuitslol", login: "zenbiscuitslol", role: "core" },

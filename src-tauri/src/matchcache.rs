@@ -1,5 +1,5 @@
 //! A finished match never changes, so its metadata (`/v1/matches/{id}/metadata`) is kept on disk
-//! in Statlock's own folder and asked for only once. Only the parts the app shows are kept: the
+//! in Deadlock Stats' own folder and asked for only once. Only the parts the app shows are kept: the
 //! full answer is about 1.5 MB, the kept part about a quarter of that. The newest `KEEP` matches
 //! stay; older files are deleted.
 

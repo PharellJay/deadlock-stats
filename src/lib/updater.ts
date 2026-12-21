@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { errorText } from "./format";
 
 // Updates come from the latest GitHub release (latest.json, signed with the project's key).
-// Statlock only looks; installing is always the user's click.
+// Deadlock Stats only looks; installing is always the user's click.
 
 export type UpdateState = {
   phase: "idle" | "checking" | "none" | "available" | "downloading" | "error";
@@ -45,7 +45,7 @@ function checkError(text: string): string {
   return /valid release JSON/i.test(text) ? "GitHub has no published release with update files yet." : text;
 }
 
-/** Downloads and installs the update, then restarts Statlock into it. */
+/** Downloads and installs the update, then restarts Deadlock Stats into it. */
 export async function installUpdate(): Promise<void> {
   if (!pending || state.phase !== "available") return;
   const version = pending.version;

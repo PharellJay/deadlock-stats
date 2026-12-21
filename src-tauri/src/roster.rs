@@ -1,6 +1,6 @@
 //! Who plays in a match. Three sources, cheapest first:
 //! 0. The build loader mod reads the account ids from the game's HUD and logs them
-//!    ("[Statlock] players 12/12: f12:123 e7:456 …"). Free and there at match start; needs the mod.
+//!    ("[DeadlockStats] players 12/12: f12:123 e7:456 …"). Free and there at match start; needs the mod.
 //! 1. `/v1/matches/active?account_id=…`: free, but only covers the top 200 matches.
 //! 2. `/v1/matches/demo/live/query`: SQL over the match's live broadcast. Spectating a
 //!    match is rate limited (without a key: 6/h per IP, 300/h for all keyless users), so
@@ -96,10 +96,10 @@ impl PartialEq for RosterPlayer {
 }
 impl Eq for RosterPlayer {}
 
-/// Parses "[Statlock] players 12/12: f12:123456789 e7:987654321 …": per player `f` (the local
+/// Parses "[DeadlockStats] players 12/12: f12:123456789 e7:987654321 …": per player `f` (the local
 /// player's team) or `e` (enemy), the hero id (0 if unknown) and the account id.
 pub fn parse_hud_line(line: &str) -> Option<HudRoster> {
-    let rest = line.split("[Statlock] players ").nth(1)?;
+    let rest = line.split("[DeadlockStats] players ").nth(1)?;
     let (count, list) = rest.split_once(':')?;
     let total = count.split('/').nth(1)?.trim().parse().ok()?;
     let mut players: Vec<RosterPlayer> = Vec::new();
@@ -171,10 +171,10 @@ impl RosterService {
         Ok(())
     }
 
-    /// Called for every "[Statlock] ..." line of console.log; the tracker picks the roster up
+    /// Called for every "[DeadlockStats] ..." line of console.log; the tracker picks the roster up
     /// within a second.
     pub fn on_mod_line(&self, line: &str) {
-        if !line.contains("[Statlock] players ") {
+        if !line.contains("[DeadlockStats] players ") {
             return;
         }
         match parse_hud_line(line) {
@@ -670,23 +670,23 @@ mod tests {
 
     #[test]
     fn parses_the_hud_players_line() {
-        let hud = parse_hud_line("12/18 13:15:28 [PanoramaScript] [Statlock] players 3/12: f12:111 e7:222 e0:333 f12:111").unwrap();
+        let hud = parse_hud_line("12/18 13:15:28 [PanoramaScript] [DeadlockStats] players 3/12: f12:111 e7:222 e0:333 f12:111").unwrap();
         assert_eq!(hud.total, 12);
         assert_eq!(hud.players.len(), 3, "a repeated account counts once");
         assert_eq!((hud.players[0].team, hud.players[0].hero_id, hud.players[0].account_id), (0, 12, 111));
         assert_eq!((hud.players[1].team, hud.players[1].hero_id), (1, 7));
         assert_eq!(hud.players[2].hero_id, 0, "hero 0 means not known yet");
-        assert_eq!(parse_hud_line("[Statlock] players 0/12: ").unwrap().players.len(), 0);
-        assert!(parse_hud_line("[Statlock] players 1/12: x1:2").is_none(), "unknown team marker");
-        assert!(parse_hud_line("[Statlock] enemies 6/6: Haze").is_none());
+        assert_eq!(parse_hud_line("[DeadlockStats] players 0/12: ").unwrap().players.len(), 0);
+        assert!(parse_hud_line("[DeadlockStats] players 1/12: x1:2").is_none(), "unknown team marker");
+        assert!(parse_hud_line("[DeadlockStats] enemies 6/6: Haze").is_none());
     }
 
     #[test]
     fn hud_line_waits_for_the_tracker() {
         let service = RosterService::default();
-        service.on_mod_line("[Statlock] want build (auto)");
+        service.on_mod_line("[DeadlockStats] want build (auto)");
         assert!(service.hud.lock().unwrap().is_none());
-        service.on_mod_line("[Statlock] players 1/12: f12:111");
+        service.on_mod_line("[DeadlockStats] players 1/12: f12:111");
         assert_eq!(service.hud.lock().unwrap().as_ref().unwrap().1.players.len(), 1);
     }
 

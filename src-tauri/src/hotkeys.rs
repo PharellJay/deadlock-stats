@@ -1,7 +1,7 @@
 //! Global hotkeys for the overlay, also while Deadlock is in front: one folds the overlay in
 //! and out, one frees the mouse cursor (see `overlay`). Windows delivers them through
 //! `RegisterHotKey` to a thread of ours; nothing reads or hooks the keyboard, and the game gets
-//! no input from Statlock. A registered key combination does not reach the game.
+//! no input from Deadlock Stats. A registered key combination does not reach the game.
 
 use serde::Serialize;
 
@@ -36,7 +36,7 @@ pub fn parse(text: &str) -> Result<Combo, String> {
             "alt" => modifiers |= MOD_ALT,
             "win" | "super" | "meta" => modifiers |= MOD_WIN,
             _ if key.is_some() => return Err(format!("\"{text}\" has more than one key")),
-            _ => key = Some(key_code(part).ok_or_else(|| format!("\"{part}\" is not a key Statlock knows"))?),
+            _ => key = Some(key_code(part).ok_or_else(|| format!("\"{part}\" is not a key Deadlock Stats knows"))?),
         }
     }
     let key = key.ok_or_else(|| format!("\"{text}\" has no key, only modifiers"))?;

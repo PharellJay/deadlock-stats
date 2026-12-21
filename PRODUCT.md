@@ -17,7 +17,7 @@ Deadlock players who want to know what they are up against and what to buy, with
 
 ## Product Purpose
 
-Statlock shows public Deadlock statistics where they help a decision: the players in the current match with rank and win rate, a build for the player's hero against this enemy team, the skill order, profiles with match history, and the hero meta. Success means a player makes a better buy or pick within seconds, and can paste the recommended build into the game.
+Deadlock Stats shows public Deadlock statistics where they help a decision: the players in the current match with rank and win rate, a build for the player's hero against this enemy team, the skill order, profiles with match history, and the hero meta. Success means a player makes a better buy or pick within seconds, and can paste the recommended build into the game.
 
 ## Positioning
 
@@ -31,7 +31,7 @@ Statlock shows public Deadlock statistics where they help a decision: the player
 - The game is detected from `console.log` (requires the launch option `-condebug`): main menu, queue, match intro, in match, post match.
 - The roster arrives from the live broadcast some seconds after the match starts; until then the Live page waits.
 - The overlay only sits above the game in borderless windowed mode.
-- In-game flow for builds: shop (B) → Browse builds → Create new build → paste → save. With the build loader: the shop's "Load Statlock build" button, or nothing at all, since it loads the build once per match on its own.
+- In-game flow for builds: shop (B) → Browse builds → Create new build → paste → save. With the build loader: the shop's "Load Deadlock Stats build" button, or nothing at all, since it loads the build once per match on its own.
 - Data comes from deadlock-api.com, a community API that is not from Valve. It has rate limits (6 live lookups per hour per IP without a key) and picks up matches with up to a day of delay.
 
 ## Capabilities and Constraints
@@ -46,10 +46,10 @@ Statlock shows public Deadlock statistics where they help a decision: the player
 
 ## Brand Commitments
 
-- Name: **Statlock**.
-- Visual standing preference (chosen 2026-12-18, replaces "category standard" from 2026-12-16): a dark esports stats dashboard with its own signature, **the Lamplit Ledger turned up**. The layout conventions of the category stay (Blitz.gg and the Deadlock Mod Manager are still the craft bar), but Statlock should be recognisable without its logo: a condensed 1920s display face (Big Shoulders) for headings and headline numbers, the double "ledger rule" under every heading that opens numbers, a brass-to-rust tier ramp, and the enemy ledger on the Live page. The signature may cost nothing at runtime: no blur, glow, decorative motion or large images.
+- Name: **Deadlock Stats**.
+- Visual standing preference (chosen 2026-12-18, replaces "category standard" from 2026-12-16): a dark esports stats dashboard with its own signature, **the Lamplit Ledger turned up**. The layout conventions of the category stay (Blitz.gg and the Deadlock Mod Manager are still the craft bar), but Deadlock Stats should be recognisable without its logo: a condensed 1920s display face (Big Shoulders) for headings and headline numbers, the double "ledger rule" under every heading that opens numbers, a brass-to-rust tier ramp, and the enemy ledger on the Live page. The signature may cost nothing at runtime: no blur, glow, decorative motion or large images.
 - Self-explanatory over explained: structure, column headers and units carry the meaning; explanations sit behind a "How to read this" or "Details" disclosure instead of paragraphs.
-- Performance is a hard constraint: Statlock has to run on the weakest PCs next to the game. Images load lazily and decode off the main thread, long lists skip off-screen rendering, motion is opacity or colour only.
+- Performance is a hard constraint: Deadlock Stats has to run on the weakest PCs next to the game. Images load lazily and decode off the main thread, long lists skip off-screen rendering, motion is opacity or colour only.
 - Must keep in any redesign: a lot of information on one screen with little scrolling; real game imagery (hero portraits, item icons on their shop-category colours, rank badges, ability icons); numbers visible without hovering (win rates, deltas, sample sizes); a calm overlay (compact, never steals focus, no animation).
 - Fair-play stance is part of the identity: the app says plainly what it reads and what it does not touch.
 

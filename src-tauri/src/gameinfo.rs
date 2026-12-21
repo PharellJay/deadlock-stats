@@ -4,7 +4,7 @@
 //!
 //! `addons_state` only reads the file. `enable_addons`, the player's click in Settings, adds the
 //! one line inside `SearchPaths` and nothing else: the game refuses matchmaking when other parts
-//! of the file change. A copy of the file goes to Statlock's backups folder first.
+//! of the file change. A copy of the file goes to Deadlock Stats' backups folder first.
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};

@@ -179,7 +179,7 @@ function MainWindow() {
       <nav className="sidebar" aria-label="Main navigation">
         <div className="brand" data-tauri-drag-region>
           <LogoMark />
-          <span>Statlock</span>
+          <span>Deadlock Stats</span>
         </div>
         <div className="nav-list" onPointerOver={(e) => preloadPage(e.target)} onFocus={(e) => preloadPage(e.target)}>
           {pages.map((p) =>
@@ -249,7 +249,7 @@ function MainWindow() {
               className="btn primary tiny update-btn"
               disabled={update.phase === "downloading"}
               onClick={() => void installUpdate()}
-              title="Downloads the new version, installs it and restarts Statlock"
+              title="Downloads the new version, installs it and restarts Deadlock Stats"
             >
               {update.phase === "downloading"
                 ? `Updating${update.progress != null ? ` ${Math.round(update.progress * 100)}%` : ""} …`
@@ -257,9 +257,9 @@ function MainWindow() {
             </button>
           )}
           <div className="credit">
-            {version && <span className="num">Statlock v{version}</span>}
+            {version && <span className="num">Deadlock Stats v{version}</span>}
             <button type="button" className="credit-link" onClick={() => setTeamOpen(true)}>
-              by the Statlock team and contributors
+              by the Deadlock Stats team and contributors
             </button>
           </div>
           <p>Data from deadlock-api.com. Not affiliated with Valve.</p>

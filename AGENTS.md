@@ -28,7 +28,7 @@ When the conversation is compacted, keep: the task and its requirements, decisio
 
 ## Project Context
 
-Statlock is a Deadlock companion app in the style of Blitz.gg or Porofessor, without Overwolf: live roster with rank and win rate, a build against the current enemy team that pastes into the game, skill order, profiles, hero meta. Tauri 2 desktop app, single package (no monorepo), Windows first.
+Deadlock Stats is a Deadlock companion app in the style of Blitz.gg or Porofessor, without Overwolf: live roster with rank and win rate, a build against the current enemy team that pastes into the game, skill order, profiles, hero meta. Tauri 2 desktop app, single package (no monorepo), Windows first.
 
 Key directories:
 
@@ -45,7 +45,7 @@ These hold for every change. When one fights the task, stop and ask the user bef
 - No Overwolf, and no other overlay SDK.
 - Never touch the game process: no memory reading, injection, hooking, input simulation or screen capture. This is final, also as a fallback: an own event feed like Overwolf's would need memory reading, and the anti-cheat ban risk for every user is too high. Allowed: reading `console.log`, reading Steam files, HTTP to `api.deadlock-api.com`.
 - Write into the game folder only through the build loader (`src-tauri/src/buildmod.rs`): one VPK in `game/citadel/addons`, installed and removed by the user from Settings (decided by the user on 2026-12-16). The one exception: when a game update took `Game citadel/addons` out of `game/citadel/gameinfo.gi`, `gameinfo.rs` puts that single line back inside `SearchPaths` on the user's click, after a backup (decided by the user on 2026-12-19). Nothing else in game or Steam files. Builds reach the game through the clipboard and the game's own paste button, pressed by the player or by the build loader (see "Build ins Spiel bringen" in ARCHITECTURE.md).
-- No accounts, no login, no backend, no telemetry, no analytics, no crash upload. Nothing about the user leaves the machine except requests to deadlock-api.com, and match IDs when match reporting is on. The update check only downloads `latest.json` from the GitHub releases of PharellJay/statlock.
+- No accounts, no login, no backend, no telemetry, no analytics, no crash upload. Nothing about the user leaves the machine except requests to deadlock-api.com, and match IDs when match reporting is on. The update check only downloads `latest.json` from the GitHub releases of PharellJay/deadlock-stats.
 - No API keys, tokens or secrets in code. The optional key comes only from the `DEADLOCK_API_KEY` environment variable.
 - Every API request goes through the Rust client in `api.rs`: cached, rate limited, `Retry-After` respected. Read [data and API rules](.claude/context/DATA.md) before adding or changing a request.
 - Code ported from [deadlock-mod-manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) keeps an origin note in its file header. The project is GPL-3.0.

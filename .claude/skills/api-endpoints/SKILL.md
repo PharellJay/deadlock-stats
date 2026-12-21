@@ -1,11 +1,11 @@
 ---
 name: api-endpoints
-description: Check every deadlock-api endpoint Statlock uses against the live API and its OpenAPI document, and update the app when one has changed, moved, been deprecated or stopped returning data. Use when asked to "check the API endpoints", "is the API still working", when a page shows "Unexpected response from …", or before a release.
+description: Check every deadlock-api endpoint Deadlock Stats uses against the live API and its OpenAPI document, and update the app when one has changed, moved, been deprecated or stopped returning data. Use when asked to "check the API endpoints", "is the API still working", when a page shows "Unexpected response from …", or before a release.
 ---
 
 # Check and Update deadlock-api Endpoints
 
-Statlock reads everything from the community API at `api.deadlock-api.com`. It is not from Valve and changes without notice. This skill finds every endpoint the app depends on, checks it against `/openapi.json` and a live response, and fixes what drifted.
+Deadlock Stats reads everything from the community API at `api.deadlock-api.com`. It is not from Valve and changes without notice. This skill finds every endpoint the app depends on, checks it against `/openapi.json` and a live response, and fixes what drifted.
 
 Adapted from the `stats-dashboard-endpoints` skill of deadlock-mod-manager (GPL-3.0).
 

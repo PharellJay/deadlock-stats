@@ -153,7 +153,7 @@ export function ProfilePage({ accountId, onSelect, ownAccountId }: Props) {
         <PlayerProfile key={shown} accountId={shown} isOwn={shown === ownAccountId} onSelect={onSelect} />
       ) : (
         <Note>
-          Your own profile shows up here once Statlock has found your account ID in console.log; start Deadlock once. Until then,
+          Your own profile shows up here once Deadlock Stats has found your account ID in console.log; start Deadlock once. Until then,
           search above.
         </Note>
       )}
@@ -174,7 +174,7 @@ type MatchRow = {
   netWorth: number | null;
   mode: MatchModeKind | null;
   source: "history" | "fresh" | "pending";
-  /** Local matches only: how often Statlock has reported it, and when it ended. */
+  /** Local matches only: how often Deadlock Stats has reported it, and when it ended. */
   reports?: number;
   endedAt?: number;
 };
@@ -671,12 +671,12 @@ function pendingText(pending: MatchRow[], reporting: boolean): string {
   const oldestEnd = Math.min(...pending.map((m) => m.endedAt ?? now));
   const hours = (now - oldestEnd) / 3600;
   if (!reporting) {
-    return `${these} from your console.log ${n === 1 ? "is" : "are"} not on deadlock-api.com yet. Statlock does not report matches (Settings → Report matches), so ${n === 1 ? "it shows" : "they show"} up only once Valve's data reaches the API, which can take hours.`;
+    return `${these} from your console.log ${n === 1 ? "is" : "are"} not on deadlock-api.com yet. Deadlock Stats does not report matches (Settings → Report matches), so ${n === 1 ? "it shows" : "they show"} up only once Valve's data reaches the API, which can take hours.`;
   }
   if (hours < 1) {
-    return `${these} from your console.log ${n === 1 ? "is" : "are"} not on deadlock-api.com yet. Statlock reports ${n === 1 ? "it" : "them"} there; ${n === 1 ? "it usually shows" : "they usually show"} up within a few minutes.`;
+    return `${these} from your console.log ${n === 1 ? "is" : "are"} not on deadlock-api.com yet. Deadlock Stats reports ${n === 1 ? "it" : "them"} there; ${n === 1 ? "it usually shows" : "they usually show"} up within a few minutes.`;
   }
-  return `${these} from your console.log ${n === 1 ? "is" : "are"} still missing after ${hours < 24 ? `${Math.floor(hours)} h` : `${Math.floor(hours / 24)} d`}. Statlock keeps reporting ${n === 1 ? "it" : "them"}, but deadlock-api.com can only store a match once Valve hands out its data, and for some matches it never does.`;
+  return `${these} from your console.log ${n === 1 ? "is" : "are"} still missing after ${hours < 24 ? `${Math.floor(hours)} h` : `${Math.floor(hours / 24)} d`}. Deadlock Stats keeps reporting ${n === 1 ? "it" : "them"}, but deadlock-api.com can only store a match once Valve hands out its data, and for some matches it never does.`;
 }
 
 function pendingTitle(m: MatchRow): string {

@@ -105,7 +105,7 @@ export function useLastHero(accountId: number | null): number | null {
 export const settingsViewKey = ["settings-view"];
 
 /**
- * Statlock's own settings and what it found on disk (console.log, build loader). One cache entry per
+ * Deadlock Stats' own settings and what it found on disk (console.log, build loader). One cache entry per
  * window: Settings and the setup write each new view into it, so every page sees a change at once.
  */
 export function useSettingsQuery() {

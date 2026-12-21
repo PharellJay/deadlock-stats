@@ -1,5 +1,5 @@
-//! The build loader: a small Panorama mod that adds "Load Statlock build" to Deadlock's
-//! shop and loads the build Statlock put on the clipboard (`buildmod/load_build.js`).
+//! The build loader: a small Panorama mod that adds "Load Deadlock Stats build" to Deadlock's
+//! shop and loads the build Deadlock Stats put on the clipboard (`buildmod/load_build.js`).
 //!
 //! The mod is packed here, at runtime, from two files compiled into the app: the game's own
 //! shop build layout with one extra `<include>` for the script, and the script. Installing
@@ -9,7 +9,7 @@
 //! SteamTracking/GameTracking-Deadlock and needs a refresh when a patch changes it.
 //!
 //! Installing and removing are the player's clicks in Settings. An installed copy that a
-//! Statlock update left outdated is replaced by `keep_current` while Deadlock is closed.
+//! Deadlock Stats update left outdated is replaced by `keep_current` while Deadlock is closed.
 
 use serde::Serialize;
 use std::io::Read;

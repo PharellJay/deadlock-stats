@@ -406,7 +406,7 @@ async fn set_game_path(state: State<'_, AppState>, path: Option<String>) -> Resu
     Ok(settings_view(&state))
 }
 
-/// Starts Statlock at sign-in (minimized), or stops doing so.
+/// Starts Deadlock Stats at sign-in (minimized), or stops doing so.
 #[tauri::command]
 async fn set_autostart(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
     autostart::set_enabled(enabled).map_err(|e| format!("Could not change the autostart entry: {e}"))?;

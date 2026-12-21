@@ -61,7 +61,7 @@ export function OverlayPage() {
       <header className="overlay-bar" data-tauri-drag-region>
         <span className="inline" data-tauri-drag-region>
           {myHero ? <HeroIcon hero={myHero} size={18} /> : <LogoMark size={16} />}
-          <span data-tauri-drag-region>{myHero ? `Statlock · ${myHero.name}` : "Statlock"}</span>
+          <span data-tauri-drag-region>{myHero ? `Deadlock Stats · ${myHero.name}` : "Deadlock Stats"}</span>
         </span>
         <span className="row nowrap" style={{ gap: 2 }}>
           {folded && keys.fold && <span className="muted small overlay-key">{keys.fold}</span>}

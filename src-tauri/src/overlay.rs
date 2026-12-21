@@ -4,7 +4,7 @@
 //!
 //! During a match the overlay is only visible while Deadlock is the window in front: tabbing
 //! out hides it, tabbing back shows it again. Which window is in front comes from Windows
-//! (title and class of the foreground window); Statlock does not touch the game process.
+//! (title and class of the foreground window); Deadlock Stats does not touch the game process.
 //!
 //! With the setting on, the overlay also opens by itself when a match starts and goes away
 //! when it ends, unless the player had opened it by hand: then it stays.
@@ -107,7 +107,7 @@ impl AutoOverlay {
             .or_else(|| default_position(app))
             .unwrap_or((100.0, 100.0));
         let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-            .title("Statlock – Overlay")
+            .title("Deadlock Stats – Overlay")
             .inner_size(WIDTH, 520.0)
             .min_inner_size(320.0, 24.0)
             .position(x, y)
@@ -304,7 +304,7 @@ mod foreground {
     pub enum Front {
         /// Deadlock's game window (its handle).
         Game(usize),
-        /// One of Statlock's own windows.
+        /// One of Deadlock Stats' own windows.
         Own,
         Other,
     }
@@ -349,7 +349,7 @@ mod foreground {
         let mut process_id = 0u32;
         // SAFETY: the window handle came from Windows; the id is written to a local.
         unsafe { GetWindowThreadProcessId(window, &mut process_id) };
-        // Statlock's own windows: reading their title would send a message to our own UI
+        // Deadlock Stats' own windows: reading their title would send a message to our own UI
         // thread and wait for it, so they are recognised by the process id alone.
         if process_id == std::process::id() {
             return Some(Front::Own);

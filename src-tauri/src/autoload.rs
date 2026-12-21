@@ -1,13 +1,13 @@
-//! Build loading, the app's half. In a match Statlock keeps the live build ready. When the build
-//! loader mod (`buildmod`) is about to load, it logs "[Statlock] want build (auto)" or
-//! "(button)" to console.log; Statlock then puts the build on the clipboard for that one load,
-//! the mod pastes it and logs "[Statlock] done ok" (or "done failed"), and Statlock puts back
+//! Build loading, the app's half. In a match Deadlock Stats keeps the live build ready. When the build
+//! loader mod (`buildmod`) is about to load, it logs "[DeadlockStats] want build (auto)" or
+//! "(button)" to console.log; Deadlock Stats then puts the build on the clipboard for that one load,
+//! the mod pastes it and logs "[DeadlockStats] done ok" (or "done failed"), and Deadlock Stats puts back
 //! what the player had on the clipboard. So the clipboard is borrowed for a few seconds only.
-//! When no build is ready yet, Statlock remembers the request for a few seconds and answers it
+//! When no build is ready yet, Deadlock Stats remembers the request for a few seconds and answers it
 //! as soon as the build is offered.
 //!
-//! The mod also logs the enemy team's heroes from the game's top bar ("[Statlock] enemies 6/6:
-//! Abrams, Haze, ..."); Statlock uses them for the counters, long before the live broadcast
+//! The mod also logs the enemy team's heroes from the game's top bar ("[DeadlockStats] enemies 6/6:
+//! Abrams, Haze, ..."); Deadlock Stats uses them for the counters, long before the live broadcast
 //! names the players. At the start of a match the top bar can still show the hideout (its bot)
 //! or the previous match; a team seen there is not taken for the new match.
 //!
@@ -49,9 +49,9 @@ impl ModTeam {
     }
 }
 
-/// Parses "[Statlock] enemies 5/6: Abrams, Haze, ..." (the part after "enemies").
+/// Parses "[DeadlockStats] enemies 5/6: Abrams, Haze, ..." (the part after "enemies").
 pub fn parse_team(line: &str) -> Option<ModTeam> {
-    let rest = line.split("[Statlock] enemies ").nth(1)?;
+    let rest = line.split("[DeadlockStats] enemies ").nth(1)?;
     let (count, names) = rest.split_once(':')?;
     let (_, total) = count.trim().split_once('/')?;
     let total = total.trim().parse().ok()?;
@@ -123,12 +123,12 @@ impl AutoLoad {
         self.in_match.store(in_match, Ordering::Relaxed);
     }
 
-    /// Called for every "[Statlock] ..." line of console.log. Returns the enemy team when the
+    /// Called for every "[DeadlockStats] ..." line of console.log. Returns the enemy team when the
     /// line changed it.
     /// `game` is the game folder; its localization files turn hero names from a client in another
     /// language into the English names the API uses.
     pub fn on_mod_line(self: &Arc<Self>, line: &str, game: Option<&Path>) -> Option<ModTeam> {
-        if line.contains("[Statlock] enemies ") {
+        if line.contains("[DeadlockStats] enemies ") {
             let mut team = parse_team(line)?;
             // The hideout's and the practice range's target dummies are no enemy team.
             if !team.enemies.is_empty() && team.enemies.iter().all(|n| is_target_dummy(n)) {
@@ -168,12 +168,12 @@ impl AutoLoad {
             ));
             return Some(team);
         }
-        if line.contains("[Statlock] want build") {
+        if line.contains("[DeadlockStats] want build") {
             if line.contains("(auto)") && !self.auto.load(Ordering::Relaxed) {
                 return None;
             }
             self.lend();
-        } else if line.contains("[Statlock] done ") {
+        } else if line.contains("[DeadlockStats] done ") {
             *self.wanted.lock().expect("lock") = None;
             self.take_back();
         }
@@ -275,20 +275,20 @@ mod tests {
 
     #[test]
     fn parses_the_enemy_team() {
-        let team = parse_team("12/16 18:59:41 [PanoramaScript] [Statlock] enemies 2/6: Abrams, Mo & Krill").unwrap();
+        let team = parse_team("12/16 18:59:41 [PanoramaScript] [DeadlockStats] enemies 2/6: Abrams, Mo & Krill").unwrap();
         assert_eq!(team, ModTeam { enemies: vec!["Abrams".into(), "Mo & Krill".into()], total: 6 });
-        let none = parse_team("[Statlock] enemies 0/6: ").unwrap();
+        let none = parse_team("[DeadlockStats] enemies 0/6: ").unwrap();
         assert_eq!(none, ModTeam { enemies: vec![], total: 6 });
-        assert!(parse_team("[Statlock] want build (auto)").is_none());
+        assert!(parse_team("[DeadlockStats] want build (auto)").is_none());
     }
 
     #[test]
     fn takes_the_team_only_in_a_match() {
         let load = Arc::new(AutoLoad::default());
-        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams", None).is_none());
+        assert!(load.on_mod_line("[DeadlockStats] enemies 1/1: Abrams", None).is_none());
         load.set_in_match(true);
-        assert!(load.on_mod_line("[Statlock] enemies 2/6: Haze, Abrams", None).is_some());
-        assert!(load.on_mod_line("[Statlock] enemies 2/6: Haze, Abrams", None).is_none());
+        assert!(load.on_mod_line("[DeadlockStats] enemies 2/6: Haze, Abrams", None).is_some());
+        assert!(load.on_mod_line("[DeadlockStats] enemies 2/6: Haze, Abrams", None).is_none());
         assert!(load.on_match_over());
         assert_eq!(load.team(), ModTeam::default());
     }
@@ -297,17 +297,17 @@ mod tests {
     fn ignores_the_hideout_and_the_last_match() {
         let load = Arc::new(AutoLoad::default());
         // The hideout's bot, then a match against six heroes.
-        assert!(load.on_mod_line("[Statlock] enemies 1/1: Abrams", None).is_none());
+        assert!(load.on_mod_line("[DeadlockStats] enemies 1/1: Abrams", None).is_none());
         load.set_in_match(true);
-        assert!(load.on_mod_line("[Statlock] enemies 1/1: ABRAMS", None).is_none());
-        let six = "[Statlock] enemies 6/6: Graves, Bebop, Grey Talon, Mirage, Rat King, Seven";
+        assert!(load.on_mod_line("[DeadlockStats] enemies 1/1: ABRAMS", None).is_none());
+        let six = "[DeadlockStats] enemies 6/6: Graves, Bebop, Grey Talon, Mirage, Rat King, Seven";
         assert_eq!(load.on_mod_line(six, None).unwrap().enemies.len(), 6);
         load.set_in_match(false);
         load.on_match_over();
         // The next match starts while the top bar still shows the last one.
         load.set_in_match(true);
-        assert!(load.on_mod_line(&six.to_uppercase().replace("[STATLOCK] ENEMIES", "[Statlock] enemies"), None).is_none());
-        let next = load.on_mod_line("[Statlock] enemies 6/6: Dynamo, Haze, Calico, Vindicta, Yamato, Graves", None);
+        assert!(load.on_mod_line(&six.to_uppercase().replace("[STATLOCK] ENEMIES", "[DeadlockStats] enemies"), None).is_none());
+        let next = load.on_mod_line("[DeadlockStats] enemies 6/6: Dynamo, Haze, Calico, Vindicta, Yamato, Graves", None);
         assert_eq!(next.unwrap().enemies[0], "Dynamo");
     }
 
@@ -315,8 +315,8 @@ mod tests {
     fn ignores_target_dummies() {
         let load = Arc::new(AutoLoad::default());
         load.set_in_match(true);
-        assert!(load.on_mod_line("[Statlock] enemies 3/3: TargetDummy, TargetDummy, Target Dummy", None).is_none());
-        let team = load.on_mod_line("[Statlock] enemies 5/6: Drifter, Mo & Krill, Graves, Silver, Seven", None);
+        assert!(load.on_mod_line("[DeadlockStats] enemies 3/3: TargetDummy, TargetDummy, Target Dummy", None).is_none());
+        let team = load.on_mod_line("[DeadlockStats] enemies 5/6: Drifter, Mo & Krill, Graves, Silver, Seven", None);
         assert_eq!(team.unwrap().enemies.len(), 5);
     }
 }

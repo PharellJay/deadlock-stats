@@ -183,7 +183,7 @@ mod platform {
                 format = EnumClipboardFormats(format);
             }
             if formats.is_empty() && CountClipboardFormats() > 0 {
-                return Err(io::Error::other("the clipboard holds something Statlock cannot put back"));
+                return Err(io::Error::other("the clipboard holds something Deadlock Stats cannot put back"));
             }
         }
         Ok(Saved(formats))
@@ -352,7 +352,7 @@ mod tests {
         if before == Content::Other {
             return;
         }
-        let text = "Statlock clipboard test: äöü ✓ 漢字";
+        let text = "Deadlock Stats clipboard test: äöü ✓ 漢字";
         write(text).unwrap();
         assert_eq!(read().unwrap(), Content::Text(text.into()));
         restore(&Content::Empty).unwrap();
@@ -367,7 +367,7 @@ mod tests {
     fn save_and_put_back() {
         let saved = save().unwrap();
         let before = read().unwrap();
-        write("Statlock clipboard test").unwrap();
+        write("Deadlock Stats clipboard test").unwrap();
         put_back(&saved).unwrap();
         assert_eq!(read().unwrap(), before);
     }

@@ -1,5 +1,5 @@
 ---
-name: Statlock
+name: Deadlock Stats
 description: A dark Deadlock stats dashboard for Windows. You can read it at a glance during a match, and it is dense enough to study between matches.
 colors:
   bg: "#0f0d0c"
@@ -246,13 +246,13 @@ components:
     rounded: "{rounded.sm}"
 ---
 
-# Design System: Statlock
+# Design System: Deadlock Stats
 
 ## Overview
 
 **Creative North Star: "The Lamplit Ledger"**
 
-Statlock is a dark esports stats dashboard with its own signature: the Lamplit Ledger turned up. It keeps the category's layout conventions and its craft bar (Blitz.gg, and the warm desktop shell of the Deadlock Mod Manager), but it should be recognisable without its logo. The ground is a warm near-black, not a cold blue-grey. Cream text and a single pale gold sit on it like lamplight on a ledger page. Four things carry the signature: a condensed 1920s display face (Big Shoulders) on headings and headline numbers, the double ledger rule under every heading that opens numbers, a brass-to-rust tier ramp, and the enemy ledger on the Live page. None of them costs anything at runtime: no blur, no glow, no decorative motion, no large images.
+Deadlock Stats is a dark esports stats dashboard with its own signature: the Lamplit Ledger turned up. It keeps the category's layout conventions and its craft bar (Blitz.gg, and the warm desktop shell of the Deadlock Mod Manager), but it should be recognisable without its logo. The ground is a warm near-black, not a cold blue-grey. Cream text and a single pale gold sit on it like lamplight on a ledger page. Four things carry the signature: a condensed 1920s display face (Big Shoulders) on headings and headline numbers, the double ledger rule under every heading that opens numbers, a brass-to-rust tier ramp, and the enemy ledger on the Live page. None of them costs anything at runtime: no blur, no glow, no decorative motion, no large images.
 
 The density is real. One screen holds the hero header, the enemy ledger, a five-column build, matchups, skill order and the folded own team, with little scrolling. Hierarchy comes from the two type voices, tone steps, hairlines and ruled heads, not from whitespace or decoration. Explanations stay out of the way: structure, column headers and units carry the meaning, and the rest sits behind a "How to read this" or "Details" disclosure. Game imagery is the only illustration: hero portraits and cards, item tiles on their shop-slot colours, rank badges and ability icons, each shown as the game supplies it and loaded lazily.
 
@@ -319,7 +319,7 @@ The palette is a warm charcoal ledger lit by one pale gold. A small set of seman
 - **Title** (Big Shoulders 700, 20px, 0.01em): Card heads and team heads. The overlay's team heads use it at 16px.
 - **Figure** (Big Shoulders 750, 36px, 1): The win rate in an enemy ledger column. The hero name under it is 21px/700.
 - **Stat** (Big Shoulders 700, 30px, 1.1, tabular): Profile tile values. Roster stat values use 21px/700 at 1.15. Tier letters are 32px/800 in their tier colour.
-- **Brand** (Big Shoulders 750, 26px, 0.02em): The "Statlock" word in the sidebar.
+- **Brand** (Big Shoulders 750, 23px, 0.02em): The "Deadlock Stats" word in the sidebar.
 - **Body** (Segoe 400, 14px, 1.45): Default text and table cells. Item names are 600 at 13px; the build column heads are 600 at 14px.
 - **Body small** (Segoe 400, 12.5px): Card intros (max 75ch), notes, disclosures, card asides, meta lines and compact rows.
 - **Label** (Segoe 600, 11px, 0.06em, uppercase): Table headers (0.05em) and the names of item groups or rows ("Core", "Situational", "Lane", "Form").
@@ -411,7 +411,7 @@ Explanations live in `<details class="why">` instead of paragraphs: "How to read
 - **Field label:** Dust 12.5px text sits inline before the select ("Period", "Rank from", "to").
 
 ### Navigation
-- **Sidebar:** Spine Black with a hairline right edge. At the top is the gold Logo Mark (a lock body holding a rising bar chart under its shackle) and "Statlock" in the 26px Brand voice. Below it is a vertical list of 18px stroke icons with 500 labels; Builds folds out its sub-pages behind a hairline on the left. Game status and the data credit sit at the foot.
+- **Sidebar:** Spine Black with a hairline right edge. At the top is the gold Logo Mark (a watching eye whose dark iris holds a rising bar chart) and "Deadlock Stats" in the 23px Brand voice. Below it is a vertical list of 18px stroke icons with 500 labels; Builds folds out its sub-pages behind a hairline on the left. Game status and the data credit sit at the foot.
 - **States:** Dust at rest. Hover fills to Panel with Cream text. The current page is Panel Raised with Cream text and a gold icon (a current sub-page turns its label gold). Focus is a 2px gold outline with no offset.
 - **Status:** an 8px dot that is Ash when idle, gold while the game runs and green with the live halo during a match.
 - **Tabs:** a Ledger Black strip with a hairline and 8px radius; tabs are 12.5px/600 Dust, the selected one Panel High with Cream text.

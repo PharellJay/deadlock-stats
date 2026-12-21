@@ -40,7 +40,7 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
   let text: string;
   if (live?.loading) text = count ? `Only ${count} of ${expected} players known, still loading …` : "Loading players from the live broadcast …";
   else if (live?.error && !count) text = `Players not available${live.nextRetryS != null ? " yet" : ""}: ${errorText(live.error)}`;
-  else if (live && live.attempts > 0 && live.nextRetryS == null) text = `${count ? `Only ${count} of ${expected} players known.` : "No players from the live broadcast."} Statlock stopped after ${live.attempts} tries.`;
+  else if (live && live.attempts > 0 && live.nextRetryS == null) text = `${count ? `Only ${count} of ${expected} players known.` : "No players from the live broadcast."} Deadlock Stats stopped after ${live.attempts} tries.`;
   else if (count && live?.roster?.source === "Hud") text = `Only ${count} of ${expected} players read from the game so far.`;
   else if (count) text = `Only ${count} of ${expected} players known. The broadcast starts with a delay.`;
   else text = "Waiting for the live broadcast …";
@@ -51,7 +51,7 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
       <span style={{ flex: 1 }}>
         {text}
         {live?.nextRetryS != null && !live.loading && <span className="muted"> Next try in ~{live.nextRetryS} s.</span>}
-        {live?.error && !count && live.nextRetryS == null && !live.loading && <span className="muted"> Statlock stopped trying.</span>}
+        {live?.error && !count && live.nextRetryS == null && !live.loading && <span className="muted"> Deadlock Stats stopped trying.</span>}
       </span>
       {!live?.loading && (
         <button className="btn tiny" type="button" onClick={() => call("refresh_live_roster").catch(() => {})}>

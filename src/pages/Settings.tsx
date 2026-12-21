@@ -48,7 +48,7 @@ export function BuildLoaderPanel(props: PanelProps) {
     <Panel title="Load builds in game" aside={tag && <span className={`tag ${tag.cls}`}>{tag.text}</span>}>
       <div className="stack">
         <p className="card-intro" style={{ margin: 0 }}>
-          A small mod that adds a <strong>Load Statlock build</strong> button to the shop in Deadlock.
+          A small mod that adds a <strong>Load Deadlock Stats build</strong> button to the shop in Deadlock.
         </p>
         <AddonsWarning />
         <div className="row">
@@ -67,11 +67,11 @@ export function BuildLoaderPanel(props: PanelProps) {
           <summary>What it changes</summary>
           <p>
             Writes one file{mod?.file ? <>, <code>{mod.file}</code>,</> : ""} to <code>game/citadel/addons</code>. Deadlock picks it up
-            the next time it starts. When Statlock brings a new version, it replaces the file by itself while Deadlock is closed. To
+            the next time it starts. When Deadlock Stats brings a new version, it replaces the file by itself while Deadlock is closed. To
             remove it, close Deadlock first.
           </p>
           <p>
-            The button loads the build Statlock picked for your match into your Statlock build for that hero. Older Statlock builds of
+            The button loads the build Deadlock Stats picked for your match into your Deadlock Stats build for that hero. Older Deadlock Stats builds of
             the hero are deleted, so each hero keeps one.
           </p>
         </details>
@@ -94,7 +94,7 @@ export function BuildLoaderPanel(props: PanelProps) {
           <p>
             The mod reads the enemy heroes from the game's top bar at match start, so the counters are in before your first purchase.
             If the shop opens before the build is ready, it waits a few seconds and says so next to its button. The game only takes
-            builds from the clipboard, so Statlock borrows it for about a second and then puts back what you had copied.
+            builds from the clipboard, so Deadlock Stats borrows it for about a second and then puts back what you had copied.
           </p>
         </details>
       </div>
@@ -210,7 +210,7 @@ export function CondebugPanel({ view }: { view: SettingsView | null }) {
         {!set && asking && status && (
           <Note tone="warn">
             <p style={{ margin: "0 0 8px" }}>
-              Steam only keeps the change when it is closed, so Statlock closes{" "}
+              Steam only keeps the change when it is closed, so Deadlock Stats closes{" "}
               {status.gameRunning ? (
                 <>
                   <strong>Deadlock</strong> (a running match is left) and{" "}
@@ -240,14 +240,14 @@ export function CondebugPanel({ view }: { view: SettingsView | null }) {
         )}
         {status && status.options == null && !set && (
           <p className="muted small" style={{ margin: 0 }}>
-            Statlock found no Steam settings with Deadlock in them. Start Deadlock once from Steam, or set the option by hand.
+            Deadlock Stats found no Steam settings with Deadlock in them. Start Deadlock once from Steam, or set the option by hand.
           </p>
         )}
         <details className="why">
           <summary>What it changes, and how to do it by hand</summary>
           <p>
             Set in Steam, it works however you start the game; the Deadlock Mod Manager adds it only when you start the game with its
-            Play button. Statlock changes only Deadlock&apos;s launch options in Steam&apos;s <code>localconfig.vdf</code> and keeps a
+            Play button. Deadlock Stats changes only Deadlock&apos;s launch options in Steam&apos;s <code>localconfig.vdf</code> and keeps a
             copy of the file first.
           </p>
           <p>
@@ -316,10 +316,10 @@ function UpdatePanel() {
             ? `Downloading version ${update.version}${update.progress != null ? ` (${Math.round(update.progress * 100)}%)` : ""} …`
             : update.phase === "error"
               ? `Could not check for updates: ${update.error}`
-              : "Statlock looks for a new version shortly after it starts and every six hours.";
+              : "Deadlock Stats looks for a new version shortly after it starts and every six hours.";
   return (
     <Panel title="Updates" aside={version && <span className="num">v{version}</span>}>
-      <p className="card-intro">Signed releases from the project's GitHub page. Installing restarts Statlock.</p>
+      <p className="card-intro">Signed releases from the project's GitHub page. Installing restarts Deadlock Stats.</p>
       <p className={`small${update.phase === "error" ? " bad" : ""}`} role="status" style={{ margin: "0 0 10px" }}>
         {line}
       </p>
@@ -343,7 +343,7 @@ export function StartupPanel(props: PanelProps) {
     <TogglePanel
       {...props}
       title="Start with your computer"
-      label="Start Statlock minimized when you sign in"
+      label="Start Deadlock Stats minimized when you sign in"
       hint="So it is already watching when you start Deadlock, and the build loader always gets its build."
       checked={props.view?.autostart ?? false}
       command="set_autostart"
@@ -365,7 +365,7 @@ export function OverlayPanel(props: PanelProps) {
   );
 }
 
-/** "Ctrl+Shift+O" from a key press, or null for a key Statlock cannot register. */
+/** "Ctrl+Shift+O" from a key press, or null for a key Deadlock Stats cannot register. */
 function comboOf(e: KeyboardEvent): string | null {
   const code = e.code;
   const key =
@@ -506,7 +506,7 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        subtitle="Statlock reads Deadlock's log and calls the Deadlock API. In the game folder it only adds the optional build loader, and fixes gameinfo.gi when you ask it to."
+        subtitle="Deadlock Stats reads Deadlock's log and calls the Deadlock API. In the game folder it only adds the optional build loader, and fixes gameinfo.gi when you ask it to."
       />
 
       <div className="settings">
@@ -518,7 +518,7 @@ export function SettingsPage() {
           <BuildLoaderPanel {...props} />
         </div>
         <div className="settings-group">
-          <h2 className="section-label">Statlock</h2>
+          <h2 className="section-label">Deadlock Stats</h2>
           <StartupPanel {...props} />
           <OverlayPanel {...props} />
           <OverlayHotkeysPanel {...props} />
@@ -528,7 +528,7 @@ export function SettingsPage() {
           <Panel title="API key" aside={view?.apiKeySet ? <span className="tag ok">set</span> : <span className="tag">not set</span>}>
             <p className="card-intro" style={{ margin: 0 }}>
               Optional: without one, the Deadlock API allows 6 live lookups per hour. Set the environment variable{" "}
-              <code>DEADLOCK_API_KEY</code> and restart Statlock; the key is never stored.
+              <code>DEADLOCK_API_KEY</code> and restart Deadlock Stats; the key is never stored.
             </p>
           </Panel>
 

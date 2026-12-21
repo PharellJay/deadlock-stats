@@ -1,6 +1,6 @@
 # Data and API rules
 
-Statlock depends entirely on [deadlock-api.com](https://api.deadlock-api.com/openapi.json), a community API that is not from Valve and changes without notice. The endpoint table with limits and cache times is in ARCHITECTURE.md ("Genutzte Endpunkte").
+Deadlock Stats depends entirely on [deadlock-api.com](https://api.deadlock-api.com/openapi.json), a community API that is not from Valve and changes without notice. The endpoint table with limits and cache times is in ARCHITECTURE.md ("Genutzte Endpunkte").
 
 ## Requests
 
