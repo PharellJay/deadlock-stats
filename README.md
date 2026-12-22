@@ -69,13 +69,14 @@ For the overlay, set Deadlock to borderless window mode. On Windows, `Ctrl+Shift
 - **No account and no server.** There is nothing to sign up for, and no Deadlock Stats server that could collect anything.
 - **No telemetry.** No usage data, no crash reports.
 - **Your data stays with you.** Settings, matches found in the game's log, cached results and the app's own log live in one folder on your computer.
+- **Recordings only on your computer.** The app can't record matches yet; we are looking into it. If it comes, it stays off until you turn it on, and recordings and clips are only ever saved on your computer, never uploaded.
 - **Few connections.** Match data and game images come from [deadlock-api.com](https://deadlock-api.com), profile pictures from Steam, updates and the team page from GitHub.
 - **One thing it sends, and you can turn it off.** After a match, the app gives deadlock-api.com the match ID, so the match shows up within minutes instead of up to a day. The switch is in Settings.
 - **Open source.** You can check all of this in the code.
 
 ## Fair play
 
-Deadlock Stats reads files and public data. It does **not** read game memory, inject code, simulate input or capture your screen.
+Deadlock Stats reads files and public data. It does **not** read game memory, inject code or simulate input.
 
 It only changes game or Steam files when you ask it to:
 
