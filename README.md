@@ -1,104 +1,144 @@
+<div align="center">
+
+<img src="docs/images/logo.png" alt="Deadlock Stats logo" width="128" height="128">
+
 # Deadlock Stats
 
-A desktop app for Deadlock in the style of Blitz.gg, Porofessor or MetaTFT, **without Overwolf**. It shows the meta, player profiles and, during a match, the players on both teams with their rank and win rate.
+**Know who you are up against, and what to buy against them.**
+
+A free, open source companion app for Deadlock on Windows and Linux.
+
+[![CI](https://github.com/PharellJay/deadlock-stats/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PharellJay/deadlock-stats/actions/workflows/ci.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-d9c58c)](LICENSE)
+![Platforms: Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-d9c58c)
+
+[Download](https://github.com/PharellJay/deadlock-stats/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/PharellJay/deadlock-stats/issues/new) · [Contribute](CONTRIBUTING.md)
+
+<img src="docs/images/builds.webp" alt="Build explorer: a build for Rat King against six enemy heroes, split into Lane, Mid game, Late game, Counter and If ahead" width="900">
+
+</div>
 
 > **No Overwolf. No ads. No account. No tracking.**
-> Deadlock Stats is built around your privacy. It has no login and no server of its own, sends no telemetry or usage data, and shows no ads. Everything it learns about you, your matches and your settings stays on your computer. It only talks to the public [deadlock-api.com](https://deadlock-api.com) for match data, and to GitHub for its own updates and the team page. Deadlock Stats was called Statlock until December 2026; it has nothing to do with Statlocker or the "Statlocked Overlay" on Overwolf. It is a fan project and not affiliated with Valve.
+> Deadlock Stats is built around your privacy. It has no server of its own, sends no usage data and never touches the game process. [How that works](#privacy)
 
-## Your privacy
+## Features
 
-- **No account, no backend.** There is nothing to sign up for, and no Deadlock Stats server that could collect anything.
-- **No telemetry.** Deadlock Stats does not count clicks, does not report crashes and does not phone home. The only automatic requests go to deadlock-api.com (public match data) and to this repository's GitHub releases (is there a new version?).
-- **Your data stays local.** Settings, the matches found in your `console.log`, cached match details, the app's own log file and backups of the few game and Steam files Deadlock Stats changes on your click all live in the app's own folder on your computer.
-- **No secrets stored.** An optional API key is read from an environment variable and never written to disk. Steam's `localconfig.vdf`, which holds login tickets, is only read for the launch options and never sent anywhere.
-- **Nothing about other players is shared.** Deadlock Stats shows what the public API shows, keeps it only in its local cache, and never rates, tags or reports other players.
-- **Open source.** Every line is in this repository, so all of the above can be checked.
+- **Live match:** both teams with rank, win rate and KDA on their hero, the most dangerous enemies first.
+- **A build for this match:** items for lane, mid game and late game, counters against the enemy team, and the skill order.
+- **Straight into the game:** copy the build and paste it in the shop, or let the optional build loader load it for you.
+- **Overlay:** both teams and your build on top of the game. It opens when a match starts and hides when you leave Deadlock.
+- **Profiles:** rank progress, form, match history, heroes, teammates, and how you compare with players of your rank.
+- **Builds:** explore any hero against any team, or browse the published builds that win most, also from high ranks only.
+- **Meta:** tier lists for heroes and items, plus a matchup finder that ranks every hero against the enemy team you pick.
 
-- **Live:** detects main menu, queue, match and post-match from the game's `console.log`. At the top is the build for your hero against the enemy team, split into Lane, Mid Game, Late Game, Counter and Optional, plus the skill order. "Copy build for Deadlock" puts the build on the clipboard, and the game's build editor takes it with its Paste button. The app also suggests the closest published build, with its ID to copy. Below that are the 12 players: portrait, rank, win rate and KDA on their hero, main hero, games played with you, and links to their profile in the app and on Steam.
-- **Build loader (optional):** a small mod, installed from Settings, that adds a "Load Deadlock Stats build" button to the shop. In a match the mod reads the enemy heroes from the top bar at match start and loads the build with counters against them when you open the shop, into one Deadlock Stats build per hero. The game only takes builds from the clipboard, so Deadlock Stats borrows it for about a second and then puts back what you had copied.
-- **Overlay:** a borderless window over the game, with no scrolling, at the top left below the game's top bar until you move it. It opens by itself when a match starts (Settings can turn that off) and is only visible while Deadlock is in front. Shows both teams and the build (Lane, Mid, Late, Counter) with a copy button.
-- **Overlay hotkeys:** `Ctrl+Shift+O` folds the overlay down to its title bar and back, `Ctrl+Shift+M` frees the mouse cursor so you can click the overlay without opening the game menu; press it again or click into the game to play on. Both can be changed or turned off in Settings. The overlay only takes focus from the game while the cursor is free.
-- **Profile:** opens your own profile automatically. Overall, Ranked, Normal or Street Brawl at one click. Tiles (win rate, KDA, souls per minute, streak), form curve, the rank points to the next subrank with placement matches and demotion protection, short notes (losing runs, form, the hero that wins most and the one that loses most), how your win rate changes over a play session, your typical match next to players of your rank, recent matches including today's from `console.log`, most played heroes, most frequent teammates, Steam link. A match opens with the souls lead, the lanes at 9:00, purchases, deaths and damage to heroes by weapon, ability and item.
-- **Builds:** pick a hero, enemies and allies, then see the skill order, core and situational items per game phase, items against the whole team and against single enemies, and matchup win rates in the Build explorer. Best builds and High elo builds (only matches from Phantom up) list the published builds that win most; Details opens one with its notes, imbue targets and skill order. Every build has its ID to copy and search in game.
-- **Meta:** Heroes has the tier list of all heroes (win rate, pick rate, filters for rank and time range), and per hero its core items, matchups and partners. Items lists every shop item with its win rate, also against items of the same price, how often and when it is bought, and which heroes buy it and win with it.
+Most pages filter by rank and time range, and show how many matches a number rests on.
 
-The data comes from the community API [deadlock-api.com](https://deadlock-api.com). It is **not from Valve**.
+| Hero tier list | Item tier list | Matchups |
+| --- | --- | --- |
+| <img src="docs/images/heroes.webp" alt="Hero tier list with core items, matchups and best teammates of the selected hero"> | <img src="docs/images/items.webp" alt="Item tier list with win rates against items of the same price"> | <img src="docs/images/matchups.webp" alt="Heroes ranked by expected win rate against a picked enemy team"> |
+
+## Install
+
+Download the file for your system from the [releases page](https://github.com/PharellJay/deadlock-stats/releases):
+
+| System | File |
+| --- | --- |
+| Windows 10 and 11 | `.exe` setup |
+| Debian, Ubuntu | `.deb` |
+| Fedora, openSUSE | `.rpm` |
+| Other Linux | `.AppImage` |
+
+The Windows setup is not code-signed, so SmartScreen may warn you the first time you run it. Updates install from inside the app when you click the button, and only if they are signed by this project.
+
+> [!NOTE]
+> The first public release is on its way. If the releases page is still empty, you can [build the app from source](CONTRIBUTING.md#building-from-source).
+
+## First start
+
+A short setup takes you through everything. You can run it again from Settings.
+
+1. **Game folder.** Found through Steam. If it isn't, pick it yourself.
+2. **Launch option `-condebug`.** Deadlock only writes the log that Deadlock Stats reads when this option is set. One click adds it; Steam closes briefly for that. By hand: Steam → Library → right-click Deadlock → Properties → Launch Options.
+3. **Build loader (optional).** A small mod that loads your build in the shop and reads both teams from the game's HUD as the match starts. Restart Deadlock once after installing it.
+4. **Start with your computer (optional).**
+
+For the overlay, set Deadlock to borderless window mode. On Windows, `Ctrl+Shift+O` folds the overlay and `Ctrl+Shift+M` frees the mouse so you can click it. You can change both in Settings.
+
+## Privacy
+
+- **No account and no server.** There is nothing to sign up for, and no Deadlock Stats server that could collect anything.
+- **No telemetry.** No usage data, no crash reports.
+- **Your data stays with you.** Settings, matches found in the game's log, cached results and the app's own log live in one folder on your computer.
+- **Few connections.** Match data and game images come from [deadlock-api.com](https://deadlock-api.com), profile pictures from Steam, updates and the team page from GitHub.
+- **One thing it sends, and you can turn it off.** After a match, the app gives deadlock-api.com the match ID, so the match shows up within minutes instead of up to a day. The switch is in Settings.
+- **Open source.** You can check all of this in the code.
 
 ## Fair play
 
-The app reads files (`console.log`, Steam's `libraryfolders.vdf` and `loginusers.vdf`, Deadlock's launch options, the game's hero name translations) and only calls `api.deadlock-api.com`, plus `api.github.com` for the public profiles of the Deadlock Stats team when you open the team dialog, and this repository's GitHub releases to look for a new version of Deadlock Stats (installing it is your click). It does not read game memory or inject anything into the game. The only file it puts into the game folder is the optional build loader mod (`game/citadel/addons/pakNN_dir.vpk`), and only when you install it in Settings; Remove takes it out again. When a Deadlock Stats update brings a new version of the mod, Deadlock Stats replaces that one file by itself while Deadlock is closed. A game update can reset `game/citadel/gameinfo.gi` so that Deadlock ignores all mods; Deadlock Stats then says so and, when you click "Turn mods back on", adds the one line `Game citadel/addons` to its search paths (after a backup, nothing else in the file changes). When you click "Add -condebug in Steam", it also adds that launch option to Steam's `localconfig.vdf` (with Steam closed, after a backup). The mod is plain Panorama UI script: it presses the shop's own buttons, nothing else. Everything the app shows is public through the API.
+Deadlock Stats reads files and public data. It does **not** read game memory, inject code, simulate input or capture your screen.
 
-## Setup
+It only changes game or Steam files when you ask it to:
 
-Deadlock Stats runs on Windows and Linux. Installers (a Windows setup, and `.deb`, `.rpm` and AppImage for Linux) are built by GitHub Actions for every `v*` tag and land as a draft release.
+- The build loader is one file in `game/citadel/addons`. It presses the shop's own buttons. Remove it any time in Settings. When you update the app, an installed loader is updated too.
+- If a game update switches mods off, "Turn mods back on" restores one line in `gameinfo.gi`, after a backup.
+- Adding `-condebug` for you edits Deadlock's launch options in Steam, after a backup.
 
-Requirements to build it yourself: Node.js 20 or newer, pnpm and Rust (stable).
+Deadlock Stats is a fan project. It is not affiliated with or endorsed by Valve.
 
-- **Windows:** WebView2, included in Windows 10/11.
-- **Linux:** the WebKitGTK libraries, on Debian/Ubuntu `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf`. Copying builds needs `wl-clipboard` (Wayland) or `xclip`/`xsel` (X11).
+## FAQ
 
-```powershell
-pnpm install
-pnpm app:dev            # app in development mode
-pnpm app:build          # Windows installer under src-tauri/target/release/bundle
-pnpm app:build:linux    # .deb, .rpm and AppImage on Linux
-```
+<details>
+<summary><strong>The Live page stays empty.</strong></summary>
 
-On Linux the app finds Steam in the native, Debian, Flatpak and Snap locations, the same list the Deadlock Mod Manager uses. Deadlock runs through Proton there and writes `console.log` to the same place in the game folder.
+Check in Settings that `-condebug` is set and the game folder is right, then restart Deadlock.
+</details>
 
-### Launch option `-condebug`
+<details>
+<summary><strong>The players show up late, or not at all.</strong></summary>
 
-Without this option Deadlock writes no `console.log` and the Live page stays empty. Settings (and the setup) can add it with one click: Steam only keeps the change while it is closed, so Deadlock Stats closes Steam, and Deadlock if it runs and you agree, backs up Steam's `localconfig.vdf` to its own folder, adds `-condebug` to Deadlock's launch options and starts Steam again. The Deadlock Mod Manager adds the option only when you start the game with its Play button and never changes this file, so the two get along.
+Install the build loader. With it, the app reads both teams from the game's HUD. Without it, the app has to wait for the match's live broadcast, which starts later and is sometimes missing.
+</details>
 
-By hand:
+<details>
+<summary><strong>How do I use a build without the build loader?</strong></summary>
 
-1. Steam → Library → right-click Deadlock → Properties
-2. Enter `-condebug` under "Launch Options"
-3. Restart Deadlock
+Click "Copy build for Deadlock", then in the game: shop → Browse builds → Create new build → Paste → Save.
+</details>
 
-The app finds the game folder through Steam. If Deadlock is installed elsewhere, set the folder in Settings.
+<details>
+<summary><strong>What does the build loader do with my clipboard?</strong></summary>
 
-On the first start, a short setup walks through these settings: the game folder, `-condebug`, the build loader, and whether Deadlock Stats starts minimized when you sign in. It can be run again from Settings.
+Deadlock only accepts builds from the clipboard, so the app borrows it for a moment and then puts back what you had copied. On Linux it can only restore text, so it loads no build while an image or files are on the clipboard.
+</details>
 
-### Optional: API key
+<details>
+<summary><strong>I can't see the overlay.</strong></summary>
 
-Without a key the API allows 6 live lookups per hour per IP. That is enough for one per match. The app reads a key only from an environment variable and never stores it:
+It only shows while Deadlock is in front, and only in borderless window mode. On Linux with Wayland, your desktop decides whether it may stay on top.
+</details>
 
-```powershell
-$env:DEADLOCK_API_KEY = "<your key>"; pnpm app:dev
-```
+<details>
+<summary><strong>A match is missing from my profile.</strong></summary>
 
-## Tests
+deadlock-api.com can take up to a day to pick up a match. Until then, the app shows what it found in the game's log.
+</details>
 
-GitHub Actions runs these on Windows and Linux for every push and pull request.
+<details>
+<summary><strong>How good are the recommended builds?</strong></summary>
 
-```powershell
-pnpm test:rust     # parser, roster, API and fixture tests
-pnpm typecheck
-pnpm test:web
-```
+They are statistics, not coaching. Items are compared with other purchases from the same phase of the game, which reduces the bias toward expensive late items but does not remove it.
+</details>
 
-Test the roster against a real match in progress (uses one of the 6 lookups per hour):
+## Contributing
 
-```powershell
-cargo run --manifest-path src-tauri/Cargo.toml --example roster_spike -- auto
-```
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to report a bug, build the app and run the tests.
 
-## Limits
+## Credits
 
-- The roster arrives once the live broadcast runs, so a short while after the match starts. There is no roster on the loading screen like Porofessor has.
-- A player's rank is their standing after their last ranked match.
-- The overlay sits over the game only in borderless window mode. On Linux under Wayland the compositor decides whether a window may stay on top; under X11 it does.
-- deadlock-api.com picks up matches with up to a day of delay. The app reports your own matches after they end (can be turned off in Settings) and shows them from `console.log` until then. "Refresh" on the profile loads name, avatar, rank and stats again; it syncs the match history with Steam at most once per hour.
-- Without the build loader you paste the build in game yourself (shop → Browse builds → Create new build → Paste → Save). If Valve changes the format, the button stops working.
-- The build loader needs Deadlock to start once after installing. The mod asks for the build through `console.log`, and the build reaches the game through the clipboard, because Panorama has no network access and the game's own Paste button is the only way to import a build. On Windows, whatever was on the clipboard (text, images, files) is put back afterwards; on Linux and macOS only text, so with an image or files on it nothing is loaded there. A game patch that changes the shop layout can hide the button until Deadlock Stats ships an update.
-- Build recommendations are statistics, not a coach's advice. Items are compared with purchases from the same game phase, which reduces the bias toward expensive late items but does not remove it.
-- The app depends entirely on deadlock-api.com. If the API goes down or changes, the data is missing.
-
-Details on structure, endpoints and limits (in German): [ARCHITECTURE.md](ARCHITECTURE.md).
+- [deadlock-api.com](https://deadlock-api.com), the community API behind all match data. It is not from Valve, and without it this app would have nothing to show.
+- [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager), where parts of the log parser come from (GPL-3.0).
+- [Big Shoulders](https://github.com/xotypeco/big_shoulders), the display font, under the [SIL Open Font License 1.1](src/assets/fonts/OFL-BigShoulders.txt).
 
 ## License
 
-GPL-3.0. Parts of the log parser come from [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0). The ported files name their origin in their header.
-
-The display font [Big Shoulders](https://github.com/xotypeco/big_shoulders) is under the SIL Open Font License 1.1 ([src/assets/fonts/OFL-BigShoulders.txt](src/assets/fonts/OFL-BigShoulders.txt)).
+[GPL-3.0](LICENSE)

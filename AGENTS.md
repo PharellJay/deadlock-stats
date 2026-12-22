@@ -14,6 +14,7 @@ This file holds everything every task needs, the Hard Rules included. Everything
    | [PRODUCT.md](PRODUCT.md) | decides scope, a user flow or user-facing text |
    | [DESIGN.md](DESIGN.md) | changes how something looks: layout, colors, type, a new UI pattern |
    | [ARCHITECTURE.md](ARCHITECTURE.md) (German) | crosses modules, adds an endpoint or event, changes a data flow, or touches the build-import route |
+   | [CONTRIBUTING.md](CONTRIBUTING.md) | is about building, releasing, bug reports, or what the app reads, writes and contacts |
    | [CODING.md](.claude/context/CODING.md) | writes TypeScript or Rust beyond a few lines |
    | [DATA.md](.claude/context/DATA.md) | adds or changes an API request or schema |
    | [TESTING.md](.claude/context/TESTING.md) | adds or changes tests |
@@ -28,7 +29,7 @@ When the conversation is compacted, keep: the task and its requirements, decisio
 
 ## Project Context
 
-Deadlock Stats is a Deadlock companion app in the style of Blitz.gg or Porofessor, without Overwolf: live roster with rank and win rate, a build against the current enemy team that pastes into the game, skill order, profiles, hero meta. Tauri 2 desktop app, single package (no monorepo), Windows first.
+Deadlock Stats is a Deadlock companion app without Overwolf: live roster with rank and win rate, a build against the current enemy team that pastes into the game, skill order, profiles, hero meta. Tauri 2 desktop app, single package (no monorepo), Windows first.
 
 Key directories:
 
@@ -36,7 +37,7 @@ Key directories:
 - `src-tauri/src/` — Rust backend. `api.rs` HTTP client with cache and rate limiting, `log/` console.log watcher, parser and game state, `roster.rs` live roster from the broadcast, `matches.rs` local matches and match reporting, `steam.rs` game folder detection, `settings.rs`, `buildmod.rs` the in-game build loader mod (packed from `src-tauri/buildmod/`), `gameinfo.rs` the addons line in gameinfo.gi, `logfile.rs` the app's own log file with times, `matchcache.rs` finished matches' metadata on disk, `clipboard.rs`, `autoload.rs` copying the live build and putting the player's clipboard back, `lib.rs` commands, events and windows.
 - `src-tauri/tests/` — fixture tests against a recorded `console.log`.
 - `tests/` — Node tests for the build-code encoder.
-- `src/lib/team.ts` and `src/data/contributors.json` — the team and contributors in the sidebar's credit dialog. New team members go into `CORE_TEAM`; `pnpm contributors` rewrites the JSON through the GitHub CLI (the repository is private). The app itself never calls GitHub.
+- `src/lib/team.ts` and `src/data/contributors.json` — the team and contributors in the sidebar's credit dialog. New team members go into `CORE_TEAM`; `pnpm contributors` rewrites the JSON through the GitHub CLI. The app calls GitHub only for its updates and, when the team dialog opens, for the team's public profiles.
 
 ## Hard Rules
 
@@ -139,4 +140,5 @@ Read [Tauri conventions](.claude/context/TAURI.md) before changing commands, win
 - For commits use [commit](.claude/skills/commit/SKILL.md); for history clean-up [recomposing-commits](.claude/skills/recomposing-commits/SKILL.md) or [rebase](.claude/skills/rebase/SKILL.md).
 - On request, use [simplify](.claude/skills/simplify/SKILL.md) for a scoped clean-up, [handoff](.claude/skills/handoff/SKILL.md) to continue elsewhere, and [writing-for-agents](.claude/skills/writing-for-agents/SKILL.md) when editing this file, the context docs or a skill.
 - Testing the app in place: the user often has their own instance open, and a second instance collides over WebView2. Ask before starting `pnpm app:dev`, or run the frontend alone with `pnpm dev` where Tauri calls are not needed.
+- [README.md](README.md) is for players: what the app does, privacy, install, first start, FAQ. It names no comparable apps and no former name. Technical detail goes into CONTRIBUTING.md.
 - Keep each rule in one place: shared rules here, detail in `.claude/context/`, procedures in `.claude/skills/`. When a decision changes, rewrite the old text instead of adding the new rule beside it.

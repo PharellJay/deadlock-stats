@@ -1,0 +1,99 @@
+# Contributing
+
+Bug reports, ideas and pull requests are welcome. This file covers building, testing and releasing Deadlock Stats, and the technical behavior behind the short version in the [README](README.md).
+
+## Reporting a bug
+
+Open an [issue](https://github.com/PharellJay/deadlock-stats/issues) with what you did, what you expected and what happened, plus your app version (bottom of the sidebar) and operating system.
+
+The app's own log helps most: `logs/deadlock-stats.log` in `%APPDATA%\dev.local.deadlock-companion` on Windows or `~/.config/dev.local.deadlock-companion` on Linux. It can contain match IDs and account IDs, so read it before you attach it to a public issue.
+
+## Building from source
+
+You need:
+
+- Node.js 24 (what CI uses; the web tests import TypeScript directly) and pnpm 10
+- Rust, stable toolchain
+- **Windows:** WebView2, included in Windows 10 and 11
+- **Linux:** the WebKitGTK libraries. On Debian and Ubuntu:
+
+  ```sh
+  sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf
+  ```
+
+```sh
+pnpm install
+pnpm app:dev            # the app in development mode
+pnpm app:build          # Windows installer
+pnpm app:build:linux    # .deb, .rpm and AppImage, on Linux
+```
+
+Installers land under `src-tauri/target/release/bundle`.
+
+### API key
+
+Without a key, deadlock-api.com allows 6 live lookups per hour and IP. A key is optional and read only from the environment variable `DEADLOCK_API_KEY`; the app never stores it. In PowerShell:
+
+```powershell
+$env:DEADLOCK_API_KEY = "<your key>"; pnpm app:dev
+```
+
+## Tests
+
+GitHub Actions runs these on Windows and Linux for every push to `main` and every pull request. Run them before you open one:
+
+```sh
+pnpm typecheck
+pnpm test:web
+pnpm test:rust     # parser, roster, API and fixture tests
+```
+
+This one loads the player list of a real match in progress. It spends one of the 6 live lookups per hour:
+
+```sh
+cargo run --manifest-path src-tauri/Cargo.toml --example roster_spike -- auto
+```
+
+## Pull requests
+
+- Open an issue first for anything larger than a fix, and before adding a dependency.
+- The hard rules in [AGENTS.md](AGENTS.md#hard-rules) apply to everyone: no access to the game process, no Overwolf, no telemetry, no account, no secrets in the code.
+- Keep one topic per pull request, and add a before and after screenshot for UI changes. Leave other players' names out of screenshots.
+- Conventions for code, API requests, tests and Tauri are in [.claude/context](.claude/context); structure, endpoints and data flow in [ARCHITECTURE.md](ARCHITECTURE.md) (German).
+
+## What the app touches
+
+Reads:
+
+- `console.log` in the game folder, `gameinfo.gi`, and the game's hero name translations
+- Steam's `libraryfolders.vdf`, `loginusers.vdf`, and Deadlock's launch options in `localconfig.vdf`
+
+Writes outside its own folder, each on the user's click and the two edits after a backup:
+
+- `game/citadel/addons/pakNN_dir.vpk`, the build loader. An installed but outdated copy is replaced without a click while Deadlock is closed.
+- the line `Game citadel/addons` in `game/citadel/gameinfo.gi`, when a game update removed it
+- `-condebug` in Steam's `localconfig.vdf`, while Steam is closed
+
+Contacts:
+
+- `api.deadlock-api.com` for all match data, and `assets-bucket.deadlock-api.com` for game images
+- Steam's avatar servers for profile pictures
+- this repository's GitHub releases for updates; `api.github.com` and `avatars.githubusercontent.com` when the team dialog opens
+
+## How it behaves
+
+- **Player list.** With the build loader installed, the list comes from the game's HUD through `console.log` and needs no request. Without it, or when something is missing, the app asks for the live broadcast, which only starts some time after the match does.
+- **Launch option.** Steam overwrites `localconfig.vdf` while it runs, so the app closes Steam (and Deadlock, if the user agrees), makes the edit and starts Steam again. The Deadlock Mod Manager adds `-condebug` only when it starts the game and never changes this file, so the two get along.
+- **Build loader.** Panorama has no network access, and the game's Paste button is the only way to import a build. The mod asks for a build through `console.log`, and the app answers through the clipboard. On Windows, everything that was on the clipboard is put back. On Linux only text can be restored, so with an image or files on the clipboard no build is loaded.
+- **Copying on Linux** needs `wl-clipboard` (Wayland) or `xclip` or `xsel` (X11).
+- **Steam on Linux** is found in the native, Debian, Flatpak and Snap locations. Deadlock runs through Proton and writes `console.log` to the same place in the game folder.
+- **Overlay.** It never takes focus from the game, except while the player has freed the mouse cursor. It needs borderless window mode; under Wayland the compositor decides whether it stays on top.
+- **Match history.** deadlock-api.com can take up to a day to pick up a match. Until then the app shows matches from `console.log` and, unless turned off, reports their IDs so they arrive sooner. Refresh syncs with Steam at most once per hour.
+
+## Releasing
+
+1. Set the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, and give it a section in [CHANGELOG.md](CHANGELOG.md).
+2. Push a `v*` tag. GitHub Actions builds the Windows setup, `.deb`, `.rpm` and AppImage, signs the update files and creates a draft release.
+3. Check the draft and publish it. Installed apps see the update only once it is published.
+
+Signing uses the repository secret `TAURI_SIGNING_PRIVATE_KEY`. Local builds do not need it.
