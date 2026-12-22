@@ -32,7 +32,8 @@ pub struct LogFollower {
     parser: LogParser,
     pub state: GameState,
     offset: u64,
-    partial: String,
+    /// The line the last read ended in. Bytes: a read can also end inside a character.
+    partial: Vec<u8>,
     /// Lines of the build loader mod ("[DeadlockStats] ..."), waiting for `take_mod_lines`.
     mod_lines: Vec<String>,
     /// False until the first poll. What that poll reads was written before Deadlock Stats started,
@@ -46,20 +47,21 @@ impl LogFollower {
             parser: LogParser::new(),
             state: GameState::new(),
             offset: 0,
-            partial: String::new(),
+            partial: Vec::new(),
             mod_lines: Vec::new(),
             started: false,
         }
     }
 
-    /// Feeds text that may end mid-line; the unfinished tail waits for the next chunk.
-    pub fn feed_text(&mut self, text: &str) -> bool {
-        self.partial.push_str(text);
-        let buffer = std::mem::take(&mut self.partial);
+    /// Feeds log output that may end mid-line; the unfinished tail waits for the next chunk.
+    pub fn feed(&mut self, chunk: &[u8]) -> bool {
+        self.partial.extend_from_slice(chunk);
+        let mut buffer = std::mem::take(&mut self.partial);
         let mut changed = false;
         // Walk the lines in place; only the unfinished tail is copied back.
-        let complete = buffer.rfind('\n').map_or(0, |pos| pos + 1);
-        for line in buffer[..complete].lines() {
+        let complete = buffer.iter().rposition(|&b| b == b'\n').map_or(0, |pos| pos + 1);
+        self.partial = buffer.split_off(complete);
+        for line in String::from_utf8_lossy(&buffer).lines() {
             let line = line.trim();
             if line.contains(MOD_TAG) {
                 self.mod_lines.push(line.to_string());
@@ -70,7 +72,6 @@ impl LogFollower {
                 changed |= self.parser.process_line(line, &mut self.state);
             }
         }
-        self.partial = buffer[complete..].to_string();
         changed
     }
 
@@ -115,7 +116,7 @@ impl LogFollower {
         self.offset = start + bytes.len() as u64;
 
         let before = self.state.clone();
-        self.feed_text(&String::from_utf8_lossy(&bytes));
+        self.feed(&bytes);
         if replay {
             self.mod_lines.clear();
         }
@@ -187,6 +188,8 @@ pub async fn run(
     let mut current_path: Option<PathBuf> = None;
     // The state clears hero and start time when a match ends, so keep the last in-match view.
     let mut last_in_match: Option<EndedMatch> = None;
+    // Polled ten times a second, so an error that stays is logged once.
+    let mut last_error: Option<String> = None;
 
     loop {
         let path = game_path.read().await.as_deref().map(console_log_path);
@@ -201,9 +204,16 @@ pub async fn run(
                 Ok(true) => {
                     *shared_state.write().await = follower.state.clone();
                     on_change(&follower.state);
+                    last_error = None;
                 }
-                Ok(false) => {}
-                Err(error) => crate::log_line(format_args!("[watcher] reading {}: {error}", path.display())),
+                Ok(false) => last_error = None,
+                Err(error) => {
+                    let error = error.to_string();
+                    if last_error.as_deref() != Some(&error) {
+                        crate::log_line(format_args!("[watcher] reading {}: {error}", path.display()));
+                        last_error = Some(error);
+                    }
+                }
             }
             for line in follower.take_mod_lines() {
                 // Deadlock empties console.log when it starts, so the mod's diagnostics are kept here too.
@@ -302,9 +312,21 @@ mod tests {
     }
 
     #[test]
+    fn joins_a_line_cut_inside_a_character() {
+        let line = "12/16 17:40:00 [PanoramaScript] [DeadlockStats] enemies 1/6: Пелена\n".as_bytes();
+        let cut = line.len() - 4;
+        assert!(std::str::from_utf8(&line[..cut]).is_err(), "the cut is inside a letter");
+        let mut follower = LogFollower::new();
+        follower.feed(&line[..cut]);
+        assert!(follower.take_mod_lines().is_empty());
+        follower.feed(&line[cut..]);
+        assert!(follower.take_mod_lines()[0].ends_with("Пелена"));
+    }
+
+    #[test]
     fn reads_lines_of_a_mod_from_before_the_rename() {
         let mut follower = LogFollower::new();
-        follower.feed_text("12/16 17:40:00 [PanoramaScript] [Statlock] want build (button)\n");
+        follower.feed(b"12/16 17:40:00 [PanoramaScript] [Statlock] want build (button)\n");
         assert_eq!(follower.take_mod_lines(), vec!["12/16 17:40:00 [PanoramaScript] [DeadlockStats] want build (button)".to_string()]);
     }
 }

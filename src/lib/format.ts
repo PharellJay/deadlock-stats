@@ -1,5 +1,9 @@
 import { ApiCallError } from "./api";
 
+// Kept, because making a formatter is slow and the tables format hundreds of numbers per render.
+const WHOLE = new Intl.NumberFormat("en-US");
+const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
 export function pct(wins: number, total: number, digits = 1): string {
   if (!total) return "–";
   return `${((wins / total) * 100).toFixed(digits)}%`;
@@ -22,7 +26,7 @@ export function teamName(team: number): string {
 
 /** A whole count with thousands separators: `12345` → `12,345`. */
 export function count(n: number): string {
-  return n.toLocaleString("en-US");
+  return WHOLE.format(n);
 }
 
 /** Kills plus assists per death. */
@@ -36,7 +40,7 @@ export function aboutMinutes(seconds: number): string {
 }
 
 export function compact(n: number): string {
-  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  return COMPACT.format(n);
 }
 
 export function duration(seconds: number): string {

@@ -93,6 +93,10 @@ struct Stale {
     /// Key of the current match's team, and the last key that was ignored (logged once).
     current: Option<String>,
     ignored: Option<String>,
+    /// The match `current` and `previous` belong to.
+    match_id: Option<u64>,
+    /// The team of a match the player came back to (the game was restarted): never stale.
+    resumed: Option<String>,
 }
 
 impl AutoLoad {
@@ -119,8 +123,20 @@ impl AutoLoad {
     }
 
     /// Called on every game state change.
-    pub fn set_in_match(&self, in_match: bool) {
+    pub fn set_in_match(&self, in_match: bool, match_id: Option<u64>) {
         self.in_match.store(in_match, Ordering::Relaxed);
+        if !in_match || match_id.is_none() {
+            return;
+        }
+        let mut stale = self.stale.lock().expect("lock");
+        if stale.match_id != match_id {
+            stale.match_id = match_id;
+            stale.resumed = None;
+        } else if stale.current.is_none() && stale.previous.is_some() {
+            // Back in the same match: its team is this match's team, not the last one's.
+            stale.resumed = stale.previous.take();
+            crate::log_line(format_args!("[autoload] back in the same match"));
+        }
     }
 
     /// Called for every "[DeadlockStats] ..." line of console.log. Returns the enemy team when the
@@ -141,7 +157,8 @@ impl AutoLoad {
                     stale.outside = Some(key);
                     return None;
                 }
-                if stale.outside.as_ref() == Some(&key) || stale.previous.as_ref() == Some(&key) {
+                let known_stale = stale.outside.as_ref() == Some(&key) || stale.previous.as_ref() == Some(&key);
+                if known_stale && stale.resumed.as_ref() != Some(&key) {
                     if stale.ignored.as_ref() != Some(&key) {
                         crate::log_line(format_args!(
                             "[autoload] ignored the top bar of the hideout or the last match ({}/{})",
@@ -286,7 +303,7 @@ mod tests {
     fn takes_the_team_only_in_a_match() {
         let load = Arc::new(AutoLoad::default());
         assert!(load.on_mod_line("[DeadlockStats] enemies 1/1: Abrams", None).is_none());
-        load.set_in_match(true);
+        load.set_in_match(true, Some(1));
         assert!(load.on_mod_line("[DeadlockStats] enemies 2/6: Haze, Abrams", None).is_some());
         assert!(load.on_mod_line("[DeadlockStats] enemies 2/6: Haze, Abrams", None).is_none());
         assert!(load.on_match_over());
@@ -298,23 +315,42 @@ mod tests {
         let load = Arc::new(AutoLoad::default());
         // The hideout's bot, then a match against six heroes.
         assert!(load.on_mod_line("[DeadlockStats] enemies 1/1: Abrams", None).is_none());
-        load.set_in_match(true);
+        load.set_in_match(true, Some(1));
         assert!(load.on_mod_line("[DeadlockStats] enemies 1/1: ABRAMS", None).is_none());
         let six = "[DeadlockStats] enemies 6/6: Graves, Bebop, Grey Talon, Mirage, Rat King, Seven";
         assert_eq!(load.on_mod_line(six, None).unwrap().enemies.len(), 6);
-        load.set_in_match(false);
+        load.set_in_match(false, None);
         load.on_match_over();
         // The next match starts while the top bar still shows the last one.
-        load.set_in_match(true);
-        assert!(load.on_mod_line(&six.to_uppercase().replace("[STATLOCK] ENEMIES", "[DeadlockStats] enemies"), None).is_none());
+        load.set_in_match(true, Some(2));
+        assert!(load.on_mod_line(&six.to_uppercase().replace("[DEADLOCKSTATS] ENEMIES", "[DeadlockStats] enemies"), None).is_none());
         let next = load.on_mod_line("[DeadlockStats] enemies 6/6: Dynamo, Haze, Calico, Vindicta, Yamato, Graves", None);
         assert_eq!(next.unwrap().enemies[0], "Dynamo");
     }
 
     #[test]
+    fn takes_the_same_team_again_after_a_reconnect() {
+        let load = Arc::new(AutoLoad::default());
+        let six = "[DeadlockStats] enemies 6/6: Graves, Bebop, Grey Talon, Mirage, Rat King, Seven";
+        load.set_in_match(true, Some(1));
+        assert!(load.on_mod_line(six, None).is_some());
+        // The game closes and starts again; its top bar is read before the app knows the match runs.
+        load.set_in_match(false, None);
+        assert!(load.on_match_over());
+        assert!(load.on_mod_line(six, None).is_none());
+        load.set_in_match(true, Some(1));
+        assert_eq!(load.on_mod_line(six, None).unwrap().enemies.len(), 6);
+        // The match after that must not take it over.
+        load.set_in_match(false, None);
+        load.on_match_over();
+        load.set_in_match(true, Some(2));
+        assert!(load.on_mod_line(six, None).is_none());
+    }
+
+    #[test]
     fn ignores_target_dummies() {
         let load = Arc::new(AutoLoad::default());
-        load.set_in_match(true);
+        load.set_in_match(true, Some(1));
         assert!(load.on_mod_line("[DeadlockStats] enemies 3/3: TargetDummy, TargetDummy, Target Dummy", None).is_none());
         let team = load.on_mod_line("[DeadlockStats] enemies 5/6: Drifter, Mo & Krill, Graves, Silver, Seven", None);
         assert_eq!(team.unwrap().enemies.len(), 5);

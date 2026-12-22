@@ -23,6 +23,8 @@ pub fn started_by_system() -> bool {
     std::env::args().any(|a| a == ARG)
 }
 
+#[cfg(windows)]
+pub use platform::registry_string;
 pub use platform::{is_enabled, set_enabled};
 
 #[cfg(windows)]
@@ -52,9 +54,7 @@ mod platform {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    fn run_key() -> Vec<u16> {
-        wide(r"Software\Microsoft\Windows\CurrentVersion\Run")
-    }
+    const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
     /// Statlock until the rename; the installer hook (`windows/hooks.nsh`) carries an old entry over.
     const NAME: &str = "Deadlock Stats";
@@ -63,8 +63,9 @@ mod platform {
         Ok(format!("\"{}\" {ARG}", program()?.display()))
     }
 
-    fn current(name: &str) -> Option<String> {
-        let (key, name) = (run_key(), wide(name));
+    /// A text value under HKEY_CURRENT_USER.
+    pub fn registry_string(key: &str, name: &str) -> Option<String> {
+        let (key, name) = (wide(key), wide(name));
         let mut buf = vec![0u16; 2048];
         let mut len = (buf.len() * 2) as u32;
         // SAFETY: the buffer is len bytes long; the strings are NUL-terminated.
@@ -81,11 +82,11 @@ mod platform {
 
     /// On, and pointing at this copy of Deadlock Stats.
     pub fn is_enabled() -> bool {
-        current(NAME).is_some_and(|value| command().is_ok_and(|c| c == value))
+        registry_string(RUN_KEY, NAME).is_some_and(|value| command().is_ok_and(|c| c == value))
     }
 
     pub fn set_enabled(on: bool) -> io::Result<()> {
-        let (key, name) = (run_key(), wide(NAME));
+        let (key, name) = (wide(RUN_KEY), wide(NAME));
         // SAFETY: all strings are NUL-terminated; the data is the value's bytes with its NUL.
         let status = unsafe {
             if on {

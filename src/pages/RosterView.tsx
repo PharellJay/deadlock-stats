@@ -4,6 +4,7 @@ import { call, type GameState, type LiveRoster, type PlayerHeroStats, type Roste
 import { rankLabel, useHeroById, useRanks } from "../lib/assets";
 import { errorText, kda, teamName, wilsonLower } from "../lib/format";
 import { useHistoryWith, useRosterStats } from "../lib/live";
+import { rosterTeams } from "../lib/roster";
 
 type Props = {
   game: GameState;
@@ -21,24 +22,17 @@ type PlayerView = RosterPlayer & {
   main: PlayerHeroStats | undefined;
   withMe: { matches: number; wins: number } | null;
   againstMe: { matches: number; wins: number } | null;
+  /** Their hero is known, their stats are loaded, and there is no match on it. */
+  newOnHero: boolean;
 };
-
-
-/** Players split into teams, the local player's team first. */
-export function rosterTeams(live: LiveRoster | null, ownAccountId: number | null) {
-  const players = live?.roster?.players ?? [];
-  const myTeam = players.find((p) => p.accountId === ownAccountId)?.team ?? null;
-  const order = myTeam === 1 ? [1, 0] : [0, 1];
-  const allies = players.filter((p) => myTeam != null && p.team === myTeam).map((p) => p.heroId);
-  const enemies = players.filter((p) => myTeam != null && p.team !== myTeam).map((p) => p.heroId);
-  return { players, myTeam, order, allies, enemies };
-}
 
 export function RosterStatus({ live, expected }: { live: LiveRoster | null; expected: number }) {
   const count = live?.roster?.players.length ?? 0;
   if (live?.roster?.complete) return null;
   let text: string;
-  if (live?.loading) text = count ? `Only ${count} of ${expected} players known, still loading …` : "Loading players from the live broadcast …";
+  const allFromGame = count >= expected && live?.roster?.source === "Hud";
+  if (allFromGame) text = live?.error ? "All players read from the game. Heroes are missing: the live broadcast did not start." : "All players read from the game. Their heroes follow with the live broadcast.";
+  else if (live?.loading) text = count ? `Only ${count} of ${expected} players known, still loading …` : "Loading players from the live broadcast …";
   else if (live?.error && !count) text = `Players not available${live.nextRetryS != null ? " yet" : ""}: ${errorText(live.error)}`;
   else if (live && live.attempts > 0 && live.nextRetryS == null) text = `${count ? `Only ${count} of ${expected} players known.` : "No players from the live broadcast."} Deadlock Stats stopped after ${live.attempts} tries.`;
   else if (count && live?.roster?.source === "Hud") text = `Only ${count} of ${expected} players read from the game so far.`;
@@ -87,11 +81,13 @@ function useRosterViews(game: GameState, live: LiveRoster | null) {
       const total = all.reduce((acc, s) => ({ matches: acc.matches + s.matches_played, wins: acc.wins + s.wins }), { matches: 0, wins: 0 });
       const mate = p.accountId !== own ? mates.get(p.accountId) : undefined;
       const enemy = p.accountId !== own ? enemies.get(p.accountId) : undefined;
+      const onHero = all.find((s) => s.hero_id === p.heroId);
       return {
         ...p,
         name: p.name ?? steamName.get(p.accountId) ?? null,
         badge: badgeOf.get(p.accountId) ?? null,
-        onHero: all.find((s) => s.hero_id === p.heroId),
+        onHero,
+        newOnHero: p.heroId > 0 && heroStats.data != null && !onHero,
         total,
         main: all.slice().sort((a, b) => b.matches_played - a.matches_played)[0],
         withMe: mate ? { matches: mate.matches_played, wins: mate.wins } : null,
@@ -145,13 +141,13 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
               <span className="ledger-hero">{hero?.name ?? "Unknown hero"}</span>
               <span className="ledger-player ellipsis">{p.name ?? "Unknown player"}</span>
               <span className="ledger-wr">{p.onHero ? <WinRate rate={p.onHero.wins / games} tone={false} /> : <span className="muted">–</span>}</span>
-              <span className="stat-label num">{games ? `${games} ${games === 1 ? "game" : "games"} on hero` : "first game on hero"}</span>
+              <span className="stat-label num">{games ? `${games} ${games === 1 ? "game" : "games"} on hero` : p.newOnHero ? "first game on hero" : "on hero"}</span>
               <span className="ledger-rank-badge">
                 <RankBadge ranks={rankAssets.data} badge={p.badge} size={20} label />
               </span>
               <span className="ledger-tags">
                 {strong && <span className="tag danger">Strong on hero</span>}
-                {games < NEW_ON_HERO && <span className="tag">New on hero</span>}
+                {(p.newOnHero || (games > 0 && games < NEW_ON_HERO)) && <span className="tag">New on hero</span>}
                 {mainHero && (
                   <span className="tag" title={`Plays ${mainHero.name} most`}>
                     main <HeroIcon hero={mainHero} size={14} />
@@ -233,7 +229,7 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
           <span className="stat-label">{rankLabel(rankAssets.data, p.badge)}</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{p.onHero ? <WinRate rate={p.onHero.wins / p.onHero.matches_played} /> : <span className="muted">new</span>}</span>
+          <span className="stat-value">{p.onHero ? <WinRate rate={p.onHero.wins / p.onHero.matches_played} /> : <span className="muted">{p.newOnHero ? "new" : "–"}</span>}</span>
           <span className="stat-label">{p.onHero ? `${p.onHero.matches_played} on hero` : "on hero"}</span>
         </div>
         <div className="stat">
@@ -262,7 +258,7 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
         <div style={{ minWidth: 0 }}>
           <div className="name">{p.name ?? `Account ${p.accountId}`}</div>
           <div className="small muted ellipsis">
-            {p.onHero ? `${p.onHero.matches_played}× ${hero?.name ?? "hero"}` : `new on ${hero?.name ?? "hero"}`}
+            {p.onHero ? `${p.onHero.matches_played}× ${hero?.name ?? "hero"}` : p.newOnHero ? `new on ${hero?.name ?? "hero"}` : (hero?.name ?? "Unknown hero")}
             {(p.withMe || p.againstMe) && " · met before"}
           </div>
         </div>

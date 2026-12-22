@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useLayoutEffect, useRef, useState } from "react";
 import { CompactBuild } from "../components/RecommendedBuild";
@@ -5,7 +6,7 @@ import { HeroIcon, Icon, LogoMark } from "../components/ui";
 import { useCurrentHero } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
 import { useMatchTeams } from "../lib/enemies";
-import { expectedPlayers, isMatchPhase, useGameState, useLiveRoster, useSettingsView, useTauriEvent } from "../lib/live";
+import { expectedPlayers, isMatchPhase, settingsViewKey, useGameState, useLiveRoster, useSettingsView, useTauriEvent } from "../lib/live";
 import { RosterStatus, RosterView } from "./RosterView";
 
 const WIDTH = 400;
@@ -30,6 +31,8 @@ export function OverlayPage() {
   const settings = useSettingsView();
   const keys = { fold: settings?.hotkeyOverlay ?? "", cursor: settings?.hotkeyCursor ?? "" };
 
+  const queries = useQueryClient();
+  useTauriEvent<null>("hotkeys-changed", () => void queries.invalidateQueries({ queryKey: settingsViewKey }));
   useTauriEvent<null>("overlay-fold", () => setFolded((f) => !f));
   useTauriEvent<boolean>("overlay-cursor", setCursorFree);
 
@@ -64,7 +67,6 @@ export function OverlayPage() {
           <span data-tauri-drag-region>{myHero ? `Deadlock Stats · ${myHero.name}` : "Deadlock Stats"}</span>
         </span>
         <span className="row nowrap" style={{ gap: 2 }}>
-          {folded && keys.fold && <span className="muted small overlay-key">{keys.fold}</span>}
           <button
             type="button"
             className="icon-btn"
@@ -88,6 +90,11 @@ export function OverlayPage() {
           </button>
         </span>
       </header>
+      <p className="overlay-keys" data-tauri-drag-region>
+        {keys.fold && <span><kbd>{keys.fold}</kbd> {folded ? "unfold" : "fold"}</span>}
+        {keys.cursor && <span><kbd>{keys.cursor}</kbd> {cursorFree ? "back to the game" : "free the cursor"}</span>}
+        {settings && !keys.fold && !keys.cursor && <span>No hotkeys set. Add them under Settings, Overlay hotkeys.</span>}
+      </p>
       {!folded && <div className="overlay-body">
         {cursorFree && (
           <div className="note info" role="status">

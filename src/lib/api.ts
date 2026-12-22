@@ -165,6 +165,7 @@ export const buildSearchSchema = z.object({
     })
     .loose(),
   num_favorites: optNum,
+  num_weekly_favorites: optNum,
 }).loose();
 
 export const mateStatsSchema = z.object({ mate_id: num, wins: num, matches_played: num }).loose();

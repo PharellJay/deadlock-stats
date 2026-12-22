@@ -315,7 +315,7 @@ function UpdatePanel() {
           : update.phase === "downloading"
             ? `Downloading version ${update.version}${update.progress != null ? ` (${Math.round(update.progress * 100)}%)` : ""} …`
             : update.phase === "error"
-              ? `Could not check for updates: ${update.error}`
+              ? `${update.version ? `Could not install version ${update.version}` : "Could not check for updates"}: ${update.error}`
               : "Deadlock Stats looks for a new version shortly after it starts and every six hours.";
   return (
     <Panel title="Updates" aside={version && <span className="num">v{version}</span>}>

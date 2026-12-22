@@ -12,16 +12,6 @@ pub enum Content {
 
 pub use platform::{put_back, read, save, write, Saved};
 
-/// Puts back what `read` returned earlier.
-#[cfg_attr(windows, allow(dead_code))]
-pub fn restore(content: &Content) -> std::io::Result<()> {
-    match content {
-        Content::Empty => platform::clear(),
-        Content::Text(text) => write(text),
-        Content::Other => Err(std::io::Error::other("only text can be put back on the clipboard")),
-    }
-}
-
 #[cfg(windows)]
 mod platform {
     use super::Content;
@@ -129,15 +119,6 @@ mod platform {
                 GlobalFree(mem);
                 return Err(error);
             }
-        }
-        Ok(())
-    }
-
-    pub fn clear() -> io::Result<()> {
-        let _open = Open::new()?;
-        // SAFETY: the clipboard is open.
-        if unsafe { EmptyClipboard() } == 0 {
-            return Err(io::Error::last_os_error());
         }
         Ok(())
     }
@@ -328,10 +309,14 @@ mod platform {
     }
 
     pub fn put_back(saved: &Saved) -> io::Result<()> {
-        super::restore(saved)
+        match saved {
+            Content::Empty => clear(),
+            Content::Text(text) => write(text),
+            Content::Other => Err(io::Error::other("only text can be put back on the clipboard")),
+        }
     }
 
-    pub fn clear() -> io::Result<()> {
+    fn clear() -> io::Result<()> {
         if cfg!(target_os = "macos") || !wayland() {
             return write("");
         }
@@ -344,30 +329,15 @@ mod tests {
     use super::*;
 
     /// Touches the real clipboard, so it only runs on request: `cargo test -- --ignored`.
-    /// It puts the clipboard back the way the build loader does.
+    /// It puts the clipboard back the way the build loader does, whatever it held.
     #[test]
     #[ignore]
-    fn round_trip_and_restore() {
+    fn save_write_and_put_back() {
+        let saved = save().unwrap();
         let before = read().unwrap();
-        if before == Content::Other {
-            return;
-        }
         let text = "Deadlock Stats clipboard test: äöü ✓ 漢字";
         write(text).unwrap();
         assert_eq!(read().unwrap(), Content::Text(text.into()));
-        restore(&Content::Empty).unwrap();
-        assert_eq!(read().unwrap(), Content::Empty);
-        restore(&before).unwrap();
-        assert_eq!(read().unwrap(), before);
-    }
-
-    /// Saves the clipboard, whatever it holds, and puts it back: `cargo test -- --ignored`.
-    #[test]
-    #[ignore]
-    fn save_and_put_back() {
-        let saved = save().unwrap();
-        let before = read().unwrap();
-        write("Deadlock Stats clipboard test").unwrap();
         put_back(&saved).unwrap();
         assert_eq!(read().unwrap(), before);
     }

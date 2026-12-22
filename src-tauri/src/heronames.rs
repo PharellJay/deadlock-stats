@@ -170,7 +170,7 @@ impl Translator {
         if stale {
             let names = HeroNames::load(game).unwrap_or_default();
             if names.is_empty() {
-                eprintln!("[heronames] no hero names under {}", game.join(FOLDER).display());
+                crate::log_line(format_args!("[heronames] no hero names under {}", game.join(FOLDER).display()));
             }
             *state = Loaded { game: Some(game.to_path_buf()), at: Some(Instant::now()), names };
         }

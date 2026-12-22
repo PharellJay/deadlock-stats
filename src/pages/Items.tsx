@@ -242,7 +242,7 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
                     onClick={() => setSelected(r.item.id)}
                   >
                     <td>
-                      <button type="button" className="link inline strong item-cell" onClick={() => setSelected(r.item.id)}>
+                      <button type="button" className="link inline strong item-cell">
                         <ItemIcon item={r.item} size={28} />
                         <span className="ellipsis">{r.item.name}</span>
                       </button>

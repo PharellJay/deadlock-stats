@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test:web": "node --test tests/buildCode.test.mjs tests/abilityOrder.test.mjs tests/counterPick.test.mjs tests/rankHistory.test.mjs tests/matchDetail.test.mjs tests/profileStats.test.mjs",
+    "test:web": "node --test tests/buildCode.test.mjs tests/abilityOrder.test.mjs tests/counterPick.test.mjs tests/rankHistory.test.mjs tests/matchDetail.test.mjs tests/profileStats.test.mjs tests/roster.test.mjs",
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",

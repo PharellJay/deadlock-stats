@@ -586,7 +586,7 @@ export function useClosestBuilds(heroId: number | null, rec: RecommendedBuild | 
           id: hb.hero_build_id,
           name: hb.name?.trim() || `Build ${hb.hero_build_id}`,
           match,
-          weeklyFavorites: (b as { num_weekly_favorites?: number | null }).num_weekly_favorites ?? null,
+          weeklyFavorites: b.num_weekly_favorites ?? null,
           winRate: stat && stat.matches ? stat.wins / stat.matches : null,
           matches: stat?.matches ?? 0,
           categories: categories.filter((c) => c.itemIds.length > 0),

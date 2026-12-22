@@ -16,7 +16,9 @@ static LIBRARY_PATH: LazyLock<Regex> =
 
 #[cfg(windows)]
 fn steam_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
+    // Steam writes its own folder here, wherever it was installed.
+    let mut roots: Vec<PathBuf> =
+        crate::autostart::registry_string(r"Software\Valve\Steam", "SteamPath").map(|p| PathBuf::from(p.replace('/', r"\"))).into_iter().collect();
     for var in ["ProgramFiles(x86)", "ProgramFiles"] {
         if let Ok(dir) = std::env::var(var) {
             roots.push(PathBuf::from(dir).join("Steam"));

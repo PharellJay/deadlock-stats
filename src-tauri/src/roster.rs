@@ -1,6 +1,8 @@
 //! Who plays in a match. Three sources, cheapest first:
 //! 0. The build loader mod reads the account ids from the game's HUD and logs them
-//!    ("[DeadlockStats] players 12/12: f12:123 e7:456 …"). Free and there at match start; needs the mod.
+//!    ("[DeadlockStats] players 12/12: a0:123 b0:456 …", Team1/Team2 from the ranked summary,
+//!    turned into own/enemy by `HudRoster::orient`). Free, there as the match starts; needs the
+//!    mod. While a hero is missing it does not count as complete, so the broadcast is asked too.
 //! 1. `/v1/matches/active?account_id=…`: free, but only covers the top 200 matches.
 //! 2. `/v1/matches/demo/live/query`: SQL over the match's live broadcast. Spectating a
 //!    match is rate limited (without a key: 6/h per IP, 300/h for all keyless users), so
@@ -71,7 +73,8 @@ pub struct LiveRoster {
 
 #[derive(Default)]
 pub struct RosterService {
-    cache: Mutex<HashMap<u64, Roster>>,
+    /// Never held across an await: the tracker writes to it while a request is on its way.
+    cache: std::sync::Mutex<HashMap<u64, Roster>>,
     /// Matches spectated in the last hour. Asking for the same match again is free: the
     /// API serves a match spectated within the hour from its own cache.
     spectates: Mutex<VecDeque<(Instant, u64)>>,
@@ -87,6 +90,28 @@ pub struct HudRoster {
     pub players: Vec<RosterPlayer>,
     /// Players the game shows in the match, as the mod counted them.
     pub total: usize,
+    /// Teams came as the game's Team1/Team2 (`a`/`b`), not yet as own/enemy; see `orient`.
+    pub raw_teams: bool,
+}
+
+impl HudRoster {
+    /// Turns raw Team1/Team2 into 0 = the local player's team, 1 = enemies. False while the
+    /// local player is not in the list, so the sides cannot be told apart.
+    pub fn orient(&mut self, local_account: Option<u64>) -> bool {
+        if !self.raw_teams {
+            return true;
+        }
+        let Some(me) = local_account.and_then(|id| self.players.iter().find(|p| p.account_id == id)) else {
+            return false;
+        };
+        if me.team == 1 {
+            for p in &mut self.players {
+                p.team = 1 - p.team;
+            }
+        }
+        self.raw_teams = false;
+        true
+    }
 }
 
 impl PartialEq for RosterPlayer {
@@ -97,17 +122,27 @@ impl PartialEq for RosterPlayer {
 impl Eq for RosterPlayer {}
 
 /// Parses "[DeadlockStats] players 12/12: f12:123456789 e7:987654321 …": per player `f` (the local
-/// player's team) or `e` (enemy), the hero id (0 if unknown) and the account id.
+/// player's team) or `e` (enemy), or the game's own `a` (Team1) or `b` (Team2), then the hero id
+/// (0 if unknown) and the account id. One line uses one kind of marker.
 pub fn parse_hud_line(line: &str) -> Option<HudRoster> {
     let rest = line.split("[DeadlockStats] players ").nth(1)?;
     let (count, list) = rest.split_once(':')?;
     let total = count.split('/').nth(1)?.trim().parse().ok()?;
     let mut players: Vec<RosterPlayer> = Vec::new();
+    let mut raw_teams = false;
     for token in list.split_whitespace() {
         let mut chars = token.chars();
         let team = match chars.next()? {
             'f' => 0,
             'e' => 1,
+            'a' => {
+                raw_teams = true;
+                0
+            }
+            'b' => {
+                raw_teams = true;
+                1
+            }
             _ => return None,
         };
         let (hero, account) = chars.as_str().split_once(':')?;
@@ -117,7 +152,7 @@ pub fn parse_hud_line(line: &str) -> Option<HudRoster> {
         }
         players.push(RosterPlayer { account_id, name: None, team, hero_id: hero.parse().ok()? });
     }
-    Some(HudRoster { players, total })
+    Some(HudRoster { players, total, raw_teams })
 }
 
 impl RosterService {
@@ -128,23 +163,31 @@ impl RosterService {
         own_account_id: Option<u64>,
         expected_players: usize,
     ) -> Result<Roster, ApiError> {
-        if let Some(roster) = self.cache.lock().await.get(&match_id)
-            && is_complete(roster, expected_players)
-        {
-            return Ok(roster.clone());
+        let cached = self.cache.lock().expect("lock").get(&match_id).cloned();
+        if let Some(roster) = cached.filter(|r| is_complete(r, expected_players)) {
+            return Ok(roster);
         }
 
-        if let Some(account_id) = own_account_id
-            && let Some(roster) = from_active_matches(api, match_id, account_id).await?
-        {
-            self.cache.lock().await.insert(match_id, roster.clone());
-            return Ok(roster);
+        if let Some(account_id) = own_account_id {
+            match from_active_matches(api, match_id, account_id).await {
+                Ok(Some(roster)) => {
+                    self.keep(&roster);
+                    return Ok(roster);
+                }
+                Ok(None) => {}
+                // The list only covers the top matches anyway; the broadcast may still answer.
+                Err(error) => crate::log_line(format_args!("[roster] active matches: {error}")),
+            }
         }
 
         self.take_spectate_slot(api.has_api_key(), match_id).await?;
         let roster = from_live_broadcast(api, match_id, expected_players, LIVE_STREAM_TIMEOUT).await?;
-        self.cache.lock().await.insert(match_id, roster.clone());
+        self.keep(&roster);
         Ok(roster)
+    }
+
+    fn keep(&self, roster: &Roster) {
+        self.cache.lock().expect("lock").insert(roster.match_id, roster.clone());
     }
 
     async fn take_spectate_slot(&self, has_key: bool, match_id: u64) -> Result<(), ApiError> {
@@ -190,7 +233,7 @@ impl RosterService {
     /// Asks the tracker for a new attempt now, even if the roster looks complete.
     pub async fn request_refresh(&self) {
         if let Some(match_id) = self.live.lock().await.match_id {
-            self.cache.lock().await.remove(&match_id);
+            self.cache.lock().expect("lock").remove(&match_id);
         }
         self.refresh.store(true, Ordering::Relaxed);
     }
@@ -223,6 +266,12 @@ pub const NEVER_STARTED: &str = "Valve never started the live broadcast of this 
 /// loading never starts, which left the player list empty for whole matches.
 const FIRST_TRY_AFTER_START: Duration = Duration::from_secs(30);
 
+/// How often the tracker looks at the game state and the mod's roster line.
+const TICK: Duration = Duration::from_secs(1);
+/// A roster line and the match it belongs to are read in either order, so a line this much older
+/// than the match still counts for it.
+const HUD_LEAD: Duration = Duration::from_secs(2);
+
 /// Follows the game state and keeps the live roster of the current match up to date, so
 /// every window shows the same roster without fetching it itself.
 pub async fn track(
@@ -231,141 +280,215 @@ pub async fn track(
     game: Arc<RwLock<GameState>>,
     emit: impl Fn(&LiveRoster) + Send + 'static,
 ) {
-    let mut next_try = Instant::now();
-    let mut in_progress_since: Option<Instant> = None;
-    // Set when Valve never started the match's broadcast; only "Load now" tries again.
-    let mut gave_up = false;
-    // When the current match was first seen, and the account ids of the one before it: the HUD
-    // can still show the last match (or the hideout) for a moment.
-    let mut match_since = Instant::now();
-    let mut last_match_accounts: Vec<u64> = Vec::new();
+    let mut tracker = Tracker {
+        service: service.clone(),
+        game,
+        emit,
+        next_try: Instant::now(),
+        in_progress_since: None,
+        gave_up: false,
+        match_since: Instant::now(),
+        last_match_accounts: Vec::new(),
+        hud: None,
+    };
     loop {
-        let (in_match, in_progress, match_id, account_id, expected) = {
-            let g = game.read().await;
-            (g.in_match(), g.phase == GamePhase::InMatch, g.match_id, g.local_account_id, g.expected_players())
+        let now = tracker.round().await;
+        // A click before the game runs is kept until it does.
+        let manual = now.started && service.refresh.swap(false, Ordering::Relaxed);
+        let due = now.started && !now.complete && !tracker.gave_up && now.attempts < MAX_ATTEMPTS && Instant::now() >= tracker.next_try;
+        if let Some(match_id) = now.match_id.filter(|_| due || manual) {
+            tracker.set_loading().await;
+            // The broadcast can take over a minute. The HUD's list is read meanwhile, and once it is
+            // complete, or the match is over, the request is dropped, which closes the stream.
+            let request = service.roster(&api, match_id, now.account_id, now.expected);
+            tokio::pin!(request);
+            let result = loop {
+                tokio::select! {
+                    result = &mut request => break Some(result),
+                    () = tokio::time::sleep(TICK) => {
+                        let later = tracker.round().await;
+                        if later.match_id != Some(match_id) || (later.complete && !now.complete) {
+                            break None;
+                        }
+                    }
+                }
+            };
+            tracker.finish(match_id, now.expected, result).await;
+        }
+        tokio::time::sleep(TICK).await;
+    }
+}
+
+/// What the tracker remembers between two rounds.
+struct Tracker<F> {
+    service: Arc<RosterService>,
+    game: Arc<RwLock<GameState>>,
+    emit: F,
+    next_try: Instant,
+    in_progress_since: Option<Instant>,
+    /// Set when Valve never started the match's broadcast; only "Load now" tries again.
+    gave_up: bool,
+    /// When the current match was first seen, and the account ids of the one before it: the HUD
+    /// can still show the last match (or the hideout) for a moment.
+    match_since: Instant,
+    last_match_accounts: Vec<u64>,
+    /// The mod's latest list, until it can be used: the match id or the own account may follow it.
+    hud: Option<(Instant, HudRoster)>,
+}
+
+/// The current match as one round saw it.
+struct Round {
+    /// None outside a match.
+    match_id: Option<u64>,
+    account_id: Option<u64>,
+    expected: usize,
+    /// The game has been running long enough for the first spectate.
+    started: bool,
+    complete: bool,
+    attempts: u32,
+}
+
+impl<F: Fn(&LiveRoster)> Tracker<F> {
+    /// Looks at the game state once: starts over for a new match and takes the mod's roster line.
+    async fn round(&mut self) -> Round {
+        let (in_progress, match_id, account_id, expected) = {
+            let g = self.game.read().await;
+            (g.phase == GamePhase::InMatch, g.match_id.filter(|_| g.in_match()), g.local_account_id, g.expected_players())
         };
         if !in_progress {
-            in_progress_since = None;
-        } else if in_progress_since.is_none() {
-            in_progress_since = Some(Instant::now());
+            self.in_progress_since = None;
+        } else if self.in_progress_since.is_none() {
+            self.in_progress_since = Some(Instant::now());
         }
         // Not before the game runs: neither by itself nor by "Load now".
-        let started = in_progress_since.is_some_and(|since| since.elapsed() >= FIRST_TRY_AFTER_START);
+        let started = self.in_progress_since.is_some_and(|since| since.elapsed() >= FIRST_TRY_AFTER_START);
 
-        if in_match && match_id.is_some() {
-            let mut live = service.live.lock().await;
-            if live.match_id != match_id {
-                if let Some(old) = &live.roster {
-                    last_match_accounts = accounts_of(&old.players);
-                }
-                match_since = Instant::now();
-                *live = LiveRoster {
-                    match_id,
-                    ..LiveRoster::default()
-                };
-                next_try = Instant::now();
-                gave_up = false;
-                emit(&live);
+        let service = self.service.clone();
+        let mut live = service.live.lock().await;
+        if match_id.is_some() && live.match_id != match_id {
+            if let Some(old) = &live.roster {
+                self.last_match_accounts = accounts_of(&old.players);
             }
+            self.match_since = Instant::now();
+            self.next_try = Instant::now();
+            self.gave_up = false;
+            *live = LiveRoster { match_id, ..LiveRoster::default() };
+            (self.emit)(&live);
         }
-
-        // The mod's roster from the HUD: free and early, so it is taken whenever it is there.
-        let hud = service.hud.lock().expect("lock").take();
-        if let Some((received, hud)) = hud
-            && in_match
-            && let Some(match_id) = match_id
-        {
-            let stale = received < match_since || accounts_of(&hud.players) == last_match_accounts;
-            let mut live = service.live.lock().await;
-            let fuller = live.roster.as_ref().is_none_or(|old| hud.players.len() >= old.players.len());
-            if !stale && fuller && live.match_id == Some(match_id) && !hud.players.is_empty() {
-                let wanted = expected.max(hud.total);
-                let roster = Roster {
-                    match_id,
-                    source: RosterSource::Hud,
-                    complete: hud.players.len() >= wanted,
-                    players: hud.players,
-                    elapsed_ms: 0,
-                    bytes_read: 0,
-                };
-                crate::log_line(format_args!(
-                    "[roster] {} players from the HUD{}",
-                    roster.players.len(),
-                    if roster.complete { ", complete" } else { "" }
-                ));
-                service.cache.lock().await.insert(match_id, roster.clone());
-                live.roster = Some(roster);
-                live.error = None;
-                if live.roster.as_ref().is_some_and(|r| is_complete(r, expected)) {
-                    live.next_retry_s = None;
-                }
-                emit(&live);
-            }
+        if let Some(match_id) = match_id {
+            self.take_hud(&mut live, match_id, account_id, expected, started);
         }
-
-        // A click before the game runs is kept until it does.
-        let manual = started && service.refresh.swap(false, Ordering::Relaxed);
-        let (complete, attempts) = {
-            let live = service.live.lock().await;
-            (live.roster.as_ref().is_some_and(|r| is_complete(r, expected)), live.attempts)
-        };
-        let due = started && !complete && !gave_up && attempts < MAX_ATTEMPTS && Instant::now() >= next_try;
-
-        if let Some(match_id) = match_id.filter(|_| in_match && (due || manual)) {
-            {
-                let mut live = service.live.lock().await;
-                live.loading = true;
-                live.next_retry_s = None;
-                emit(&live);
-            }
-            let result = service.roster(&api, match_id, account_id, expected).await;
-            let mut live = service.live.lock().await;
-            if live.match_id == Some(match_id) {
-                live.loading = false;
-                live.attempts += 1;
-                let mut delay = retry_delay(live.attempts);
-                match result {
-                    Ok(roster) => {
-                        crate::log_line(format_args!(
-                            "[roster] attempt {}: {} players from {:?}{} ({} KiB in {} ms)",
-                            live.attempts,
-                            roster.players.len(),
-                            roster.source,
-                            if roster.complete { ", complete" } else { "" },
-                            roster.bytes_read / 1024,
-                            roster.elapsed_ms
-                        ));
-                        // A later, smaller answer must not replace a fuller one.
-                        let keep_old = live
-                            .roster
-                            .as_ref()
-                            .is_some_and(|old| old.players.len() > roster.players.len());
-                        if !keep_old {
-                            live.roster = Some(roster);
-                        }
-                        live.error = None;
-                    }
-                    Err(error) => {
-                        crate::log_line(format_args!(
-                            "[roster] attempt {}: {} ({:?})",
-                            live.attempts, error.message, error.status
-                        ));
-                        gave_up = error.message.starts_with(NEVER_STARTED);
-                        if let Some(wait) = error.retry_after_s {
-                            delay = delay.max(Duration::from_secs(wait));
-                        }
-                        live.error = Some(error);
-                    }
-                }
-                let complete = live.roster.as_ref().is_some_and(|r| is_complete(r, expected));
-                live.next_retry_s = (!complete && !gave_up && live.attempts < MAX_ATTEMPTS).then_some(delay.as_secs());
-                next_try = Instant::now() + delay;
-                emit(&live);
-            }
+        Round {
+            match_id,
+            account_id,
+            expected,
+            started,
+            complete: live.roster.as_ref().is_some_and(|r| is_complete(r, expected)),
+            attempts: live.attempts,
         }
-
-        tokio::time::sleep(Duration::from_secs(1)).await;
     }
+
+    /// The mod's roster from the HUD: free and early, so it is taken whenever it is there.
+    fn take_hud(&mut self, live: &mut LiveRoster, match_id: u64, account_id: Option<u64>, expected: usize, started: bool) {
+        if let Some(newer) = self.service.hud.lock().expect("lock").take() {
+            self.hud = Some(newer);
+        }
+        let Some((received, mut hud)) = self.hud.take() else { return };
+        if received + HUD_LEAD < self.match_since || hud.players.is_empty() {
+            return;
+        }
+        // The last match can still be on screen while the new one loads. Once this one runs, the
+        // same players mean a rematch.
+        let last_match = !started && accounts_of(&hud.players) == self.last_match_accounts;
+        if last_match || !hud.orient(account_id) {
+            self.hud = Some((received, hud));
+            return;
+        }
+        // A complete list (heroes and all, e.g. from the broadcast) is never replaced by the HUD's.
+        if live.roster.as_ref().is_some_and(|old| old.complete || fullness(&hud.players) < fullness(&old.players)) {
+            return;
+        }
+        let wanted = expected.max(hud.total);
+        let roster = Roster {
+            match_id,
+            source: RosterSource::Hud,
+            // Without heroes the broadcast is still asked; the HUD list shows meanwhile.
+            complete: hud.players.len() >= wanted && hud.players.iter().all(|p| p.hero_id != 0),
+            players: hud.players,
+            elapsed_ms: 0,
+            bytes_read: 0,
+        };
+        crate::log_line(format_args!(
+            "[roster] {} players from the HUD{}",
+            roster.players.len(),
+            if roster.complete { ", complete" } else { "" }
+        ));
+        self.service.keep(&roster);
+        if is_complete(&roster, expected) {
+            live.next_retry_s = None;
+        }
+        live.roster = Some(roster);
+        live.error = None;
+        (self.emit)(live);
+    }
+
+    async fn set_loading(&self) {
+        let mut live = self.service.live.lock().await;
+        live.loading = true;
+        live.next_retry_s = None;
+        (self.emit)(&live);
+    }
+
+    /// Takes the answer of an attempt; `None` means it was dropped because nobody needs it anymore.
+    async fn finish(&mut self, match_id: u64, expected: usize, result: Option<Result<Roster, ApiError>>) {
+        let mut live = self.service.live.lock().await;
+        if live.match_id != Some(match_id) {
+            return;
+        }
+        live.loading = false;
+        let Some(result) = result else {
+            crate::log_line(format_args!("[roster] attempt dropped: the list is complete or the match is over"));
+            (self.emit)(&live);
+            return;
+        };
+        live.attempts += 1;
+        let mut delay = retry_delay(live.attempts);
+        match result {
+            Ok(roster) => {
+                crate::log_line(format_args!(
+                    "[roster] attempt {}: {} players from {:?}{} ({} KiB in {} ms)",
+                    live.attempts,
+                    roster.players.len(),
+                    roster.source,
+                    if roster.complete { ", complete" } else { "" },
+                    roster.bytes_read / 1024,
+                    roster.elapsed_ms
+                ));
+                // A later, smaller answer must not replace a fuller one.
+                if live.roster.as_ref().is_none_or(|old| fullness(&roster.players) >= fullness(&old.players)) {
+                    live.roster = Some(roster);
+                }
+                live.error = None;
+            }
+            Err(error) => {
+                crate::log_line(format_args!("[roster] attempt {}: {} ({:?})", live.attempts, error.message, error.status));
+                self.gave_up = error.message.starts_with(NEVER_STARTED);
+                if let Some(wait) = error.retry_after_s {
+                    delay = delay.max(Duration::from_secs(wait));
+                }
+                live.error = Some(error);
+            }
+        }
+        let complete = live.roster.as_ref().is_some_and(|r| is_complete(r, expected));
+        live.next_retry_s = (!complete && !self.gave_up && live.attempts < MAX_ATTEMPTS).then_some(delay.as_secs());
+        self.next_try = Instant::now() + delay;
+        (self.emit)(&live);
+    }
+}
+
+/// More players first, then more known heroes.
+fn fullness(players: &[RosterPlayer]) -> (usize, usize) {
+    (players.len(), players.iter().filter(|p| p.hero_id != 0).count())
 }
 
 fn accounts_of(players: &[RosterPlayer]) -> Vec<u64> {
@@ -426,11 +549,10 @@ pub async fn from_live_broadcast(
         "{LIVE_QUERY_PATH}?match_id={match_id}&query={}",
         encode_query_value(ROSTER_SQL)
     );
-    let mut response = api
-        .request(&url)
-        .header(reqwest::header::ACCEPT, "text/event-stream")
-        .send()
+    let request = api.request(&url).header(reqwest::header::ACCEPT, "text/event-stream").send();
+    let mut response = tokio::time::timeout(timeout, request)
         .await
+        .map_err(|_| ApiError::new("deadlock-api.com did not answer the live query"))?
         .map_err(|error| ApiError::new(format!("network: {error}")))?;
 
     if !response.status().is_success() {
@@ -450,7 +572,7 @@ pub async fn from_live_broadcast(
         match tokio::time::timeout(remaining, response.chunk()).await {
             Ok(Ok(Some(chunk))) => {
                 bytes_read += chunk.len();
-                parser.push(&String::from_utf8_lossy(&chunk));
+                parser.push(&chunk);
                 if let Some(error) = parser.error.take() {
                     if error.status == Some(429) {
                         api.block(LIVE_QUERY_PATH, Duration::from_secs(LIVE_BUSY_WAIT_S)).await;
@@ -511,7 +633,8 @@ fn explain_server_error(error: ApiError) -> ApiError {
 /// Collects `data:` rows of the live query, keyed by controller entity, latest row wins.
 #[derive(Default)]
 pub struct SseRosterParser {
-    buffer: String,
+    /// The line the last chunk ended in. Bytes: a chunk can also end inside a character.
+    buffer: Vec<u8>,
     event: String,
     data: String,
     by_entity: BTreeMap<i64, RosterPlayer>,
@@ -521,11 +644,12 @@ pub struct SseRosterParser {
 }
 
 impl SseRosterParser {
-    pub fn push(&mut self, text: &str) {
-        self.buffer.push_str(text);
-        while let Some(pos) = self.buffer.find('\n') {
-            let line: String = self.buffer.drain(..=pos).collect();
-            let line = line.trim_end_matches(['\r', '\n']);
+    pub fn push(&mut self, chunk: impl AsRef<[u8]>) {
+        self.buffer.extend_from_slice(chunk.as_ref());
+        let mut lines = std::mem::take(&mut self.buffer);
+        let complete = lines.iter().rposition(|&b| b == b'\n').map_or(0, |pos| pos + 1);
+        self.buffer = lines.split_off(complete);
+        for line in String::from_utf8_lossy(&lines).lines() {
             if line.is_empty() {
                 self.dispatch();
             } else if let Some(value) = line.strip_prefix("event:") {
@@ -630,6 +754,72 @@ mod tests {
     }
 
     #[test]
+    fn keeps_names_whole_across_chunks() {
+        let row = "data: {\"entity_index\":1,\"m_steamID\":76561198000000001,\"m_iszPlayerName\":\"Zoë\",\"m_iTeamNum\":2,\"m_PlayerDataGlobal__m_nHeroID\":7}\r\n\r\n".as_bytes();
+        let cut = row.iter().position(|&b| b == 0xC3).unwrap() + 1;
+        let mut parser = SseRosterParser::default();
+        parser.push(&row[..cut]);
+        parser.push(&row[cut..]);
+        assert_eq!(parser.players()[0].name.as_deref(), Some("Zoë"));
+    }
+
+    /// A tracker in match `match_id` for account 11, and the service it feeds.
+    async fn tracker_in_match(match_id: u64, account: Option<u64>) -> (Arc<RosterService>, Tracker<impl Fn(&LiveRoster)>) {
+        let service = Arc::new(RosterService::default());
+        let mut state = GameState::new();
+        state.phase = GamePhase::InMatch;
+        state.match_id = Some(match_id);
+        state.local_account_id = account;
+        let tracker = Tracker {
+            service: service.clone(),
+            game: Arc::new(RwLock::new(state)),
+            emit: |_: &LiveRoster| {},
+            next_try: Instant::now(),
+            in_progress_since: None,
+            gave_up: false,
+            match_since: Instant::now(),
+            last_match_accounts: Vec::new(),
+            hud: None,
+        };
+        (service, tracker)
+    }
+
+    fn hud_line(first_account: u64) -> String {
+        let players: Vec<String> = (0..12).map(|i| format!("{}{}:{}", if i < 6 { 'a' } else { 'b' }, i + 1, first_account + i)).collect();
+        format!("[DeadlockStats] players 12/12: {}", players.join(" "))
+    }
+
+    #[tokio::test]
+    async fn keeps_the_hud_line_until_the_own_account_is_known() {
+        let (service, mut tracker) = tracker_in_match(1, None).await;
+        service.on_mod_line(&hud_line(11));
+        assert!(!tracker.round().await.complete);
+        tracker.game.write().await.local_account_id = Some(11);
+        assert!(tracker.round().await.complete, "the line is used once the sides are clear");
+    }
+
+    #[tokio::test]
+    async fn tells_a_rematch_from_the_last_match_still_on_screen() {
+        let (service, mut tracker) = tracker_in_match(1, Some(11)).await;
+        service.on_mod_line(&hud_line(11));
+        assert!(tracker.round().await.complete);
+        tracker.game.write().await.match_id = Some(2);
+        service.on_mod_line(&hud_line(11));
+        assert!(!tracker.round().await.complete, "could still be the last match");
+        tracker.in_progress_since = Instant::now().checked_sub(FIRST_TRY_AFTER_START);
+        assert!(tracker.round().await.complete, "the same players once the match runs");
+    }
+
+    #[tokio::test]
+    async fn drops_a_hud_line_from_long_before_the_match() {
+        let (service, mut tracker) = tracker_in_match(1, Some(11)).await;
+        let old = Instant::now().checked_sub(Duration::from_secs(60)).unwrap();
+        *service.hud.lock().unwrap() = Some((old, parse_hud_line(&hud_line(11)).unwrap()));
+        assert!(!tracker.round().await.complete);
+        assert!(tracker.hud.is_none());
+    }
+
+    #[test]
     fn surfaces_error_events() {
         let mut parser = SseRosterParser::default();
         parser.push("event: error\ndata: {\"status\":400,\"error\":\"bad query\"}\n\n");
@@ -657,6 +847,7 @@ mod tests {
         assert!(parser.error.is_none());
         assert_eq!(parser.status.as_deref(), Some("Broadcast relay not ready yet (attempt 2), retrying..."));
     }
+
     #[test]
     fn explains_a_broadcast_valve_never_started() {
         let mut parser = SseRosterParser::default();
@@ -666,7 +857,6 @@ mod tests {
         let busy = ApiError { status: Some(429), message: "Too many live queries".into(), retry_after_s: Some(60) };
         assert_eq!(explain_server_error(busy).message, "Too many live queries");
     }
-
 
     #[test]
     fn parses_the_hud_players_line() {
@@ -679,6 +869,18 @@ mod tests {
         assert_eq!(parse_hud_line("[DeadlockStats] players 0/12: ").unwrap().players.len(), 0);
         assert!(parse_hud_line("[DeadlockStats] players 1/12: x1:2").is_none(), "unknown team marker");
         assert!(parse_hud_line("[DeadlockStats] enemies 6/6: Haze").is_none());
+    }
+
+    #[test]
+    fn orients_the_games_own_teams() {
+        let mut hud = parse_hud_line("[DeadlockStats] players 4/12: a0:11 a0:12 b5:21 b0:22").unwrap();
+        assert!(hud.raw_teams);
+        assert!(!hud.orient(Some(99)), "without the local player the sides stay unknown");
+        assert!(!hud.orient(None));
+        assert!(hud.orient(Some(22)));
+        let team_of = |id: u64| hud.players.iter().find(|p| p.account_id == id).unwrap().team;
+        assert_eq!((team_of(21), team_of(22), team_of(11), team_of(12)), (0, 0, 1, 1));
+        assert!(hud.orient(Some(1)), "already oriented");
     }
 
     #[test]

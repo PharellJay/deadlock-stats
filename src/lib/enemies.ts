@@ -2,7 +2,7 @@ import { useMemo, useRef } from "react";
 import type { GameState } from "./api";
 import { heroByName, useHeroes } from "./assets";
 import { useLiveRoster, useModTeam } from "./live";
-import { rosterTeams } from "../pages/RosterView";
+import { rosterTeams } from "./roster";
 
 export type MatchTeams = {
   enemies: number[];

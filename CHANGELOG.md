@@ -8,6 +8,8 @@
 
 ### New
 
+- **Players straight from the game:** the build loader (v16) reads the account ids and heroes of both teams from the game's own HUD as the match starts, so the player list no longer depends on Valve starting the live broadcast (it failed for about one match in four in our measurement). The broadcast is only asked when something is missing. Player names are compared inside the game to match heroes to accounts, and never logged.
+- **Overlay hotkeys in view:** the overlay lists its hotkeys below the title bar, folded or not, or says where to set them.
 - **Less data over the network:** answers from deadlock-api.com now arrive compressed. The heaviest one, a hero's ability order loaded at every match start, shrinks from about 4 MB to 0.6 MB.
 - **A log file with times:** the app writes what it does (for example every attempt to load the player list) with the time to `logs/deadlock-stats.log` in its own folder, so a failure in a match can be looked at afterwards. The build loader's own notes (its version, failed loads) go there too, because Deadlock empties its console.log every time it starts. It never leaves your computer.
 - **Overall, Ranked, Normal or Street Brawl:** the profile filters matches, tiles, form, heroes and teammates by game mode with one click. Overall puts everything together.
@@ -62,6 +64,13 @@
 
 ### Fixed
 
+- **The player list from the game is used at once:** while the app waited for Valve's live broadcast (up to 80 seconds), it did not look at the list the build loader had already read. It now takes that list right away and then drops the request for the broadcast. A list that arrives before the app knows the match or your account is kept instead of lost, a rematch with the same players is recognised, and an error of one source no longer stops the next one.
+- **Players whose hero is not known yet** were marked "New on hero", counted as known enemies and used for counter items. They now simply show without a hero until it is known.
+- **Steam in another folder:** Deadlock Stats asks Windows where Steam is installed, so Deadlock is found outside of Program Files too.
+- **Settings could be lost** when two changes were saved at the same moment, for example the overlay's position and a hotkey. Settings and matches are now written one at a time and never halfway.
+- **Smaller fixes:** the overlay shows a changed hotkey right away; a failed installation of an update no longer reads "Could not check for updates"; the build loader's state follows a new game folder; refreshing the profile while offline no longer uses up the waiting time; player and hero names in other scripts stay whole.
+- **The build loader costs the game far less:** it searched the whole HUD many times per second for the entire match. It now keeps what it found and leaves the shop alone once the build is loaded (v17; about 80 times fewer panels visited in a simulated HUD).
+- **Restarting Deadlock during a match:** the enemy team was taken for the last match's and ignored, so the build could come minutes late. The app now recognises the same match.
 - **Live player list stayed empty for whole matches:** Statlock asked for the match's broadcast as soon as the lobby was created, before the game had started. The API keeps that first broadcast address for an hour, and one taken that early never started. Statlock now waits until the game runs (30 seconds after it starts), and Live says so when Valve's broadcast is not ready yet.
 - **Live player list stayed empty:** when the API's live broadcast was busy it reported "too many live queries" inside the stream, and Statlock read that as a match without players. It now shows the reason, waits a minute before the next try, and says when it has stopped trying. Load now tries again at any time.
 - **Live player list stopped at 8 players:** while players load into a match, the log can count few enough of them to look like Street Brawl, and the roster counted as complete at 8. It is now checked again once the match shows its real size, and Statlock loads the missing players.

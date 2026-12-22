@@ -11,7 +11,7 @@ const FIXTURE: &str = include_str!("fixtures/console_session.log");
 fn follower_until(marker: &str) -> LogFollower {
     let mut follower = LogFollower::new();
     for line in FIXTURE.lines() {
-        follower.feed_text(&format!("{line}\n"));
+        follower.feed(format!("{line}\n").as_bytes());
         if line.contains(marker) {
             return follower;
         }
@@ -47,7 +47,7 @@ fn session_walks_through_every_phase() {
     assert_eq!(f.take_ended().map(|e| e.match_id), Some(81_374_442));
 
     let mut f = LogFollower::new();
-    f.feed_text(FIXTURE);
+    f.feed(FIXTURE.as_bytes());
     assert_eq!(f.state.phase, GamePhase::Hideout);
 }
 

@@ -193,8 +193,6 @@ impl LogParser {
                 ) {
                     self.begin_match(state);
                 }
-                if state.phase == GamePhase::InQueue {
-                        }
             }
         } else if let Some(caps) = p.loaded_hero.captures(line) {
             let is_hideout = matches!(state.phase, GamePhase::Hideout | GamePhase::PartyHideout);

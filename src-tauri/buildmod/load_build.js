@@ -19,12 +19,14 @@
 //   "[DeadlockStats] enemies 6/6: Abrams, Haze, ..." (hero names only, never player names), so
 //   Deadlock Stats can add counter items before the first purchase. A shop that opens before the
 //   build is ready waits up to AUTO_WAIT_S and says so next to the button.
+// - Both teams' players: account ids and heroes from the HUD, logged as
+//   "[DeadlockStats] players ..." (see watchPlayers), so the player list needs no broadcast.
 // - Every step is logged to console.log as "[DeadlockStats] ...".
 (function () {
 "use strict";
 
 var TAG = "[DeadlockStats]";
-var VERSION = "15-probe";
+var VERSION = "19";
 var AUTO = true;
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -43,8 +45,35 @@ function root() {
     return p;
 }
 
-// The game rebuilds the shop while a build is edited, so the panel is looked up every time.
+// The HUD has 40,000 to 50,000 panels, and a search from the root visits them. Panels are
+// therefore kept once found: looked up again when they are gone, every FIND_AGAIN_MS in case the
+// game built a second one, and at most once per second while there is none.
+var FIND_AGAIN_MS = 30000;
+var found = {};
+
+function hudPanel(id) {
+    var f = found[id];
+    var now = Date.now();
+    if (f && f.panel && f.panel.IsValid() && now - f.at < FIND_AGAIN_MS) return f.panel;
+    if (f && !f.panel && now - f.at < 1000) return null;
+    var panel = root().FindChildTraverse(id) || null;
+    found[id] = { panel: panel, at: now };
+    return panel;
+}
+
+// The shop's build panel. The game rebuilds the shop while a build is edited, so while a load
+// runs it is looked up every time; otherwise a found one is kept for a second.
+var shopKept = null;
+var shopAt = 0;
+
 function shop() {
+    if (!busy() && shopKept && shopKept.IsValid() && Date.now() - shopAt < 1000) return shopKept;
+    shopKept = findShop();
+    shopAt = Date.now();
+    return shopKept;
+}
+
+function findShop() {
     var list = [];
     try { list = root().FindChildrenWithClassTraverse("shopModsBuild"); } catch (e) { msg("shop lookup failed: " + e); }
     var fallback = null;
@@ -114,10 +143,17 @@ function waitFor(test, seconds, next) {
 // ---------------------------------------------------------------- match clock
 
 // Seconds on the match clock (TopBar GameTime, "m:ss" or "-m:ss"), null outside a match.
+var clockLabel = null;
+var clockAt = 0;
+
 function gameSeconds() {
     try {
-        var bar = root().FindChildTraverse("TopBar");
-        var lbl = bar && bar.FindChildTraverse("GameTime");
+        if (!clockLabel || !clockLabel.IsValid() || Date.now() - clockAt > FIND_AGAIN_MS) {
+            var bar = hudPanel("TopBar");
+            clockLabel = bar && bar.FindChildTraverse("GameTime");
+            clockAt = Date.now();
+        }
+        var lbl = clockLabel;
         var m = lbl && /^\s*(-?)(\d+):(\d{2})\s*$/.exec(String(lbl.text || ""));
         if (!m) return null;
         var s = parseInt(m[2], 10) * 60 + parseInt(m[3], 10);
@@ -145,6 +181,10 @@ function watchClock() {
         shared("epoch", (Number(shared("epoch")) || 0) + 1);
         shared("loaded_match", 0);
         lastTeam = "";
+        lastPlayers = "";
+        teamDone = false;
+        playersDone = false;
+        playersNoted = false;
         shared("auto_match", 0);
         shared("auto_fails", 0);
         shared("auto_try", 0);
@@ -372,7 +412,7 @@ function load(why, seconds) {
 
     // The build request and the build list run at the same time; edit once both are done.
     var got = null;
-    var found;
+    var own;                          // see tidy: true, false or null
     var left = 2;
     function both() {
         if (--left > 0) return;
@@ -380,16 +420,16 @@ function load(why, seconds) {
         if (shopStays && !shopStays()) { finish(false, "the shop was closed"); return; }
         msg("build from " + got.source);
         if (editing()) { pasteAndSave(isOwnBuild(selectedName())); return; }
-        if (found === null) { finish(false, "the Deadlock Stats build could not be selected"); return; }
-        edit(found);
+        if (own === null) { finish(false, "the Deadlock Stats build could not be selected"); return; }
+        edit(own);
     }
-    requestBuild(why, seconds || WANT_WAIT_S, function (ok, source) { got = { ok: ok, source: source }; both(); }, shopStays);
+    requestBuild(why, seconds, function (ok, source) { got = { ok: ok, source: source }; both(); }, shopStays);
     if (editing() || isOwnBuild(selectedName())) {
         // Already on the Deadlock Stats build: no need for the list.
-        found = isOwnBuild(selectedName());
+        own = isOwnBuild(selectedName());
         both();
     } else {
-        tidy(function (f) { found = f; both(); });
+        tidy(function (state) { own = state; both(); });
     }
 }
 
@@ -439,6 +479,7 @@ function status(text) {
 
 var lastTeam = "";
 var lastTeamAt = 0;
+var teamDone = false;                 // every enemy hero is known
 
 // The hero name of one player in the top bar: the last label of the panel below
 // PlayerNameNWContainer (the label before it holds the player's name, which is never read).
@@ -462,34 +503,38 @@ function heroOf(player) {
     return "";
 }
 
+// The lists of players in the top bar, one per team.
+function teamHolders() {
+    var bar = hudPanel("TopBar");
+    return ["TeamFriendly", "TeamEnemy"].map(function (id) {
+        var team = bar && bar.FindChildTraverse(id);
+        return team && team.FindChildTraverse("PlayersContainer");
+    }).filter(Boolean);
+}
+
+function shownPlayers(holder) {
+    var list = [];
+    for (var i = 0; i < holder.GetChildCount(); i++) if (holder.GetChild(i).visible) list.push(holder.GetChild(i));
+    return list;
+}
+
 // Logs the enemy team's heroes when they change. The team whose top bar list holds the
 // LocalPlayer entry is the player's own; its side (TeamFriendly or TeamEnemy) varies.
 function watchTeam() {
-    var bar = root().FindChildTraverse("TopBar");
-    if (!bar) return;
-    var lists = [];
-    ["TeamFriendly", "TeamEnemy"].forEach(function (id) {
-        var team = bar.FindChildTraverse(id);
-        var holder = team && team.FindChildTraverse("PlayersContainer");
-        if (holder) lists.push(holder);
-    });
+    var lists = teamHolders();
     if (lists.length !== 2) return;
     var mine = -1;
     lists.forEach(function (holder, i) {
         try { if (holder.FindChildrenWithClassTraverse("LocalPlayer").length) mine = i; } catch (e) { /* */ }
     });
     if (mine < 0) return;
-    var enemy = lists[1 - mine];
-    var heroes = [];
-    var total = 0;
-    for (var i = 0; i < enemy.GetChildCount(); i++) {
-        var player = enemy.GetChild(i);
-        if (!player.visible) continue;
-        total++;
-        var hero = heroOf(player);
-        if (hero) heroes.push(hero);
-    }
+    var enemies = shownPlayers(lists[1 - mine]);
+    var total = enemies.length;
     if (!total) return;
+    var heroes = enemies.map(heroOf).filter(Boolean);
+    // The top bar reorders its players all the time; sorted, only a real change is a new line.
+    heroes.sort();
+    teamDone = heroes.length === total && total >= 4;
     var line = "enemies " + heroes.length + "/" + total + ": " + heroes.join(", ");
     if (line === lastTeam && Date.now() - lastTeamAt < TEAM_LOG_S * 1000) return;
     lastTeam = line;
@@ -497,16 +542,20 @@ function watchTeam() {
     msg(line);
 }
 
-// ---------------------------------------------------------------- probe: player ids (temporary)
-// v14 found only the local player's and the party's account ids in the HUD, but ran just before
-// the scoreboard was ever opened. v15 searches at 1, 3 and 10 minutes of game time and while the
-// scoreboard is on screen, on every panel with an id-like property. Account ids are logged as
-// labels (A1, A2, ...) and their last three digits only; never a player name.
-
-var ID_KEYS = ["accountid", "accountID", "account_id", "steamid", "steamID", "xuid", "playerid", "player_id"];
+// ---------------------------------------------------------------- players
+// Two places in the HUD know half of it each:
+// - The ranked summary (CitadelHudRankedPlayerSummary#RankedPlayerSummary) lists both teams,
+//   Team1Players and Team2Players, with readable `accountid` properties (found by the v13-v15
+//   probes), but without heroes.
+// - The top bar holds a CitadelHeroBadge with a readable `heroid` per player (learned from the
+//   GameBanana mod "Match Intro" by atrupb; no code taken), but no account ids.
+// Both show the player's name, so the names join them. They are compared here and nowhere else:
+// a name is never logged or passed on. Two players with the same name stay without a hero.
+// Logged as "[DeadlockStats] players 12/12: a<hero>:<account> b<hero>:<account> ...", a for
+// Team1, b for Team2, hero 0 if unknown; Deadlock Stats works out which team is the player's.
 
 function walk(panel, depth, visit, limit) {
-    if (!panel || depth > (limit || 30)) return;
+    if (!panel || depth > limit) return;
     visit(panel, depth);
     for (var i = 0; i < panel.GetChildCount(); i++) walk(panel.GetChild(i), depth + 1, visit, limit);
 }
@@ -518,124 +567,94 @@ function numProp(panel, key) {
     return isFinite(n) && n > 0 ? n : 0;
 }
 
-function tagOf(panel) {
-    return (panel.paneltype || "?") + "#" + (panel.id || "");
+// A player name as a key for comparing; "" for an empty label or one not filled in yet.
+function nameKey(text) {
+    var name = String(text || "").trim().toLowerCase();
+    return /^[#{]/.test(name) ? "" : name;
 }
 
-// Hero ids below a panel, distinct; stops at the second one, which is all the caller needs.
-function heroesBelow(panel) {
-    var ids = [];
-    (function down(d, depth) {
-        if (!d || depth > 10 || ids.length > 1) return;
-        var h = numProp(d, "heroid") || numProp(d, "heroID") || numProp(d, "hero_id");
-        if (h && ids.indexOf(h) < 0) ids.push(h);
-        for (var i = 0; i < d.GetChildCount() && ids.length < 2; i++) down(d.GetChild(i), depth + 1);
-    })(panel, 0);
-    return ids;
+// The first name in the labels at or below a panel.
+function nameBelow(panel) {
+    var name = "";
+    walk(panel, 0, function (d) { if (!name && d.text) name = nameKey(d.text); }, 4);
+    return name;
 }
 
-// Ids of the panel and its ancestors that hint at a team or the scoreboard.
-function teamHint(panel) {
-    var hints = [];
-    for (var p = panel, i = 0; p && i < 14; p = p.GetParent(), i++) {
-        var id = p.id || "";
-        if (/team|friend|enemy|ally|amber|sapphire|score/i.test(id)) hints.push(id + "@" + i);
-    }
-    return hints.join(",");
-}
-
-// Panels whose id says "scoreboard", found by a full walk and kept until they go away.
-var boards = [];
-var boardsAt = 0;
-
-function findBoards() {
-    boards = [];
-    walk(root(), 0, function (d) { if (/scoreboard/i.test(d.id || "")) boards.push(d); });
-    boardsAt = Date.now();
-}
-
-function boardOpen() {
-    boards = boards.filter(function (b) { return b.IsValid(); });
-    if (!boards.length && Date.now() - boardsAt > 30000) findBoards();
-    for (var i = 0; i < boards.length; i++) {
-        var shown = true;
-        for (var p = boards[i]; p; p = p.GetParent()) if (!p.visible) { shown = false; break; }
-        if (shown) return boards[i];
-    }
-    return null;
-}
-
-var labels = {};
-var labelCount = 0;
-
-function probePlayers(why) {
-    var hits = 0;
-    var lines = 0;
-    var seen = {};
-    var panels = 0;
-    walk(root(), 0, function (d) {
-        panels++;
-        for (var k = 0; k < ID_KEYS.length; k++) {
-            var acct = numProp(d, ID_KEYS[k]);
-            if (!acct) continue;
-            var key = String(acct);
-            if (!labels[key]) labels[key] = "A" + (++labelCount);
-            hits++;
-            if (seen[key + ID_KEYS[k]]) continue;
-            seen[key + ID_KEYS[k]] = true;
-            var hero = 0;
-            for (var p = d.GetParent(), i = 1; p && i <= 8; p = p.GetParent(), i++) {
-                var ids = heroesBelow(p);
-                if (ids.length === 1) { hero = ids[0]; break; }
-                if (ids.length > 1) break;
-            }
-            var path = [];
-            for (var q = d.GetParent(), j = 0; q && j < 7; q = q.GetParent(), j++) path.push(tagOf(q));
-            if (lines++ < 80) {
-                msg("probe " + why + " id " + labels[key] + " ..." + key.slice(-3) + " key=" + ID_KEYS[k] +
-                    " on=" + tagOf(d) + " vis=" + d.visible + " hero=" + hero +
-                    " team=[" + teamHint(d) + "] path=" + path.join("<"));
-            }
-        }
+// { name key: hero id } of the top bar's players; 0 for a name that is there twice.
+function topBarHeroes(players) {
+    var heroes = {};
+    players.forEach(function (player) {
+        var labels = player.FindChildrenWithClassTraverse("PlayerName");
+        var name = "";
+        for (var i = 0; i < labels.length && !name; i++) name = nameKey(labels[i].text);
+        if (!name) return;
+        var hero = 0;
+        walk(player, 0, function (d) {
+            if (!hero && d.paneltype === "CitadelHeroBadge") hero = numProp(d, "heroid");
+        }, 12);
+        heroes["n:" + name] = ("n:" + name) in heroes ? 0 : hero;
     });
-    var distinct = Object.keys(seen).map(function (s) { return s.replace(/\D+$/, ""); })
-        .filter(function (v, i, a) { return a.indexOf(v) === i; }).length;
-    msg("probe " + why + " clock=" + gameSeconds() + " panels=" + panels + " hits=" + hits +
-        " distinct=" + distinct + " labels so far=" + labelCount);
+    return heroes;
 }
 
-// What the scoreboard is made of: panel types below it and how many there are (no text).
-function describeBoard(board) {
-    var types = {};
-    var n = 0;
-    walk(board, 0, function (d) { n++; types[d.paneltype || "?"] = (types[d.paneltype || "?"] || 0) + 1; });
-    var top = Object.keys(types).sort(function (a, b) { return types[b] - types[a]; }).slice(0, 15)
-        .map(function (t) { return t + ":" + types[t]; });
-    msg("probe board " + tagOf(board) + " panels=" + n + " types=" + top.join(","));
+// [{ hero, account, named }] of one team list.
+function teamPlayers(team, heroes) {
+    var rows = [];
+    var at = {};
+    walk(team, 0, function (d) {
+        if (!/UserName|AvatarImage/.test(d.paneltype || "")) return;
+        var account = numProp(d, "accountid");
+        if (!account) return;
+        var row = at[account];
+        if (!row) rows.push(row = at[account] = { hero: 0, account: account, named: false });
+        if (row.named || !/UserName/.test(d.paneltype)) return;
+        var name = nameBelow(d);
+        row.named = !!name;
+        row.hero = heroes["n:" + name] || 0;
+    }, 10);
+    // A team has every hero once; the same one twice means a wrong match.
+    var all = rows.map(function (r) { return r.hero; });
+    rows.forEach(function (r) { if (all.indexOf(r.hero) !== all.lastIndexOf(r.hero)) r.hero = 0; });
+    return rows;
 }
 
-var probeTimes = [60, 180, 600];       // game seconds
-var probeDone = {};
-var boardRuns = 0;
-var boardAt = 0;
+var lastPlayers = "";
+var lastPlayersAt = 0;
+var playersDone = false;              // every player of the match is known
+var playersNoted = false;
 
-function probeTick() {
+function watchPlayers() {
     var clock = gameSeconds();
     if (clock === null) return;
-    for (var i = 0; i < probeTimes.length; i++) {
-        var t = probeTimes[i];
-        if (!probeDone[t] && clock >= t && clock < t + 60) {
-            probeDone[t] = true;
-            probePlayers("t" + t);
-        }
+    var summary = hudPanel("RankedPlayerSummary");
+    var t1 = summary && summary.FindChildTraverse("Team1Players");
+    var t2 = summary && summary.FindChildTraverse("Team2Players");
+    if (!t1 || !t2) return;
+    var shown = [].concat.apply([], teamHolders().map(shownPlayers));    // both teams
+    var heroes = topBarHeroes(shown);
+    var a = teamPlayers(t1, heroes);
+    var b = teamPlayers(t2, heroes);
+    var tokens = a.map(function (p) { return "a" + p.hero + ":" + p.account; })
+        .concat(b.map(function (p) { return "b" + p.hero + ":" + p.account; }));
+    if (!tokens.length) return;
+    var both = a.concat(b);
+    var withHero = both.filter(function (p) { return p.hero; }).length;
+    var total = Math.max(shown.length, tokens.length);
+    var everyone = total >= 8 && tokens.length >= total;
+    // Heroes that are still missing after two minutes will not come any more.
+    playersDone = everyone && (withHero === total || clock > 120);
+    if (!playersNoted && everyone && (withHero === total || clock > 20)) {
+        playersNoted = true;
+        // Counts only, for the app's log file: how well the two places could be joined.
+        msg("probe players " + a.length + "+" + b.length + "/" + total + " heroes " + withHero +
+            " names " + both.filter(function (p) { return p.named; }).length +
+            " topbar " + Object.keys(heroes).length + " clock=" + clock);
     }
-    var board = boardOpen();
-    if (board && boardRuns < 3 && Date.now() - boardAt > 20000) {
-        boardRuns++;
-        boardAt = Date.now();
-        describeBoard(board);
-        probePlayers("board" + boardRuns);
-    }
+    var line = "players " + tokens.length + "/" + total + ": " + tokens.join(" ");
+    if (line === lastPlayers && Date.now() - lastPlayersAt < 60000) return;
+    lastPlayers = line;
+    lastPlayersAt = Date.now();
+    msg(line);
 }
 
 // Is the shop on screen? true / false, or null when the game shows no sign either way.
@@ -663,23 +682,55 @@ function autoDue() {
     return Date.now() - (Number(shared("auto_try")) || 0) >= wait * 1000;
 }
 
-var teamTick = 0;
+// How often each reader runs. Once complete, the lists are only checked now and then: the first
+// minutes more often, because the HUD can still show the previous match when a new one starts.
+function readEvery(done) {
+    if (!done) return 1000;
+    var clock = gameSeconds();
+    return clock === null || clock < 180 ? 5000 : 30000;
+}
+
+var teamReadAt = 0;
+var playersReadAt = 0;
+
+function tick() {
+    watchClock();
+    var now = Date.now();
+    if (now - teamReadAt >= readEvery(teamDone)) {
+        teamReadAt = now;
+        try { watchTeam(); } catch (e) { msg("reading the team failed: " + e); }
+    } else if (now - playersReadAt >= readEvery(playersDone)) {
+        // Not in the same tick as the team, so no single frame carries both.
+        playersReadAt = now;
+        try { watchPlayers(); } catch (e) { msg("reading the players failed: " + e); }
+    }
+    // The shop is only looked at while a build still has to be loaded for this match.
+    if (!AUTO || busy() || !autoDue()) return;
+    var shown = shopOpen();
+    if (shown === false || !selectedName() || editing()) return;
+    shared("auto_try", Date.now());
+    shared("auto_fails", (Number(shared("auto_fails")) || 0) + 1);
+    msg("auto: shop open=" + shown + " clock=" + gameSeconds());
+    load("auto", AUTO_WAIT_S);
+}
+
+// What the script costs the game, for the app's log file: every PERF_EVERY_MS the total and the
+// longest tick in ms (a frame at 144 Hz has 7).
+var PERF_EVERY_MS = 180000;
+var perf = { since: Date.now(), ticks: 0, total: 0, max: 0, slow: 0 };
 
 function autoLoop() {
     if (!start.IsValid()) return;
-    watchClock();
-    if (++teamTick >= 10) {
-        teamTick = 0;
-        try { watchTeam(); } catch (e) { msg("reading the team failed: " + e); }
-        try { probeTick(); } catch (e) { msg("probe failed: " + e); }
-    }
-    var shown = shopOpen();
-    var open = shown !== false && !!selectedName() && !editing();
-    if (AUTO && open && !busy() && autoDue()) {
-        shared("auto_try", Date.now());
-        shared("auto_fails", (Number(shared("auto_fails")) || 0) + 1);
-        msg("auto: shop open=" + shown + " clock=" + gameSeconds());
-        load("auto", AUTO_WAIT_S);
+    var began = Date.now();
+    try { tick(); } catch (e) { msg("tick failed: " + e); }
+    var took = Date.now() - began;
+    perf.ticks++;
+    perf.total += took;
+    if (took > perf.max) perf.max = took;
+    if (took >= 4) perf.slow++;
+    if (began - perf.since >= PERF_EVERY_MS) {
+        msg("probe cost ticks=" + perf.ticks + " total=" + perf.total + "ms max=" + perf.max + "ms over4ms=" + perf.slow);
+        perf = { since: began, ticks: 0, total: 0, max: 0, slow: 0 };
     }
     $.Schedule(AUTO_TICK_S, autoLoop);
 }

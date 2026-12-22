@@ -142,10 +142,13 @@ async fn refresh_profile(state: State<'_, AppState>, account_id: u32) -> Result<
         api.get_json_fresh(&heroes, &heroes),
         api.get_json_fresh(&mates, &mates),
     );
-    a?;
-    b?;
-    c?;
-    d?;
+    if let Some(error) = [&a, &b, &c, &d].into_iter().find_map(|r| r.as_ref().err()) {
+        // Offline: nothing was asked of Steam, so the next try need not wait.
+        if [&a, &b, &c, &d].into_iter().all(|r| r.as_ref().is_err_and(|e| e.status.is_none())) {
+            *state.last_profile_refresh.lock().await = None;
+        }
+        return Err(error.clone());
+    }
 
     let history = format!("/v1/players/{account_id}/match-history");
     let wait = {
@@ -160,7 +163,12 @@ async fn refresh_profile(state: State<'_, AppState>, account_id: u32) -> Result<
     };
     let synced = wait.is_none();
     let fetch = if synced { format!("{history}?force_refetch=true") } else { history.clone() };
-    state.api.get_json_fresh(&fetch, &history).await?;
+    if let Err(error) = state.api.get_json_fresh(&fetch, &history).await {
+        if synced && error.status.is_none() {
+            *state.last_force_refetch.lock().await = None;
+        }
+        return Err(error);
+    }
     Ok(ProfileRefresh {
         history_synced: synced,
         history_wait_min: wait.map(|w| w.as_secs().div_ceil(60)),
@@ -306,6 +314,8 @@ async fn set_hotkey(app: AppHandle, state: State<'_, AppState>, which: String, c
     })?;
     let status = register_hotkeys(&app, &state.hotkeys, state.auto_overlay.clone(), &stored);
     *state.hotkey_status.lock().expect("lock") = status;
+    // An open overlay shows the hotkeys in its title bar.
+    let _ = app.emit("hotkeys-changed", ());
     Ok(settings_view(&state))
 }
 
@@ -408,6 +418,7 @@ async fn set_game_path(state: State<'_, AppState>, path: Option<String>) -> Resu
     }
     let new_settings = settings::update(&state.config_dir, |s| s.game_path = path)?;
     *state.game_path.write().await = settings::effective_game_path(&new_settings);
+    refresh_build_mod(&state).await;
     Ok(settings_view(&state))
 }
 
@@ -491,7 +502,7 @@ pub fn run() {
                 move |state| {
                     let _ = handle.emit("game-state", state);
                     let in_match = state.in_match();
-                    state_autoload.set_in_match(in_match);
+                    state_autoload.set_in_match(in_match, state.match_id);
                     state_overlay.on_game_state(&handle, in_match);
                     if !in_match && state_autoload.on_match_over() {
                         let _ = handle.emit("mod-team", autoload::ModTeam::default());

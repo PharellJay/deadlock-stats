@@ -205,7 +205,7 @@ function PickRow({
   return (
     <tr className="clickable" onClick={onOpen}>
       <td>
-        <button type="button" className="link inline strong" onClick={onOpen}>
+        <button type="button" className="link inline strong">
           <HeroIcon hero={hero} size={30} />
           {hero?.name ?? pick.heroId}
         </button>

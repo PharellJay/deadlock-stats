@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,11 +70,22 @@ pub fn load(config_dir: &Path) -> Settings {
 pub fn save(config_dir: &Path, settings: &Settings) -> std::io::Result<()> {
     std::fs::create_dir_all(config_dir)?;
     let text = serde_json::to_string_pretty(settings).map_err(std::io::Error::other)?;
-    std::fs::write(config_dir.join("settings.json"), text)
+    replace_file(&config_dir.join("settings.json"), text.as_bytes())
+}
+
+/// Writes a file beside the old one and then swaps them, so a reader (or a crash halfway) never
+/// sees an empty or half-written file.
+pub fn replace_file(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    let temp = path.with_extension("tmp");
+    std::fs::write(&temp, content)?;
+    std::fs::rename(&temp, path)
 }
 
 /// Loads the settings, changes them with `change` and saves them. Returns what was saved.
+/// One change at a time: the overlay saves its position while Settings may save something else.
 pub fn update(config_dir: &Path, change: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut settings = load(config_dir);
     change(&mut settings);
     save(config_dir, &settings).map_err(|e| e.to_string())?;
@@ -88,4 +100,23 @@ pub fn effective_game_path(settings: &Settings) -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|path| crate::steam::is_game_dir(path))
         .or_else(crate::steam::detect_game_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changes_at_the_same_time_do_not_undo_each_other() {
+        let dir = std::env::temp_dir().join(format!("deadlock-stats-settings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::thread::scope(|scope| {
+            scope.spawn(|| (0..50).for_each(|i| drop(update(&dir, |s| s.overlay_position = Some((f64::from(i), 0.0))).unwrap())));
+            scope.spawn(|| (0..50).for_each(|i| drop(update(&dir, |s| s.hotkey_overlay = Some(format!("F{i}"))).unwrap())));
+        });
+        let saved = load(&dir);
+        assert_eq!(saved.overlay_position, Some((49.0, 0.0)));
+        assert_eq!(saved.hotkey_overlay.as_deref(), Some("F49"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

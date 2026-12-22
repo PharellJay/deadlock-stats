@@ -136,12 +136,10 @@ impl ApiClient {
         let lock = self.in_flight.lock().await.entry(path_and_query.to_string()).or_default().clone();
         let _same_path = lock.lock().await;
         // Another caller may have filled the cache, or got the path blocked, meanwhile.
-        if let Some(body) = self.cached(path_and_query).await {
-            return Ok(body);
-        }
-        self.check_blocked(path_and_query).await?;
-        let _permit = self.uncached.acquire().await.map_err(|_| ApiError::new("client closed"))?;
-        let result = self.fetch_and_store(path_and_query, path_and_query).await;
+        let result = match self.cached(path_and_query).await {
+            Some(body) => Ok(body),
+            None => self.get_json_fresh(path_and_query, path_and_query).await,
+        };
         self.in_flight.lock().await.remove(path_and_query);
         result
     }

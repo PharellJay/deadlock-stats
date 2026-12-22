@@ -84,7 +84,7 @@ impl LocalMatches {
         }
         match serde_json::to_string_pretty(matches) {
             Ok(text) => {
-                if let Err(error) = std::fs::write(&self.path, text) {
+                if let Err(error) = crate::settings::replace_file(&self.path, text.as_bytes()) {
                     crate::log_line(format_args!("[matches] saving {}: {error}", self.path.display()));
                 }
             }
