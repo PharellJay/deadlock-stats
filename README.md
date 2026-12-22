@@ -9,7 +9,7 @@ A desktop app for Deadlock in the style of Blitz.gg, Porofessor or MetaTFT, **wi
 
 - **No account, no backend.** There is nothing to sign up for, and no Deadlock Stats server that could collect anything.
 - **No telemetry.** Deadlock Stats does not count clicks, does not report crashes and does not phone home. The only automatic requests go to deadlock-api.com (public match data) and to this repository's GitHub releases (is there a new version?).
-- **Your data stays local.** Settings, the matches found in your `console.log`, cached match details and backups of the few game and Steam files Deadlock Stats changes on your click all live in the app's own folder on your computer.
+- **Your data stays local.** Settings, the matches found in your `console.log`, cached match details, the app's own log file and backups of the few game and Steam files Deadlock Stats changes on your click all live in the app's own folder on your computer.
 - **No secrets stored.** An optional API key is read from an environment variable and never written to disk. Steam's `localconfig.vdf`, which holds login tickets, is only read for the launch options and never sent anywhere.
 - **Nothing about other players is shared.** Deadlock Stats shows what the public API shows, keeps it only in its local cache, and never rates, tags or reports other players.
 - **Open source.** Every line is in this repository, so all of the above can be checked.

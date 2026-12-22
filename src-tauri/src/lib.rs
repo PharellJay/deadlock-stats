@@ -10,6 +10,7 @@ pub mod heronames;
 pub mod launchoptions;
 pub mod overlay;
 pub mod log;
+pub mod logfile;
 pub mod matchcache;
 pub mod matches;
 pub mod roster;
@@ -31,11 +32,15 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, RwLock};
 
-/// Writes a diagnostic line to stderr. Unlike `eprintln!` it never panics, which matters
-/// when stderr is a closed pipe (app outliving the terminal that started it).
+/// Writes a diagnostic line with the time to stderr and to the app's log file (`logfile`).
+/// Unlike `eprintln!` it never panics, which matters when stderr is a closed pipe (app
+/// outliving the terminal that started it).
 pub fn log_line(args: std::fmt::Arguments<'_>) {
     use std::io::Write;
-    let _ = writeln!(std::io::stderr(), "{args}");
+    let line = args.to_string();
+    let stamp = logfile::now_stamp();
+    let _ = writeln!(std::io::stderr(), "{stamp} {line}");
+    logfile::write(&line, &stamp);
 }
 
 /// `force_refetch` is limited to 1 request per hour per IP (10 per hour for everyone).
@@ -450,6 +455,10 @@ pub fn run() {
                 let _ = window.minimize();
             }
             let config_dir = app.path().app_config_dir()?;
+            if let Err(e) = logfile::open(&config_dir) {
+                log_line(format_args!("[log] no log file -> {e}"));
+            }
+            log_line(format_args!("[app] Deadlock Stats {} started", app.package_info().version));
             let stored = settings::load(&config_dir);
             let game_path = Arc::new(RwLock::new(settings::effective_game_path(&stored)));
             let game_state = Arc::new(RwLock::new(GameState::new()));

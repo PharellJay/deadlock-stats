@@ -8,6 +8,8 @@
 
 ### New
 
+- **Less data over the network:** answers from deadlock-api.com now arrive compressed. The heaviest one, a hero's ability order loaded at every match start, shrinks from about 4 MB to 0.6 MB.
+- **A log file with times:** the app writes what it does (for example every attempt to load the player list) with the time to `logs/deadlock-stats.log` in its own folder, so a failure in a match can be looked at afterwards. The build loader's own notes (its version, failed loads) go there too, because Deadlock empties its console.log every time it starts. It never leaves your computer.
 - **Overall, Ranked, Normal or Street Brawl:** the profile filters matches, tiles, form, heroes and teammates by game mode with one click. Overall puts everything together.
 - **Rank points:** under your rank the profile shows the points to the next subrank, about how many wins that is, and how many placement matches and protected losses are left. Eternus has no points; its subranks go by percentile.
 - **Sessions:** the profile shows how the current play session stands and your win rate in the 1st, 2nd, 3rd … match of a session, so you see when it is time to stop for the day.

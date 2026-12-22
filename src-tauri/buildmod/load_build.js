@@ -24,7 +24,7 @@
 "use strict";
 
 var TAG = "[DeadlockStats]";
-var VERSION = "14-probe";
+var VERSION = "15-probe";
 var AUTO = true;
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -498,12 +498,15 @@ function watchTeam() {
 }
 
 // ---------------------------------------------------------------- probe: player ids (temporary)
-// v13 found readable `accountid` properties on CitadelUserName / CitadelAvatarImage panels in the
-// HUD. This probe finds out which hero and team each of them belongs to. Account ids are logged
-// as labels (A1, A2, ...) and the last three digits only; never a player name.
+// v14 found only the local player's and the party's account ids in the HUD, but ran just before
+// the scoreboard was ever opened. v15 searches at 1, 3 and 10 minutes of game time and while the
+// scoreboard is on screen, on every panel with an id-like property. Account ids are logged as
+// labels (A1, A2, ...) and their last three digits only; never a player name.
+
+var ID_KEYS = ["accountid", "accountID", "account_id", "steamid", "steamID", "xuid", "playerid", "player_id"];
 
 function walk(panel, depth, visit, limit) {
-    if (!panel || depth > (limit || 24)) return;
+    if (!panel || depth > (limit || 30)) return;
     visit(panel, depth);
     for (var i = 0; i < panel.GetChildCount(); i++) walk(panel.GetChild(i), depth + 1, visit, limit);
 }
@@ -531,71 +534,107 @@ function heroesBelow(panel) {
     return ids;
 }
 
-// Classes on the panel and its ancestors that hint at a team.
+// Ids of the panel and its ancestors that hint at a team or the scoreboard.
 function teamHint(panel) {
     var hints = [];
     for (var p = panel, i = 0; p && i < 14; p = p.GetParent(), i++) {
         var id = p.id || "";
-        if (/team|friend|enemy|ally|amber|sapphire|hidden|radiant/i.test(id)) hints.push(id);
-        ["Friendly", "Enemy", "Ally", "TeamFriendly", "TeamEnemy", "Team1", "Team2", "LocalPlayer", "IsLocalPlayer"].forEach(function (c) {
-            try { if (p.BHasClass(c)) hints.push("." + c + "@" + i); } catch (e) { /* */ }
-        });
+        if (/team|friend|enemy|ally|amber|sapphire|score/i.test(id)) hints.push(id + "@" + i);
     }
     return hints.join(",");
 }
 
-var probeRuns = 0;
-var probeAt = 0;
+// Panels whose id says "scoreboard", found by a full walk and kept until they go away.
+var boards = [];
+var boardsAt = 0;
 
-function probePlayers() {
-    var bar = root().FindChildTraverse("TopBar");
-    if (!bar) return false;
-    var full = 0;
-    ["TeamFriendly", "TeamEnemy"].forEach(function (id) {
-        var team = bar.FindChildTraverse(id);
-        var holder = team && team.FindChildTraverse("PlayersContainer");
-        if (!holder) return;
-        for (var i = 0; i < holder.GetChildCount(); i++) if (holder.GetChild(i).visible) full++;
-    });
-    if (full < 2) return false;
-
-    var labels = {};
-    var count = 0;
-    var lines = 0;
-    walk(root(), 0, function (d) {
-        if (!/UserName|AvatarImage/.test(d.paneltype || "")) return;
-        var acct = numProp(d, "accountid");
-        if (!acct) return;
-        var key = String(acct);
-        if (!labels[key]) labels[key] = "A" + (++count);
-        // The nearest ancestor with exactly one hero below it is this player's row.
-        var hero = 0;
-        var level = -1;
-        var row = null;
-        for (var p = d.GetParent(), i = 1; p && i <= 8; p = p.GetParent(), i++) {
-            var ids = heroesBelow(p);
-            if (ids.length === 1) { hero = ids[0]; level = i; row = p; break; }
-            if (ids.length > 1) break;
-        }
-        var path = [];
-        for (var q = d.GetParent(), j = 0; q && j < 9; q = q.GetParent(), j++) path.push(tagOf(q));
-        if (lines++ < 60) {
-            msg("probe id " + labels[key] + " ..." + key.slice(-3) + " " + d.paneltype + " vis=" + d.visible +
-                " hero=" + hero + (row ? " row=" + tagOf(row) + "@" + level : "") +
-                " team=[" + teamHint(d) + "] path=" + path.join("<"));
-        }
-    });
-    msg("probe ids distinct=" + count + " panels=" + lines);
-    return true;
+function findBoards() {
+    boards = [];
+    walk(root(), 0, function (d) { if (/scoreboard/i.test(d.id || "")) boards.push(d); });
+    boardsAt = Date.now();
 }
 
-// Twice per script life: once the top bar is full, and again two minutes later.
+function boardOpen() {
+    boards = boards.filter(function (b) { return b.IsValid(); });
+    if (!boards.length && Date.now() - boardsAt > 30000) findBoards();
+    for (var i = 0; i < boards.length; i++) {
+        var shown = true;
+        for (var p = boards[i]; p; p = p.GetParent()) if (!p.visible) { shown = false; break; }
+        if (shown) return boards[i];
+    }
+    return null;
+}
+
+var labels = {};
+var labelCount = 0;
+
+function probePlayers(why) {
+    var hits = 0;
+    var lines = 0;
+    var seen = {};
+    var panels = 0;
+    walk(root(), 0, function (d) {
+        panels++;
+        for (var k = 0; k < ID_KEYS.length; k++) {
+            var acct = numProp(d, ID_KEYS[k]);
+            if (!acct) continue;
+            var key = String(acct);
+            if (!labels[key]) labels[key] = "A" + (++labelCount);
+            hits++;
+            if (seen[key + ID_KEYS[k]]) continue;
+            seen[key + ID_KEYS[k]] = true;
+            var hero = 0;
+            for (var p = d.GetParent(), i = 1; p && i <= 8; p = p.GetParent(), i++) {
+                var ids = heroesBelow(p);
+                if (ids.length === 1) { hero = ids[0]; break; }
+                if (ids.length > 1) break;
+            }
+            var path = [];
+            for (var q = d.GetParent(), j = 0; q && j < 7; q = q.GetParent(), j++) path.push(tagOf(q));
+            if (lines++ < 80) {
+                msg("probe " + why + " id " + labels[key] + " ..." + key.slice(-3) + " key=" + ID_KEYS[k] +
+                    " on=" + tagOf(d) + " vis=" + d.visible + " hero=" + hero +
+                    " team=[" + teamHint(d) + "] path=" + path.join("<"));
+            }
+        }
+    });
+    var distinct = Object.keys(seen).map(function (s) { return s.replace(/\D+$/, ""); })
+        .filter(function (v, i, a) { return a.indexOf(v) === i; }).length;
+    msg("probe " + why + " clock=" + gameSeconds() + " panels=" + panels + " hits=" + hits +
+        " distinct=" + distinct + " labels so far=" + labelCount);
+}
+
+// What the scoreboard is made of: panel types below it and how many there are (no text).
+function describeBoard(board) {
+    var types = {};
+    var n = 0;
+    walk(board, 0, function (d) { n++; types[d.paneltype || "?"] = (types[d.paneltype || "?"] || 0) + 1; });
+    var top = Object.keys(types).sort(function (a, b) { return types[b] - types[a]; }).slice(0, 15)
+        .map(function (t) { return t + ":" + types[t]; });
+    msg("probe board " + tagOf(board) + " panels=" + n + " types=" + top.join(","));
+}
+
+var probeTimes = [60, 180, 600];       // game seconds
+var probeDone = {};
+var boardRuns = 0;
+var boardAt = 0;
+
 function probeTick() {
-    if (probeRuns >= 2 || Date.now() - probeAt < 120000) return;
-    if (probePlayers()) {
-        probeRuns++;
-        probeAt = Date.now();
-        msg("probe run " + probeRuns + " done");
+    var clock = gameSeconds();
+    if (clock === null) return;
+    for (var i = 0; i < probeTimes.length; i++) {
+        var t = probeTimes[i];
+        if (!probeDone[t] && clock >= t && clock < t + 60) {
+            probeDone[t] = true;
+            probePlayers("t" + t);
+        }
+    }
+    var board = boardOpen();
+    if (board && boardRuns < 3 && Date.now() - boardAt > 20000) {
+        boardRuns++;
+        boardAt = Date.now();
+        describeBoard(board);
+        probePlayers("board" + boardRuns);
     }
 }
 

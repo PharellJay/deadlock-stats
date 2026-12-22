@@ -206,6 +206,10 @@ pub async fn run(
                 Err(error) => crate::log_line(format_args!("[watcher] reading {}: {error}", path.display())),
             }
             for line in follower.take_mod_lines() {
+                // Deadlock empties console.log when it starts, so the mod's diagnostics are kept here too.
+                if is_mod_diagnostic(&line) {
+                    crate::log_line(format_args!("[mod] {}", &line[line.find(MOD_TAG).unwrap_or(0)..]));
+                }
                 on_mod_line(&line);
             }
             let state = &follower.state;
@@ -256,9 +260,27 @@ pub async fn run(
     }
 }
 
+/// Mod lines worth keeping in the app's log file: its version on start, probe results and
+/// failed build loads.
+fn is_mod_diagnostic(line: &str) -> bool {
+    line.find(MOD_TAG).is_some_and(|at| {
+        let rest = &line[at + MOD_TAG.len()..];
+        rest.starts_with("ready ") || rest.starts_with("probe") || rest.starts_with("done failed")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_only_mod_diagnostics() {
+        assert!(is_mod_diagnostic("12/22 01:31:38 [PanoramaScript] [DeadlockStats] probe t60 clock=61"));
+        assert!(is_mod_diagnostic("[DeadlockStats] ready v15-probe: selected ''"));
+        assert!(is_mod_diagnostic("[DeadlockStats] done failed: the shop was closed"));
+        assert!(!is_mod_diagnostic("[DeadlockStats] enemies 6/6: Abrams"));
+        assert!(!is_mod_diagnostic("[Server] probe"));
+    }
 
     #[test]
     fn ignores_mod_lines_written_before_start() {
