@@ -8,6 +8,8 @@ Open an [issue](https://github.com/PharellJay/deadlock-stats/issues) with what y
 
 The app's own log helps most: `logs/deadlock-stats.log` in `%APPDATA%\dev.local.deadlock-companion` on Windows or `~/.config/dev.local.deadlock-companion` on Linux. It can contain match IDs and account IDs, so read it before you attach it to a public issue.
 
+Report a security problem privately instead, as described in [SECURITY.md](SECURITY.md).
+
 ## Building from source
 
 You need:
@@ -32,7 +34,7 @@ Installers land under `src-tauri/target/release/bundle`.
 
 ### API key
 
-Without a key, deadlock-api.com allows 6 live lookups per hour and IP. A key is optional and read only from the environment variable `DEADLOCK_API_KEY`; the app never stores it. In PowerShell:
+Without a key, deadlock-api.com allows 6 live lookups per hour and IP. A key is optional. Paste it in Settings, which checks it and keeps it unencrypted in `api-key.txt` in the app's config directory, or set the environment variable `DEADLOCK_API_KEY`, which counts when no key is saved. In PowerShell:
 
 ```powershell
 $env:DEADLOCK_API_KEY = "<your key>"; pnpm app:dev
@@ -45,6 +47,7 @@ GitHub Actions runs these on Windows and Linux for every push to `main` and ever
 ```sh
 pnpm typecheck
 pnpm test:web
+pnpm lint:rust     # Clippy; a warning fails the check
 pnpm test:rust     # parser, roster, API and fixture tests
 ```
 
@@ -74,6 +77,8 @@ Writes outside its own folder, each on the user's click and the two edits after 
 - the line `Game citadel/addons` in `game/citadel/gameinfo.gi`, when a game update removed it
 - `-condebug` in Steam's `localconfig.vdf`, while Steam is closed
 
+Without a click each time, once recording is turned on: recordings and clips, in `Deadlock Stats` in the user's videos folder or the folder picked in Settings. Automatic deletion removes only recordings made by the app.
+
 Contacts:
 
 - `api.deadlock-api.com` for all match data, and `assets-bucket.deadlock-api.com` for game images
@@ -88,6 +93,7 @@ Contacts:
 - **Copying on Linux** needs `wl-clipboard` (Wayland) or `xclip` or `xsel` (X11).
 - **Steam on Linux** is found in the native, Debian, Flatpak and Snap locations. Deadlock runs through Proton and writes `console.log` to the same place in the game folder.
 - **Overlay.** It never takes focus from the game. It needs borderless window mode; under Wayland the compositor decides whether it stays on top.
+- **Recording.** The picture comes from Windows (desktop duplication), never from the game process. Details, measurements and limits are in [docs/recording.md](docs/recording.md).
 - **Match history.** deadlock-api.com can take up to a day to pick up a match. Until then the app shows matches from `console.log` and, unless turned off, reports their IDs so they arrive sooner. Refresh syncs with Steam at most once per hour.
 
 ## Releasing

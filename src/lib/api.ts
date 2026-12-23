@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
 import type { DamageMatrix } from "./matchDetail";
+import type { RecordingSettings } from "./recordings";
 
 export type ApiError = { status?: number | null; message: string; retryAfterS?: number | null };
 
@@ -83,6 +84,8 @@ export type Hero = z.infer<typeof heroSchema>;
 /** `GET /v1/assets/map`: the minimap picture and where the objectives stand on it. */
 export const mapSchema = z
   .object({
+    /** Half the side of the map in game units. */
+    radius: num,
     images: z.object({ minimap: z.string() }).loose(),
     objective_positions: z.record(z.string(), z.object({ left_relative: num, top_relative: num }).loose()),
   })
@@ -250,6 +253,7 @@ export const matchMetadataSchema = z
         replay: replaySchema.nullish(),
         objectives: z.array(z.object({ team: num, team_objective_id: num, destroyed_time_s: optNum }).loose()).nullish(),
         mid_boss: z.array(z.object({ team_killed: optNum, destroyed_time_s: num }).loose()).nullish(),
+        match_pauses: z.array(z.object({ game_time_s: num, pause_duration_s: num }).loose()).nullish(),
         /** Who dealt how much damage to whom, by source; read by `damageBySource`. */
         damage_matrix: z.custom<DamageMatrix>((v) => v == null || typeof v === "object").nullish(),
         players: z.array(
@@ -317,7 +321,19 @@ export const rankedSeasonSchema = z
 
 /** One metric's spread over single matches (`/v1/analytics/player-stats/metrics`). */
 const metricValuesSchema = z
-  .object({ percentile5: optNum, percentile25: optNum, percentile50: optNum, percentile75: optNum, percentile95: optNum })
+  .object({
+    avg: optNum,
+    std: optNum,
+    percentile1: optNum,
+    percentile5: optNum,
+    percentile10: optNum,
+    percentile25: optNum,
+    percentile50: optNum,
+    percentile75: optNum,
+    percentile90: optNum,
+    percentile95: optNum,
+    percentile99: optNum,
+  })
   .loose();
 export const playerMetricsSchema = z.record(z.string(), z.unknown()).transform((raw) => {
   const out: Record<string, z.infer<typeof metricValuesSchema>> = {};
@@ -327,6 +343,90 @@ export const playerMetricsSchema = z.record(z.string(), z.unknown()).transform((
   }
   return out;
 });
+/** The same with `bucket=hero`: one entry per hero. */
+export const heroMetricsSchema = z.object({ bucket: num }).loose().transform(({ bucket, ...rest }) => ({ heroId: bucket, metrics: playerMetricsSchema.parse(rest) }));
+
+/** `GET /v1/analytics/player-performance-curve`: averages at the game's own snapshot times. */
+export const performancePointSchema = z
+  .object({
+    game_time: num,
+    net_worth_avg: num,
+    net_worth_std: num,
+    deaths_avg: num,
+    deaths_std: num,
+    player_damage_avg: num,
+    boss_damage_avg: num,
+    samples: num,
+  })
+  .loose();
+
+/**
+ * `GET /v1/matches/metadata` with only the columns the strengths chart needs. The `stats_*` lists
+ * run along `stats_time_stamp_s`; their last entry is the end of the match.
+ */
+const column = z.array(num).nullish();
+export const statMatchSchema = z
+  .object({
+    match_id: num,
+    start_time: z.string(),
+    duration_s: num,
+    winning_team: z.string().nullish(),
+    not_scored: z.boolean().nullish(),
+    players: z.array(
+      z
+        .object({
+          account_id: num,
+          hero_id: num,
+          team: z.string(),
+          kills: num,
+          deaths: num,
+          assists: num,
+          net_worth: num,
+          last_hits: num,
+          denies: num,
+          stats_time_stamp_s: column,
+          stats_net_worth: column,
+          stats_deaths: column,
+          stats_player_damage: column,
+          stats_boss_damage: column,
+          stats_neutral_damage: column,
+          stats_shots_hit: column,
+          stats_shots_missed: column,
+          stats_hero_bullets_hit: column,
+          stats_hero_bullets_hit_crit: column,
+        })
+        .loose(),
+    ),
+  })
+  .loose();
+export type StatMatch = z.infer<typeof statMatchSchema>;
+
+/** A match with everyone's deaths, as the bulk metadata endpoint gives them. */
+export const deathMatchSchema = z
+  .object({
+    match_id: num,
+    not_scored: z.boolean().nullish(),
+    players: z.array(
+      z
+        .object({
+          account_id: num,
+          hero_id: num,
+          team: z.string(),
+          player_slot: optNum,
+          assigned_lane: optNum,
+          death_details: z
+            .array(
+              z
+                .object({ game_time_s: num, killer_player_slot: optNum, death_pos: z.array(num).nullish(), death_duration_s: optNum })
+                .loose(),
+            )
+            .nullish(),
+        })
+        .loose(),
+    ),
+  })
+  .loose();
+export type DeathMatch = z.infer<typeof deathMatchSchema>;
 
 export const matchHistorySchema = z.object({
   match_id: num,
@@ -379,6 +479,9 @@ export type GameState = {
 export type RosterPlayer = { accountId: number; name: string | null; team: number; heroId: number };
 /** The enemy team as the build loader mod read it from the game's top bar (hero names). */
 export type ModTeam = { enemies: string[]; total: number };
+
+/** The own souls in the running match, from the build loader mod about every five seconds. */
+export type LiveSouls = { clockS: number; souls: number };
 
 export type LiveRoster = {
   matchId: number | null;
@@ -433,8 +536,11 @@ export type SettingsView = {
   effectiveGamePath: string | null;
   consoleLogPath: string | null;
   consoleLogExists: boolean;
-  apiKeySet: boolean;
+  /** Where the deadlock-api.com key comes from; null without one. */
+  apiKey: "saved" | "env" | null;
   reportMatches: boolean;
+  /** The number the player works on, a `NumberId`; null until one is picked. */
+  goal: string | null;
   buildMod: {
     state: "noGame" | "notInstalled" | "installed" | "outdated";
     file: string | null;
@@ -445,8 +551,11 @@ export type SettingsView = {
   autoOverlay: boolean;
   /** "" when off. */
   hotkeyOverlay: string;
-  /** How each hotkey went when it was registered: id 1 overlay. */
+  /** How each hotkey went when it was registered: id 1 overlay, id 2 marker in a recording. */
   hotkeys: { id: number; combo: string; error: string | null }[];
+  recording: RecordingSettings;
+  /** Where recordings go right now. */
+  recordingFolder: string;
   autostart: boolean;
   setupDone: boolean;
 };

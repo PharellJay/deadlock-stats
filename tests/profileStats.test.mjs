@@ -8,7 +8,6 @@ import {
   modeOfHistory,
   modeOfName,
   rankProgress,
-  rulerPosition,
   sessionDrop,
   sessionSlots,
   sessions,
@@ -95,12 +94,4 @@ test("notes: losing run, form, comfort hero and trap", () => {
   assert.equal(notes.find((n) => n.kind === "trap").heroId, 3);
   // A winning run is the streak tile's job, not a note.
   assert.ok(!insights([m(3, true), m(2, true), m(1, true)], [], []).some((n) => n.kind === "streak"));
-});
-
-test("ruler position runs from the 5th to the 95th percentile", () => {
-  const range = { percentile5: 100, percentile95: 300 };
-  assert.equal(rulerPosition(200, range), 0.5);
-  assert.equal(rulerPosition(50, range), 0);
-  assert.equal(rulerPosition(400, range), 1);
-  assert.equal(rulerPosition(1, { percentile5: 5, percentile95: 5 }), null);
 });

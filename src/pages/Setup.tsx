@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RecordingSwitchPanel } from "../components/RecordingSettings";
 import { ErrorNote, LogoMark } from "../components/ui";
 import { call, type SettingsView } from "../lib/api";
 import { errorText } from "../lib/format";
@@ -9,22 +10,27 @@ type Step = { title: string; intro: string; done: (v: SettingsView) => boolean }
 const steps: Step[] = [
   {
     title: "Find Deadlock",
-    intro: "Deadlock Stats reads the game's log to know your hero, your match and who you play with.",
+    intro: "So Deadlock Stats can read the game's log.",
     done: (v) => v.effectiveGamePath != null,
   },
   {
     title: "Turn on the game log",
-    intro: "Deadlock only writes its log with one launch option. Deadlock Stats can set it in Steam for you.",
+    intro: "One launch option in Steam.",
     done: (v) => v.consoleLogExists,
   },
   {
     title: "Load builds in game",
-    intro: "Optional. With the build loader, the build against your enemies is in the shop before your first purchase.",
+    intro: "Optional. Your build is in the shop before your first purchase.",
     done: (v) => v.buildMod.state === "installed",
   },
   {
+    title: "Record matches",
+    intro: "Optional. Watch a match again and cut clips.",
+    done: (v) => v.recording.enabled,
+  },
+  {
     title: "Start and data",
-    intro: "Two last choices. Both can be changed in Settings at any time.",
+    intro: "You can change both in Settings.",
     done: () => false,
   },
 ];
@@ -84,7 +90,8 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
           {index === 0 && <GameFolderPanel {...props} />}
           {index === 1 && <CondebugPanel view={view} />}
           {index === 2 && <BuildLoaderPanel {...props} />}
-          {index === 3 && (
+          {index === 3 && <RecordingSwitchPanel {...props} />}
+          {index === 4 && (
             <div className="stack">
               <StartupPanel {...props} />
               <ReportPanel {...props} />

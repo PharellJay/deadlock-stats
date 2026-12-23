@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { BuildCard, BuildPanel } from "../components/BuildPanel";
+import { BuildCard } from "../components/BuildPanel";
 import { FilterBar } from "../components/FilterBar";
-import { AbilityOrderView, CopyBuildButton } from "../components/RecommendedBuild";
+import { CopyBuildButton } from "../components/RecommendedBuild";
 import { filterHeroes, HeroGrid, HeroSearch, HeroSlots, toggleCapped } from "../components/HeroSearch";
-import { HeroIcon, Note, PageHeader, Panel } from "../components/ui";
+import { Empty, HeroIcon, PageHeader, Panel } from "../components/ui";
 import { useHeroById, useHeroes } from "../lib/assets";
 import { defaultFilters, type Filters } from "../lib/filters";
 import type { BuildPreset } from "./Live";
@@ -62,8 +62,7 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
   return (
     <>
       <PageHeader
-        title="Builds"
-        subtitle="The build for your hero, tuned to the enemies and your team. Add enemies for counter items."
+        title="Build explorer"
         actions={<FilterBar filters={filters} onChange={setFilters} />}
       />
 
@@ -141,22 +140,16 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
       </Panel>
 
       {heroId == null ? (
-        <Note plain>Pick your hero above. Enemies and your team are optional; with them the build adds counters and matchups.</Note>
+        <Empty>Pick your hero.</Empty>
       ) : (
-        <>
-          <BuildCard
-            heroId={heroId}
-            enemyIds={enemyIds}
-            allyIds={allyIds}
-            filters={filters}
-            heroById={heroById}
-            aside={<CopyBuildButton heroId={heroId} enemyIds={enemyIds} filters={filters} />}
-          />
-          <BuildPanel heroId={heroId} enemyIds={enemyIds} allyIds={allyIds} filters={filters} heroById={heroById} />
-          <Panel title="Skill order">
-            <AbilityOrderView heroId={heroId} filters={filters} />
-          </Panel>
-        </>
+        <BuildCard
+          heroId={heroId}
+          enemyIds={enemyIds}
+          allyIds={allyIds}
+          filters={filters}
+          heroById={heroById}
+          aside={<CopyBuildButton heroId={heroId} enemyIds={enemyIds} filters={filters} />}
+        />
       )}
     </>
   );

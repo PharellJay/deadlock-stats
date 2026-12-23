@@ -57,13 +57,12 @@ export function MetaPage({
     <>
       <PageHeader
         title="Heroes"
-        subtitle="Heroes ranked by the lower bound of their win rate, so small samples don't top the list by luck."
         actions={<FilterBar filters={filters} onChange={setFilters} />}
       />
 
       <div className="grid-even meta-grid">
         <Panel
-          title="Tier list"
+          title={<span title="By win rate; few matches count less">Tier list</span>}
           aside={
             <>
               {rows.length > 0 && <span>{rows.length} heroes</span>}
@@ -77,7 +76,7 @@ export function MetaPage({
           ) : stats.error || heroes.error ? (
             <ErrorNote error={stats.error ?? heroes.error} prefix="Hero stats could not be loaded. " />
           ) : rows.length === 0 ? (
-            <Empty>No matches in this period and rank range. Widen the filters above.</Empty>
+            <Empty>No matches. Widen the filters.</Empty>
           ) : view === "tiers" ? (
             <TierBoard
               selected={shown}

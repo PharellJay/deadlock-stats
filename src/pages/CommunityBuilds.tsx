@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { filterHeroes, HeroGrid, HeroSearch } from "../components/HeroSearch";
 import { AbilityOrderGrid } from "../components/RecommendedBuild";
-import { AbilityIcon, CopyIdButton, Empty, ErrorNote, HeroIcon, Icon, ItemIcon, Note, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
+import { AbilityIcon, CopyIdButton, Empty, ErrorNote, HeroIcon, Icon, ItemIcon, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
 import type { Hero, Item } from "../lib/api";
 import { heroAbilities } from "../lib/abilityOrder";
 import { indexById, useHeroById, useHeroes, useItems } from "../lib/assets";
@@ -45,11 +45,7 @@ export function CommunityBuildsPage({ highElo, heroId, onHero }: { highElo: bool
     <>
       <PageHeader
         title={highElo ? "High elo builds" : "Best builds"}
-        subtitle={
-          highElo
-            ? "Published builds that players from Phantom up had selected, ranked by win rate over the last 30 days. Few matches count less."
-            : "Published builds that players had selected when the match started, all ranks, ranked by win rate over the last 14 days. Few matches count less."
-        }
+        subtitle={highElo ? "Phantom and up, 30 days" : "All ranks, 14 days"}
       />
 
       <Panel>
@@ -71,7 +67,7 @@ export function CommunityBuildsPage({ highElo, heroId, onHero }: { highElo: bool
         )}
       </Panel>
 
-      {hero ? <BuildList hero={hero} highElo={highElo} /> : <Note>Pick a hero to see the builds that win most often with it.</Note>}
+      {hero ? <BuildList hero={hero} highElo={highElo} /> : <Empty>Pick a hero.</Empty>}
     </>
   );
 }
@@ -86,10 +82,10 @@ function BuildList({ hero, highElo }: { hero: Hero; highElo: boolean }) {
   if (isPending) return <Skeleton rows={4} height={64} />;
   if (error) return <ErrorNote error={error} prefix="Builds could not be loaded. " />;
   if (builds.length === 0) {
-    return <Empty>{highElo ? "No build has enough high elo matches for this hero yet." : "No published build has enough matches yet."}</Empty>;
+    return <Empty>{highElo ? "No build has enough high elo matches yet." : "No build has enough matches yet."}</Empty>;
   }
   return (
-    <Panel title={`${builds.length} builds`} aside={<span className="small muted">Copy the ID and search it in game</span>} flush>
+    <Panel title={`${builds.length} builds`} aside={<span className="small muted">Search the ID in the shop</span>} flush>
       {builds.map((b, i) => (
         <div key={b.id} id={`build-${b.id}`} className={`community-build${open === b.id ? " open" : ""}`}>
           <div className="row between nowrap">
@@ -186,7 +182,7 @@ function BuildDetail({
       <div className="stack tight">
         <span className="label">Skill order</span>
         {order ? (
-          <AbilityOrderGrid order={order} footnote="Numbers are ability points in the order the build sets them. Outline: unlock; darker fill: upgrade 1 to 3." />
+          <AbilityOrderGrid order={order} footnote="Outline: unlock. Darker: upgrade 1 to 3." />
         ) : (
           <span className="small muted">This build sets no skill order.</span>
         )}
@@ -213,7 +209,7 @@ function BuildDetail({
       )}
 
       <div className="row between">
-        <span className="small muted">In Deadlock open the shop (B), then Browse builds and search the ID.</span>
+        <span />
         <button className="btn tiny" type="button" onClick={onClose}>
           Hide details
         </button>

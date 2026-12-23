@@ -1,4 +1,5 @@
 pub mod api;
+pub mod apikey;
 pub mod autoload;
 pub mod autostart;
 pub mod buildlog;
@@ -14,8 +15,10 @@ pub mod log;
 pub mod logfile;
 pub mod matchcache;
 pub mod matches;
+pub mod recording;
 pub mod roster;
 pub mod settings;
+pub mod souls;
 pub mod steam;
 
 use api::{ApiClient, ApiError};
@@ -66,6 +69,7 @@ pub struct AppState {
     github: github::Github,
     /// Last known state of the build loader mod; scanning the addons folder takes a moment.
     build_mod: Arc<std::sync::Mutex<ModStatus>>,
+    recorder: Arc<recording::Recorder>,
     hotkeys: hotkeys::Hotkeys,
     /// How the hotkeys went when they were last registered.
     hotkey_status: std::sync::Mutex<Vec<hotkeys::HotkeyStatus>>,
@@ -261,8 +265,10 @@ struct SettingsView {
     effective_game_path: Option<String>,
     console_log_path: Option<String>,
     console_log_exists: bool,
-    api_key_set: bool,
+    /// Where the API key comes from; the key itself stays in the backend.
+    api_key: Option<apikey::KeySource>,
     report_matches: bool,
+    goal: Option<String>,
     build_mod: ModStatus,
     auto_load: bool,
     auto_overlay: bool,
@@ -270,6 +276,9 @@ struct SettingsView {
     setup_done: bool,
     hotkey_overlay: String,
     hotkeys: Vec<hotkeys::HotkeyStatus>,
+    recording: recording::RecordingSettings,
+    /// Where recordings go right now.
+    recording_folder: String,
 }
 
 fn settings_view(state: &AppState) -> SettingsView {
@@ -282,8 +291,9 @@ fn settings_view(state: &AppState) -> SettingsView {
         effective_game_path: effective.map(|p| p.display().to_string()),
         console_log_exists: log_path.as_deref().is_some_and(|p| p.is_file()),
         console_log_path: log_path.map(|p| p.display().to_string()),
-        api_key_set: state.api.has_api_key(),
+        api_key: apikey::load(&state.config_dir).map(|(_, source)| source),
         report_matches: stored.report_matches(),
+        goal: stored.goal.clone(),
         build_mod: state.build_mod.lock().expect("lock").clone(),
         auto_load: stored.auto_load(),
         auto_overlay: stored.auto_overlay(),
@@ -291,15 +301,26 @@ fn settings_view(state: &AppState) -> SettingsView {
         setup_done: stored.setup_done,
         hotkey_overlay: stored.hotkey_overlay.clone().unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_TOGGLE.into()),
         hotkeys: state.hotkey_status.lock().expect("lock").clone(),
+        recording: state.recorder.settings(),
+        recording_folder: state.recorder.folder().display().to_string(),
     }
 }
 
 /// Registers the hotkeys from the settings, replacing the ones registered before.
-fn register_hotkeys(app: &AppHandle, keys: &hotkeys::Hotkeys, overlay: Arc<overlay::AutoOverlay>, stored: &settings::Settings) -> Vec<hotkeys::HotkeyStatus> {
+fn register_hotkeys(
+    app: &AppHandle,
+    keys: &hotkeys::Hotkeys,
+    overlay: Arc<overlay::AutoOverlay>,
+    recorder: Arc<recording::Recorder>,
+    stored: &settings::Settings,
+) -> Vec<hotkeys::HotkeyStatus> {
     let handle = app.clone();
-    let status = keys.set(&stored.hotkeys(), move |id| match id {
-        hotkeys::OVERLAY_TOGGLE => overlay.on_fold_hotkey(&handle),
-        _ => {}
+    let status = keys.set(&stored.hotkeys(), move |id| {
+        if id == hotkeys::OVERLAY_TOGGLE {
+            overlay.on_fold_hotkey(&handle);
+        } else if id == hotkeys::RECORDING_MARK {
+            recorder.mark();
+        }
     });
     for failed in status.iter().filter(|s| s.error.is_some()) {
         crate::log_line(format_args!("[hotkeys] {}: {}", failed.combo, failed.error.as_deref().unwrap_or("")));
@@ -315,7 +336,7 @@ async fn set_hotkey(app: AppHandle, state: State<'_, AppState>, combo: String) -
         hotkeys::parse(&combo)?;
     }
     let stored = settings::update(&state.config_dir, |s| s.hotkey_overlay = Some(combo.clone()))?;
-    let status = register_hotkeys(&app, &state.hotkeys, state.auto_overlay.clone(), &stored);
+    let status = register_hotkeys(&app, &state.hotkeys, state.auto_overlay.clone(), state.recorder.clone(), &stored);
     *state.hotkey_status.lock().expect("lock") = status;
     // An open overlay shows the hotkey in its title bar.
     let _ = app.emit("hotkeys-changed", ());
@@ -330,7 +351,7 @@ async fn get_settings(state: State<'_, AppState>) -> Result<SettingsView, ()> {
 
 async fn refresh_build_mod(state: &AppState) -> ModStatus {
     let game = state.game_path.read().await.clone();
-    let status = buildmod::status(game.as_deref());
+    let status = buildmod::status(game.as_deref(), state.autoload.auto());
     *state.build_mod.lock().expect("lock") = status.clone();
     status
 }
@@ -339,7 +360,7 @@ async fn refresh_build_mod(state: &AppState) -> ModStatus {
 #[tauri::command]
 async fn install_build_mod(state: State<'_, AppState>) -> Result<SettingsView, String> {
     let game = state.game_path.read().await.clone().ok_or("Deadlock was not found. Set the game folder first.")?;
-    let status = buildmod::install(&game)?;
+    let status = buildmod::install(&game, state.autoload.auto())?;
     *state.build_mod.lock().expect("lock") = status;
     Ok(settings_view(&state))
 }
@@ -347,7 +368,7 @@ async fn install_build_mod(state: State<'_, AppState>) -> Result<SettingsView, S
 #[tauri::command]
 async fn remove_build_mod(state: State<'_, AppState>) -> Result<SettingsView, String> {
     let game = state.game_path.read().await.clone().ok_or("Deadlock was not found.")?;
-    let status = buildmod::remove(&game)?;
+    let status = buildmod::remove(&game, state.autoload.auto())?;
     *state.build_mod.lock().expect("lock") = status;
     Ok(settings_view(&state))
 }
@@ -368,6 +389,17 @@ async fn enable_addons(state: State<'_, AppState>) -> Result<SettingsView, Strin
 async fn set_auto_load(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
     settings::update(&state.config_dir, |s| s.auto_load = Some(enabled))?;
     state.autoload.set_auto(enabled);
+    // The mod shows its shop button only while this is off, so the installed copy changes too: now,
+    // or as soon as Deadlock is closed (`buildmod::keep_current`).
+    if let Some(game) = state.game_path.read().await.clone() {
+        let result = tauri::async_runtime::spawn_blocking(move || buildmod::update_while_closed(&game, enabled))
+            .await
+            .map_err(|e| e.to_string())?;
+        match result {
+            Ok((status, _)) => *state.build_mod.lock().expect("lock") = status,
+            Err(error) => crate::log_line(format_args!("[buildmod] update after the setting changed: {error}")),
+        }
+    }
     Ok(settings_view(&state))
 }
 
@@ -436,6 +468,21 @@ async fn set_autostart(state: State<'_, AppState>, enabled: bool) -> Result<Sett
     Ok(settings_view(&state))
 }
 
+/// Saves the user's deadlock-api.com key once the API accepts it, or removes it with `None`.
+#[tauri::command]
+async fn set_api_key(state: State<'_, AppState>, key: Option<String>) -> Result<SettingsView, String> {
+    match key {
+        Some(input) => {
+            let key = apikey::clean(&input)?;
+            state.api.check_api_key(&key).await?;
+            apikey::save(&state.config_dir, &key).map_err(|e| format!("Could not save the key: {e}"))?;
+        }
+        None => apikey::remove(&state.config_dir).map_err(|e| format!("Could not remove the key: {e}"))?,
+    }
+    state.api.set_api_key(apikey::load(&state.config_dir).map(|(key, _)| key).as_deref());
+    Ok(settings_view(&state))
+}
+
 /// The first-start setup is done (or skipped) and is not shown again.
 #[tauri::command]
 async fn finish_setup(state: State<'_, AppState>) -> Result<SettingsView, String> {
@@ -450,10 +497,119 @@ async fn set_report_matches(state: State<'_, AppState>, enabled: bool) -> Result
     Ok(settings_view(&state))
 }
 
+/// The number the player wants to work on, shown on the Strengths page and in match reviews.
+#[tauri::command]
+async fn set_goal(state: State<'_, AppState>, goal: String) -> Result<SettingsView, String> {
+    settings::update(&state.config_dir, |s| s.goal = Some(goal))?;
+    Ok(settings_view(&state))
+}
+
 /// Opens the overlay by hand (see `overlay`); it then stays after the match.
 #[tauri::command]
 async fn open_overlay(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     state.auto_overlay.open_by_hand(&app)
+}
+
+#[tauri::command]
+fn get_recorder_state(state: State<'_, AppState>) -> recording::RecorderState {
+    state.recorder.state()
+}
+
+#[tauri::command]
+async fn list_recordings(state: State<'_, AppState>) -> Result<Vec<recording::library::Listed>, ()> {
+    Ok(state.recorder.library.list(state.recorder.settings().limits))
+}
+
+/// What these limits would delete right now.
+#[tauri::command]
+async fn recording_cleanup(state: State<'_, AppState>, limits: recording::library::Limits) -> Result<recording::library::Cleanup, ()> {
+    Ok(state.recorder.library.preview(limits))
+}
+
+/// Saves the recording settings and applies them, the limits included: the page asks first when they
+/// would delete something.
+#[tauri::command]
+async fn set_recording_settings(app: AppHandle, state: State<'_, AppState>, settings: recording::RecordingSettings) -> Result<SettingsView, String> {
+    let settings = settings.checked();
+    if !settings.hotkey_mark.is_empty() {
+        hotkeys::parse(&settings.hotkey_mark)?;
+    }
+    if let Some(folder) = &settings.folder
+        && !std::path::Path::new(folder).is_dir()
+    {
+        return Err("This folder does not exist.".into());
+    }
+    let old = state.recorder.settings();
+    let stored = settings::update(&state.config_dir, |s| s.recording = settings.clone())?;
+    if (old.enabled, &old.hotkey_mark) != (settings.enabled, &settings.hotkey_mark) {
+        let status = register_hotkeys(&app, &state.hotkeys, state.auto_overlay.clone(), state.recorder.clone(), &stored);
+        *state.hotkey_status.lock().expect("lock") = status;
+    }
+    let limits = settings.limits;
+    state.recorder.set_settings(settings);
+    if limits != old.limits {
+        state.recorder.library.clean_up(limits);
+        let _ = app.emit("recorder-state", state.recorder.state());
+    }
+    Ok(settings_view(&state))
+}
+
+fn main_window(app: &AppHandle) -> isize {
+    #[cfg(windows)]
+    if let Some(Ok(window)) = app.get_webview_window("main").map(|w| w.hwnd()) {
+        return window.0 as isize;
+    }
+    let _ = app;
+    0
+}
+
+/// Lets the user choose a folder; None when they cancelled.
+#[tauri::command]
+async fn pick_recording_folder(app: AppHandle) -> Result<Option<String>, String> {
+    Ok(recording::pick::ask(main_window(&app), true)?.map(|p| p.display().to_string()))
+}
+
+/// Lets the user choose a video of their own and adds it; None when they cancelled.
+#[tauri::command]
+async fn add_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Option<recording::library::Video>, String> {
+    recording::pick::ask(main_window(&app), false)?.map(|file| state.recorder.add_file(file)).transpose()
+}
+
+/// What the page may change about a video.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RecordingChange {
+    keep: Option<bool>,
+    match_id: Option<u64>,
+    shift_s: Option<f64>,
+    markers: Option<Vec<recording::library::Marker>>,
+}
+
+#[tauri::command]
+async fn change_recording(state: State<'_, AppState>, id: String, change: RecordingChange) -> Result<recording::library::Video, String> {
+    state.recorder.library.update(&id, |v| {
+        v.keep = change.keep.unwrap_or(v.keep);
+        v.match_id = change.match_id.or(v.match_id);
+        v.shift_s = change.shift_s.or(v.shift_s);
+        if let Some(markers) = change.markers {
+            v.markers = markers;
+        }
+    })
+}
+
+#[tauri::command]
+async fn delete_recording(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.recorder.library.delete(&id)
+}
+
+#[tauri::command]
+async fn cut_clip(state: State<'_, AppState>, id: String, from: f64, to: f64) -> Result<recording::library::Video, String> {
+    state.recorder.cut(&id, from, to)
+}
+
+#[tauri::command]
+async fn show_recording(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    recording::pick::reveal(&state.recorder.library.get(&id)?.file)
 }
 
 fn emit_local_matches(handle: AppHandle, store: Arc<LocalMatches>) {
@@ -466,6 +622,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .register_asynchronous_uri_scheme_protocol("recording", |context, request, responder| {
+            let recorder = context.app_handle().try_state::<AppState>().map(|s| s.recorder.clone());
+            // Reading from the disk must not hold up the window.
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Some(recorder) = recorder {
+                    responder.respond(recording::media::serve(&recorder.library, &request));
+                }
+            });
+        })
         .setup(|app| {
             if autostart::started_by_system()
                 && let Some(window) = app.get_webview_window("main")
@@ -481,28 +646,50 @@ pub fn run() {
             let game_path = Arc::new(RwLock::new(settings::effective_game_path(&stored)));
             let game_state = Arc::new(RwLock::new(GameState::new()));
             let api = Arc::new(ApiClient::from_env().with_match_cache(config_dir.join("matches")));
+            api.set_api_key(apikey::load(&config_dir).map(|(key, _)| key).as_deref());
             let roster = Arc::new(RosterService::default());
             let local_matches = Arc::new(LocalMatches::load(&config_dir));
             let build_log = Arc::new(BuildLog::load(&config_dir));
             let report_matches = Arc::new(AtomicBool::new(stored.report_matches()));
 
             let auto_overlay = Arc::new(overlay::AutoOverlay::new(stored.auto_overlay(), config_dir.clone(), stored.overlay_position));
+            let recorder_handle = app.handle().clone();
+            let recorder_overlay = auto_overlay.clone();
+            let videos = app.path().video_dir().or_else(|_| app.path().home_dir())?;
+            let recorder = Arc::new_cyclic(|me: &std::sync::Weak<recording::Recorder>| {
+                let me = me.clone();
+                recording::Recorder::new(&config_dir, videos, stored.recording.clone(), move || {
+                    let Some(recorder) = me.upgrade() else { return };
+                    let state = recorder.state();
+                    let hide = state.phase == recording::Phase::Recording && !recorder.settings().overlay_in_video;
+                    recorder_overlay.set_hidden_from_video(&recorder_handle, hide);
+                    let _ = recorder_handle.emit("recorder-state", state);
+                })
+            });
+            let run_recorder = recorder.clone();
+            std::thread::Builder::new().name("recorder".into()).spawn(move || run_recorder.run())?;
+            let state_recorder = recorder.clone();
+            let line_recorder = recorder.clone();
             let keys = hotkeys::Hotkeys::default();
-            let hotkey_status = register_hotkeys(app.handle(), &keys, auto_overlay.clone(), &stored);
+            let hotkey_status = register_hotkeys(app.handle(), &keys, auto_overlay.clone(), recorder.clone(), &stored);
             let state_overlay = auto_overlay.clone();
             let perf_overlay = auto_overlay.clone();
             let autoload = Arc::new(AutoLoad::default());
             autoload.set_auto(stored.auto_load());
             let build_mod = Arc::new(std::sync::Mutex::new(buildmod::status(
                 game_path.try_read().ok().and_then(|p| p.clone()).as_deref(),
+                stored.auto_load(),
             )));
-            tauri::async_runtime::spawn(buildmod::keep_current(game_path.clone(), build_mod.clone()));
+            let mod_autoload = autoload.clone();
+            tauri::async_runtime::spawn(buildmod::keep_current(game_path.clone(), build_mod.clone(), move || mod_autoload.auto()));
             let handle = app.handle().clone();
             let match_handle = app.handle().clone();
             let state_autoload = autoload.clone();
             let line_autoload = autoload.clone();
             let team_handle = app.handle().clone();
             let team_game = game_path.clone();
+            let souls = Arc::new(souls::SoulsTracker::default());
+            let state_souls = souls.clone();
             let line_roster = roster.clone();
             let match_store = local_matches.clone();
             let line_builds = build_log.clone();
@@ -514,6 +701,10 @@ pub fn run() {
                     let in_match = state.in_match();
                     state_autoload.set_in_match(in_match, state.match_id);
                     state_overlay.on_game_state(&handle, in_match);
+                    state_recorder.on_game_state(state);
+                    if !in_match {
+                        state_souls.reset();
+                    }
                     if !in_match && state_autoload.on_match_over() {
                         let _ = handle.emit("mod-team", autoload::ModTeam::default());
                     }
@@ -540,6 +731,13 @@ pub fn run() {
                 },
                 move |line: &str| {
                     line_roster.on_mod_line(line);
+                    line_recorder.on_mod_line(line);
+                    if line_autoload.in_match()
+                        && let Some(now) = souls.on_mod_line(line)
+                    {
+                        let _ = team_handle.emit("live-souls", now);
+                        return;
+                    }
                     if line.contains("[DeadlockStats] done ok") {
                         line_builds.loaded();
                     }
@@ -583,6 +781,7 @@ pub fn run() {
                 auto_overlay,
                 github: github::Github::default(),
                 build_mod,
+                recorder,
                 hotkeys: keys,
                 hotkey_status: std::sync::Mutex::new(hotkey_status),
             });
@@ -606,8 +805,10 @@ pub fn run() {
             get_settings,
             set_game_path,
             set_report_matches,
+            set_goal,
             set_autostart,
             finish_setup,
+            set_api_key,
             set_auto_load,
             set_auto_overlay,
             install_build_mod,
@@ -615,10 +816,30 @@ pub fn run() {
             remove_build_mod,
             enable_addons,
             offer_live_build,
-            open_overlay
+            open_overlay,
+            get_recorder_state,
+            list_recordings,
+            recording_cleanup,
+            set_recording_settings,
+            pick_recording_folder,
+            add_recording,
+            change_recording,
+            delete_recording,
+            cut_clip,
+            show_recording
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the app");
+        .build(tauri::generate_context!())
+        .expect("error while running the app")
+        .run(|app, event| match event {
+            // The overlay's window would keep the app running unseen, and recording.
+            tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main" => app.exit(0),
+            tauri::RunEvent::Exit => {
+                if let Some(state) = app.try_state::<AppState>() {
+                    state.recorder.finish();
+                }
+            }
+            _ => {}
+        });
 }
 
 #[cfg(test)]

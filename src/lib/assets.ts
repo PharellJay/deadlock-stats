@@ -131,7 +131,7 @@ function modelFolder(hero: Hero): string | null {
   return /\/models\/heroes(?:_wip|_staging)?\/(\w+)\//.exec(url)?.[1]?.toLowerCase() ?? null;
 }
 
-/** Badges encode tier and subrank: 116 = tier 11, subrank 6. */
+/** Badges encode tier and subrank: 116 = tier 11, subrank 6; subrank 0 stands for the whole tier. */
 export function badgeParts(badge: number | null | undefined): { tier: number; subrank: number } | null {
   if (badge == null || badge <= 0) return null;
   return { tier: Math.floor(badge / 10), subrank: badge % 10 };
@@ -141,7 +141,8 @@ export function rankLabel(ranks: Rank[] | undefined, badge: number | null | unde
   const parts = badgeParts(badge);
   if (!parts) return "Unranked";
   const rank = ranks?.find((r) => r.tier === parts.tier);
-  return rank ? `${rank.name} ${parts.subrank}` : `Tier ${parts.tier}.${parts.subrank}`;
+  const name = rank?.name ?? `Tier ${parts.tier}`;
+  return parts.subrank ? `${name} ${parts.subrank}` : name;
 }
 
 export function rankImage(ranks: Rank[] | undefined, badge: number | null | undefined): string | undefined {

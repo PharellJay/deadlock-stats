@@ -26,9 +26,12 @@ A free, open source companion app for Deadlock on Windows and Linux.
 - **Live match:** both teams with rank, win rate and KDA on their hero, the most dangerous enemies first.
 - **A build for this match:** items for lane, mid game and late game, counters against the enemy team, and the skill order.
 - **Straight into the game:** copy the build and paste it in the shop, or let the optional build loader load it for you.
-- **Overlay:** both teams and your build on top of the game. It opens when a match starts and hides when you leave Deadlock.
-- **Profiles:** rank progress, form, match history with a map replay of each regular match, heroes, teammates, and how you compare with players of your rank.
+- **Overlay:** both teams, your build, and how many souls you are ahead of or behind your rank, on top of the game. It opens when a match starts and hides when you leave Deadlock.
+- **Strengths and weaknesses:** what you are good at and what to work on, against players of your rank, on each hero and in each phase of a match. Pick a goal, and every match shows whether you met it.
+- **Player tags:** see at a glance who is on a losing streak, dies early or plays one hero only, in your match and on every profile.
+- **Profiles:** rank progress, form, match history with a map replay of each regular match, heroes, teammates, a map of where you die, and the numbers that separate you from the next rank.
 - **Builds:** explore any hero against any team, or browse the published builds that win most, also from high ranks only.
+- **Recordings (optional):** record your matches, jump to every kill, death and objective, and save clips. Videos from other programs work too.
 - **Meta:** tier lists for heroes and items, plus a matchup finder that ranks every hero against the enemy team you pick.
 
 Most pages filter by rank and time range, and show how many matches a number rests on.
@@ -60,7 +63,8 @@ A short setup takes you through everything. You can run it again from Settings.
 1. **Game folder.** Found through Steam. If it isn't, pick it yourself.
 2. **Launch option `-condebug`.** Deadlock only writes the log that Deadlock Stats reads when this option is set. One click adds it; Steam closes briefly for that. By hand: Steam → Library → right-click Deadlock → Properties → Launch Options.
 3. **Build loader (optional).** A small mod that loads your build in the shop and reads both teams from the game's HUD as the match starts. Restart Deadlock once after installing it.
-4. **Start with your computer (optional).**
+4. **Record matches (optional).** Off until you turn it on. On Linux it needs [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/).
+5. **Start with your computer (optional).**
 
 For the overlay, set Deadlock to borderless window mode. On Windows, `Ctrl+Shift+O` folds the overlay in and out. You can change the hotkey in Settings.
 
@@ -69,7 +73,7 @@ For the overlay, set Deadlock to borderless window mode. On Windows, `Ctrl+Shift
 - **No account and no server.** There is nothing to sign up for, and no Deadlock Stats server that could collect anything.
 - **No telemetry.** No usage data, no crash reports.
 - **Your data stays with you.** Settings, matches found in the game's log, cached results and the app's own log live in one folder on your computer.
-- **Recordings only on your computer.** The app can't record matches yet; we are looking into it. If it comes, it stays off until you turn it on, and recordings and clips are only ever saved on your computer, never uploaded.
+- **Recordings only on your computer.** Recording is off until you turn it on and runs only while Deadlock is in front. Recordings and clips are saved on your computer and never uploaded.
 - **Few connections.** Match data and game images come from [deadlock-api.com](https://deadlock-api.com), profile pictures from Steam, updates and the team page from GitHub.
 - **One thing it sends, and you can turn it off.** After a match, the app gives deadlock-api.com the match ID, so the match shows up within minutes instead of up to a day. The switch is in Settings.
 - **Open source.** You can check all of this in the code.
@@ -116,6 +120,12 @@ Deadlock only accepts builds from the clipboard, so the app borrows it for a mom
 <summary><strong>I can't see the overlay.</strong></summary>
 
 It only shows while Deadlock is in front, and only in borderless window mode. On Linux with Wayland, your desktop decides whether it may stay on top.
+</details>
+
+<details>
+<summary><strong>Does recording cost FPS?</strong></summary>
+
+About 3 % in our test on an RX 6600 XT with the graphics card at its limit, and nothing with an FPS cap. That was measured with a test program, not in Deadlock yet. A match takes about 3 GB; Settings can delete old recordings for you.
 </details>
 
 <details>

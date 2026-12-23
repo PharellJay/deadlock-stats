@@ -1,11 +1,12 @@
-//! Global hotkeys, also while Deadlock is in front: so far one, which folds the overlay in and
-//! out. Windows delivers them through
+//! Global hotkeys, also while Deadlock is in front: one folds the overlay in and out, one
+//! marks a moment while a match is recorded. Windows delivers them through
 //! `RegisterHotKey` to a thread of ours; nothing reads or hooks the keyboard, and the game gets
 //! no input from Deadlock Stats. A registered key combination does not reach the game.
 
 use serde::Serialize;
 
 pub const OVERLAY_TOGGLE: u32 = 1;
+pub const RECORDING_MARK: u32 = 2;
 
 pub const DEFAULT_OVERLAY_TOGGLE: &str = "Ctrl+Shift+O";
 

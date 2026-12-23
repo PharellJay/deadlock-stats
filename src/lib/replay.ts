@@ -11,6 +11,9 @@ export type ReplayData = {
   players: { player_slot: number; x: number[]; y: number[] }[];
 };
 
+/** `game_mode` of the regular match; Street Brawl has a map and rounds of its own. */
+export const REGULAR_MODE = 1;
+
 type Point3 = { x: number; y: number };
 export type ReplayDeath = {
   game_time_s: number;

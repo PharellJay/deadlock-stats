@@ -8,11 +8,22 @@
 
 ### New
 
+- **Match recording (optional):** the app records your matches by itself and keeps them on your PC. Off until you turn it on in the setup or in Settings. The new Recordings page plays them with kills, deaths, assists and objectives on the timeline and in a list, `Ctrl+Shift+M` marks a moment while you play, and clips are saved at once. Old recordings can be deleted by number, by age or by space; clips and recordings you keep always stay. Videos from other programs can be added. On Linux it needs gpu-screen-recorder.
 - **Players straight from the game:** the build loader (v16) reads the account ids and heroes of both teams from the game's own HUD as the match starts, so the player list no longer depends on Valve starting the live broadcast (it failed for about one match in four in our measurement). The broadcast is only asked when something is missing. Player names are compared inside the game to match heroes to accounts, and never logged.
 - **Overlay hotkey in view:** the overlay shows its hotkey in the title bar next to the fold button, folded or not.
 - **Less data over the network:** answers from deadlock-api.com now arrive compressed. The heaviest one, a hero's ability order loaded at every match start, shrinks from about 4 MB to 0.6 MB.
 - **Lower overlay:** both teams now stand side by side with one line per player, and the build sits below them in three rows. It covers less than half of the area it used to. Rank, hero and win rate stay visible; KDA and "met before" are in the tooltip, and the build is copied with the button in the title bar.
 - **Map replay:** a match in your history plays back on the minimap, with every player's way, deaths and objectives. Jump to a team fight, a kill, an objective or one player's moments from the list beside it, at up to 30 times the speed. It works for regular matches on the current map that deadlock-api.com has positions for, and costs the game nothing: it runs only when you press play in the app.
+- **Strengths:** the profile shows what you are good at and what to work on, as a chart with six corners: Fighting, Aim, Objectives, Farming, Laning and Survival. Each score says how many of 100 players of your rank you beat, compared match by match on the same heroes. Pick the last 10, 20 or 50 matches, and a second outline shows the same number of matches before them. A change is only called better or worse when it is more than luck. You can also measure yourself against any other rank.
+- **What to work on:** the Strengths page opens with your two best numbers and the one that holds you back most. Make it your goal and see in how many of your last 10 matches you met it. The other tabs show your strengths per hero and per phase of a match.
+- **Match review:** your matches open with what went well, what went badly and whether you met your goal. "Watch" jumps to your death in the map replay.
+- **Your souls against your rank, live:** in a match the overlay's title bar and the Live page show your souls and how far you are ahead (green, +) or behind (red, −) the average player of your rank at the same minute. It stays visible when the overlay is folded. The number comes from the game's own HUD through the build loader (v21). Without a rank of your own it compares with the average rank of the match.
+- **Next rank:** the Strengths page lists the numbers that separate you most from the next rank up, or from any rank you pick.
+- **Deaths:** a new page on the profile puts every death of your last 20 matches on the map, with your base always at the bottom. Filter by lane, mid and late game, point at a death to see who and when, and click it to open the map replay there. Beside it: deaths per match and by 9:00 against all ranks or any rank you pick, the time spent dead, and the heroes that kill you most.
+- **Wins and losses:** the Strengths chart can lay your wins over your losses, with the widest gap on top.
+- **Souls over the match:** a curve of your average souls at 3, 9, 15, 25 and 35 minutes against the usual of the rank, with the difference below each point.
+- **Player tags:** short tags say what stands out about a player: a win or losing streak, High KDA, One-trick, Dies early, Split pusher, Jungler and more. They show on every profile, for all players of the match on the Live page, and streaks in the overlay too ("4W", "3L"). Point at a tag to see the numbers behind it.
+- **API key in Settings:** paste a deadlock-api.com key in the app instead of setting an environment variable. The app checks it before saving and uses it right away. It stays on your PC.
 - **Did you follow the build?** After a match with the app open, its details show the build that was recommended, what you bought of it and when. It starts with matches played from this version on.
 - **Long frames in the log file:** when Deadlock reports a frame that took far too long, the app notes it with whether the overlay was visible, and sums it up after the match.
 - **A log file with times:** the app writes what it does (for example every attempt to load the player list) with the time to `logs/deadlock-stats.log` in its own folder, so a failure in a match can be looked at afterwards. The build loader's own notes (its version, failed loads) go there too, because Deadlock empties its console.log every time it starts. It never leaves your computer.
@@ -20,13 +31,12 @@
 - **Rank points:** under your rank the profile shows the points to the next subrank, about how many wins that is, and how many placement matches and protected losses are left. Eternus has no points; its subranks go by percentile.
 - **Sessions:** the profile shows how the current play session stands and your win rate in the 1st, 2nd, 3rd … match of a session, so you see when it is time to stop for the day.
 - **Notes on the profile:** short notes on a losing run, form clearly above or below your usual, the hero you win most with, and the one you play often but lose with.
-- **Against your rank:** your typical match (souls and damage per minute, KDA, deaths, accuracy) placed among the players of your rank over the last 30 days.
 - **Damage by source:** a match's player view lists damage to heroes by weapon, ability and item, with the share of crits.
 - **Mods switched off by a game update:** when an update resets `gameinfo.gi` so Deadlock ignores mods, Settings and Live say so, and "Turn mods back on" adds the one line again, after a backup.
 - **Why a match is missing:** matches from your log that deadlock-api.com does not have yet say how long they have been waiting and what happens next, and a match without details explains why.
 - **Whose fault an error is:** when the API does not answer, the app asks deadlock-api.com how it is and says whether the problem is on its side or your connection.
 
-- **Enemies first in a match:** the Live page now opens a match with the enemy team as one ruled column per player, most dangerous first: their win rate on the hero they play, weighted by how many games it rests on, with rank, main hero and a "Strong on hero" or "New on hero" mark. The build follows, and your own team folds away below the enemies.
+- **Enemies first in a match:** the Live page now opens a match with the enemy team as one ruled column per player, most dangerous first: their win rate on the hero they play, weighted by how many games it rests on, with rank, main hero and a "Strong on hero" or "New on hero" mark. The build follows below; "Both teams" shows everyone in full.
 - **A look of its own:** headings and headline numbers use Big Shoulders, a condensed face after 1920s city signs, shipped with the app (27 KB, no download at runtime). Headings that open numbers sit on a double "ledger" rule, and tiers run from polished brass (S) down to rust (D) and red (F) instead of borrowing the team colours.
 - **Hero search in the pickers:** type a few letters above the hero grid in Builds and Matchups; Enter picks the first match.
 
@@ -51,6 +61,8 @@
 
 ### Changed
 
+- **Less scrolling, less text:** Profile now has the pages Overview (with a small strengths chart), Strengths, Heroes and mates, and Deaths, Settings has General and Game. The build card has tabs for the build, counters, skill order, all items and published builds, and an opened match has tabs for the match, the map replay and a player. Explanations are gone or in tooltips.
+- **Load button only when you need it:** the "Load Deadlock Stats build" button in the shop shows only while automatic loading is off. Changing the setting updates the build loader; the game shows it from its next start.
 - **Matches load once:** a finished match's details are kept on disk (the newest 60, about 400 KB each), so opening it again, even after a restart, needs no request.
 - **Privacy up front:** the README opens with what Statlock does not do: no Overwolf, no ads, no account, no tracking.
 - **Builds opens on your hero:** the build explorer starts on the hero you are playing, or the one you played last, and shows the same build that Copy build puts in the game, with the filters at the top like on the Meta pages. The detailed tables follow below it, with the same phase names (Lane, Mid game, Late game).
@@ -68,6 +80,7 @@
 
 ### Fixed
 
+- **"No match running" after a reconnect:** when connecting failed or the connection dropped, Deadlock came back to the same match without naming it again, and the app lost the match, its players and the build. It now keeps the match until its lobby closes.
 - **Normal matches shown as Street Brawl or bot matches:** the app guessed the mode from how many players had connected when you did. It now goes by the players in the game's HUD, which needs the build loader; without it the mode stays open until deadlock-api.com has the match, unless the log already counts more than eight players.
 - **The player list from the game is used at once:** while the app waited for Valve's live broadcast (up to 80 seconds), it did not look at the list the build loader had already read. It now takes that list right away and then drops the request for the broadcast. A list that arrives before the app knows the match or your account is kept instead of lost, a rematch with the same players is recognised, and an error of one source no longer stops the next one.
 - **Players whose hero is not known yet** were marked "New on hero", counted as known enemies and used for counter items. They now simply show without a hero until it is known.

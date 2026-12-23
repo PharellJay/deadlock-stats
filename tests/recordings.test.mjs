@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileSize, matchOf, moments, recordingBytes, shiftFor, videoTime } from "../src/lib/recordings.ts";
+
+const video = { startedAt: 1_000_000_000, durationS: 1800, clock: [], shiftS: null, markers: [] };
+
+test("the mod's clock places a moment, also after a pause", () => {
+  const match = { start_time: 0, match_pauses: [] };
+  const v = { ...video, clock: [[5, 60], [700, 700]] };
+  assert.equal(videoTime(v, match, 100), 45);
+  assert.equal(videoTime(v, match, 710), 710);
+  // Before the first pair the clock is counted back.
+  assert.equal(videoTime(v, match, 50), -5);
+  assert.equal(videoTime({ ...v, shiftS: -2 }, match, 100), 43);
+});
+
+test("without it the start time does, plus the pauses so far", () => {
+  const match = { start_time: 1_000_000, match_pauses: [{ game_time_s: 300, pause_duration_s: 40 }] };
+  assert.equal(videoTime(video, match, 100), 144);
+  assert.equal(videoTime(video, match, 400), 484);
+});
+
+test("a video belongs to the match it shows most of", () => {
+  const history = [
+    { match_id: 1, start_time: 997_000, match_duration_s: 3100 },
+    { match_id: 2, start_time: 1_000_300, match_duration_s: 2000 },
+    { match_id: 3, start_time: 990_000, match_duration_s: 1500 },
+  ];
+  assert.equal(matchOf(video, history)?.match_id, 2);
+  assert.equal(matchOf({ startedAt: 5e12, durationS: 600 }, history), null);
+  // Picked by hand: only a video whose date does not fit starts with the match.
+  assert.equal(shiftFor(video, history[1]), 0);
+  const edited = { ...video, startedAt: 5e12 };
+  assert.equal(videoTime({ ...edited, shiftS: shiftFor(edited, history[1]) }, history[1], 90), 90);
+});
+
+test("the match's own times replace the mod's kills and deaths, not assists and marks", () => {
+  const death = (t, killer) => ({ game_time_s: t, killer_player_slot: killer });
+  const match = {
+    start_time: 1_000_000 - 44,
+    players: [
+      { account_id: 7, player_slot: 1, hero_id: 10, team: 0, death_details: [death(200, 9)] },
+      { account_id: 8, player_slot: 9, hero_id: 20, team: 1, death_details: [death(100, 1), death(150, 2), death(1900, 1)] },
+    ],
+  };
+  const objectives = [{ kind: "objective", time: 300, team: 0, id: 1, label: "Guardian" }, { kind: "objective", time: 400, team: 1, id: -1, label: "Mid boss" }];
+  const markers = [{ at: 103, kind: "kill" }, { at: 120, kind: "mark" }, { at: 205, kind: "assist" }];
+  const seen = moments({ ...video, markers }, match, objectives, 7);
+  assert.deepEqual(seen.map((m) => [m.kind, m.at]), [["kill", 100], ["mark", 120], ["death", 200], ["assist", 205], ["objective", 300], ["objective", 400]]);
+  assert.deepEqual([seen[0].heroId, seen[1].marker, seen[2].heroId, seen[4].ours, seen[5].ours], [20, 1, 20, true, false]);
+  // Somebody else's match, or none yet: what the mod saw stays.
+  for (const m of [match, null]) assert.deepEqual(moments({ ...video, markers }, m, objectives, 99).map((x) => x.kind), ["kill", "mark", "assist"]);
+});
+
+test("sizes", () => {
+  assert.equal(fileSize(recordingBytes(12, 35)), "3.2 GB");
+  assert.equal(fileSize(340e6), "340 MB");
+  assert.equal(fileSize(41e9), "41 GB");
+});

@@ -13,12 +13,14 @@
 //   for the build and opens the build list at the same time. A try that gets no build is
 //   repeated after RETRY_S seconds. Not with the shop closed: creating a build opens the editor
 //   on screen then, and the closed shop may still show the previous hero's builds (tested in v4/v5).
-// - The button does the same; when Deadlock Stats does not answer, it uses a build code that is
+// - The button is only there while automatic loading is off. It does the same; when Deadlock Stats does not answer, it uses a build code that is
 //   already on the clipboard (copied by hand).
 // - The enemy team: the script reads the hero names of the enemy team from the top bar and logs
 //   "[DeadlockStats] enemies 6/6: Abrams, Haze, ..." (hero names only, never player names), so
 //   Deadlock Stats can add counter items before the first purchase. A shop that opens before the
 //   build is ready waits up to AUTO_WAIT_S and says so next to the button.
+// - The player's own souls from the top bar, logged as "[DeadlockStats] souls <clock> <text>" for
+//   the overlay's comparison with the player's rank (see watchSouls).
 // - Both teams' players: account ids and heroes from the HUD, logged as
 //   "[DeadlockStats] players ..." (see watchPlayers), so the player list needs no broadcast.
 // - Every step is logged to console.log as "[DeadlockStats] ...".
@@ -26,8 +28,8 @@
 "use strict";
 
 var TAG = "[DeadlockStats]";
-var VERSION = "20";
-var AUTO = true;
+var VERSION = "22";
+var AUTO = true;                      // buildmod.rs packs false here when automatic loading is off
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
 var WANT_WAIT_S = 5;                  // how long Deadlock Stats gets to put the build on the clipboard (button)
@@ -198,6 +200,7 @@ function watchClock() {
         playersNoted = false;
         namesNoted = false;
         found = {};
+        soulsEntry = null;
         readingSince = Date.now();
         shared("auto_match", 0);
         shared("auto_fails", 0);
@@ -483,8 +486,8 @@ function status(text) {
         lbl.style.fontSize = "14px";
         lbl.style.verticalAlign = "center";
         lbl.style.marginRight = "8px";
-        var btn = bar.FindChildTraverse("StatlockLoadBuild");
-        if (btn) bar.MoveChildAfter(lbl, btn);
+        var anchor = bar.FindChildTraverse("PasteFromClipboardButton");
+        if (anchor) bar.MoveChildBefore(lbl, anchor);
     }
     lbl.text = text;
 }
@@ -728,21 +731,73 @@ function repeatLines(now) {
 // often before the match, where the HUD can still show the previous one.
 function readEvery(done) { return !done ? 1000 : lastClock > 0 ? 20000 : 5000; }
 
+// ---------------------------------------------------------------- souls
+
+// The player's own entry in the top bar and the souls label in it. The game moves its entries around,
+// so the class is checked before every read; only a moved entry is looked up again. As in
+// watchTeam the last team list wins: the hideout can leave an own entry in the other one.
+var SOULS_EVERY_MS = 5000;
+var soulsEntry = null;
+var soulsLabel = null;
+var soulsAt = 0;
+
+function findSouls() {
+    soulsEntry = soulsLabel = null;
+    scoreLabels = [];
+    teamHolders().forEach(function (holder) {
+        shownPlayers(holder).forEach(function (player) {
+            if (!player.BHasClass("LocalPlayer")) return;
+            var label = player.FindChildTraverse("SoulsValue");
+            if (!label) return;
+            soulsEntry = player;
+            soulsLabel = label;
+            scoreLabels = ["kills", "deaths", "assists"].map(function (name) { return player.FindChildrenWithClassTraverse(name)[0]; });
+        });
+    });
+}
+
+// Logs the text as the game shows it ("600", "12,345" or "12.3k"); Deadlock Stats reads the number.
+function watchSouls() {
+    if (lastClock === null || lastClock <= 0) return;
+    if (!soulsEntry || !soulsEntry.IsValid() || !soulsLabel.IsValid() || !soulsEntry.BHasClass("LocalPlayer")) findSouls();
+    if (!soulsLabel) return;
+    var text = String(soulsLabel.text || "").replace(/<[^>]*>/g, "").replace(/\s+/g, "");
+    if (/\d/.test(text)) msg("souls " + lastClock + " " + text);
+    watchScore();
+}
+
+// Kills, deaths and assists of the same entry, logged when they change; they mark the moments in a
+// recording. Up to five seconds late, which the lead-in before a marker covers.
+var scoreLabels = [];
+var lastScore = "";
+var lastScoreClock = 0;
+
+function watchScore() {
+    if (scoreLabels.length !== 3 || !scoreLabels.every(function (l) { return l && l.IsValid(); })) return;
+    var score = scoreLabels.map(function (l) { return String(l.text || "").trim(); }).join("/");
+    if (!/^\d+\/\d+\/\d+$/.test(score) || (score === lastScore && lastClock >= lastScoreClock)) return;
+    lastScore = score;
+    lastScoreClock = lastClock;
+    msg("kda " + lastClock + " " + score);
+}
+
 var teamReadAt = 0;
 var playersReadAt = 0;
 
 function tick() {
     watchClock();
     var now = Date.now();
-    if (settled()) {
-        repeatLines(now);
-    } else if (now - teamReadAt >= readEvery(teamDone)) {
+    if (settled()) repeatLines(now);
+    if (!settled() && now - teamReadAt >= readEvery(teamDone)) {
         teamReadAt = now;
         try { watchTeam(); } catch (e) { msg("reading the team failed: " + e); }
-    } else if (now - playersReadAt >= readEvery(playersDone)) {
+    } else if (!settled() && now - playersReadAt >= readEvery(playersDone)) {
         // Not in the same tick as the team, so no single frame carries both.
         playersReadAt = now;
         try { watchPlayers(); } catch (e) { msg("reading the players failed: " + e); }
+    } else if (now - soulsAt >= SOULS_EVERY_MS) {
+        soulsAt = now;
+        try { watchSouls(); } catch (e) { msg("reading the souls failed: " + e); }
     }
     // The shop is only looked at while a build still has to be loaded for this match.
     if (!AUTO || busy() || !autoDue()) return;
@@ -775,7 +830,7 @@ function autoLoop() {
     $.Schedule(AUTO_TICK_S, autoLoop);
 }
 
-addButton();
-msg("ready v" + VERSION + ": selected '" + selectedName() + "' editing=" + editing() + " clock=" + gameSeconds() + " shop open=" + shopOpen());
+if (!AUTO) addButton();
+msg("ready v" + VERSION + (AUTO ? " auto" : " button") + ": selected '" + selectedName() + "' editing=" + editing() + " clock=" + gameSeconds() + " shop open=" + shopOpen());
 $.Schedule(1.0, autoLoop);
 })();

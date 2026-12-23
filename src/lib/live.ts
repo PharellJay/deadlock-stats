@@ -3,7 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { z } from "zod";
 import {
+  ApiCallError,
   apiGet,
+  bulkMatchSchema,
   call,
   type SettingsView,
   enemyStatsSchema,
@@ -16,6 +18,9 @@ import {
   type LiveRoster,
   type ModTeam,
 } from "./api";
+import { modeOfName, sessions } from "./profileStats";
+import { levelOf } from "./souls";
+import { rosterTags, type PlayerTag, type TagMatch } from "./playerTags";
 
 /** Calls `handle` with the payload of every `event` the Rust side sends, for as long as the component lives. */
 export function useTauriEvent<T>(event: string, handle: (payload: T) => void) {
@@ -175,31 +180,118 @@ export function useMateStats(accountId: number | null, mode?: StatsModeParams) {
   });
 }
 
-/** Ranks and hero stats for everyone in the roster: batched requests. */
-export function useRosterStats(accountIds: number[]) {
+/** The rank of each player, one batched request. */
+export function usePlayerRanks(accountIds: number[]) {
   const ids = idList(accountIds);
-  const ranks = useQuery({
+  return useQuery({
     queryKey: ["ranks", ids],
     enabled: ids.length > 0,
     queryFn: () => apiGet(`/v1/players/rank${query({ account_ids: ids })}`, z.array(accountRankSchema)),
     staleTime: TEN_MIN,
   });
+}
+
+/** Ranks and hero stats for everyone in the roster: batched requests. */
+export function useRosterStats(accountIds: number[]) {
+  const ranks = usePlayerRanks(accountIds);
   const heroStats = usePlayerHeroStats(accountIds);
   // The top-match list has no names; one batched request fills them in.
   const names = useSteamProfiles(accountIds);
   return { ranks, heroStats, names };
 }
 
+const DAY_S = 24 * 60 * 60;
+
+/**
+ * Tags for everyone in a match (streaks, KDA, one-trick …) from their last two weeks: one request
+ * of about 100 KB for all twelve. `ready` waits for the whole roster, so it is asked only once.
+ */
+export function useRosterTags(accountIds: number[], ready: boolean): Map<number, PlayerTag[]> {
+  const ids = idList(accountIds);
+  const matches = useQuery({
+    queryKey: ["roster-matches", ids],
+    enabled: ready && ids.length > 0,
+    staleTime: 30 * 60 * 1000,
+    queryFn: async () => {
+      const today = Math.floor(Date.now() / 1000 / DAY_S) * DAY_S;
+      try {
+        return await apiGet(
+          `/v1/matches/metadata${query({
+            account_ids: ids,
+            only_filtered_players: "true",
+            include_info: "true",
+            include_player_kda: "true",
+            extra_player_columns: "hero_id,team",
+            min_unix_timestamp: today - 14 * DAY_S,
+            order_by: "match_id",
+            order_direction: "desc",
+            limit: 300,
+          })}`,
+          z.array(bulkMatchSchema),
+        );
+      } catch (error) {
+        // 404: none of them has a stored match in that time.
+        if (error instanceof ApiCallError && error.status === 404) return [];
+        throw error;
+      }
+    },
+  });
+  return useMemo(() => {
+    const byPlayer = new Map<number, TagMatch[]>();
+    for (const m of matches.data ?? []) {
+      const mode = modeOfName(m.match_mode, m.game_mode);
+      if (mode === "other") continue;
+      const startTime = Date.parse(`${m.start_time.replace(" ", "T")}Z`) / 1000;
+      for (const p of m.players ?? []) {
+        const list = byPlayer.get(p.account_id) ?? [];
+        byPlayer.set(p.account_id, list);
+        list.push({
+          startTime,
+          durationS: m.duration_s ?? null,
+          won: m.winning_team ? m.winning_team === p.team : null,
+          heroId: p.hero_id,
+          kills: p.kills,
+          deaths: p.deaths,
+          assists: p.assists,
+        });
+      }
+    }
+    const now = Date.now() / 1000;
+    return new Map(
+      [...byPlayer].map(([id, list]) => {
+        const played = list.map((m) => ({ startTime: m.startTime, durationS: m.durationS, won: m.won, heroId: m.heroId }));
+        return [id, rosterTags(list, sessions(played)[0]?.length ?? 0, now)];
+      }),
+    );
+  }, [matches.data]);
+}
+
+function useEnemyStats(accountId: number | null) {
+  return useQuery({
+    queryKey: ["enemy-stats", accountId],
+    enabled: accountId != null,
+    queryFn: () => apiGet(`/v1/players/${accountId}/enemy-stats`, z.array(enemyStatsSchema)),
+    staleTime: TEN_MIN,
+  });
+}
+
 /** Who the local player has played with and against before. */
 export function useHistoryWith(ownAccountId: number | null) {
   const mates = useMateStats(ownAccountId);
-  const enemies = useQuery({
-    queryKey: ["enemy-stats", ownAccountId],
-    enabled: ownAccountId != null,
-    queryFn: () => apiGet(`/v1/players/${ownAccountId}/enemy-stats`, z.array(enemyStatsSchema)),
-    staleTime: TEN_MIN,
-  });
+  const enemies = useEnemyStats(ownAccountId);
   return { mates, enemies };
+}
+
+/**
+ * About which rank tier an unranked player plays at: the average of the ranked players among a
+ * hundred opponents, or null with fewer than five of them. `accountId` null asks nothing.
+ */
+export function useLevelFromOpponents(accountId: number | null): number | null {
+  const enemies = useEnemyStats(accountId);
+  const ids = (enemies.data ?? []).slice(0, 100).map((e) => e.enemy_id);
+  const ranks = usePlayerRanks(ids);
+  const known = (ranks.data ?? []).map((r) => r.badge ?? 0).filter((b) => b > 0);
+  return known.length >= 5 ? levelOf(known) : null;
 }
 
 export function useLocalMatches() {

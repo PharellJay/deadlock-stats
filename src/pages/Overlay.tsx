@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useLayoutEffect, useRef, useState } from "react";
+import { LiveSoulsView } from "../components/LiveSouls";
 import { CompactBuild, CopyBuildButton } from "../components/RecommendedBuild";
 import { HeroIcon, Icon, LogoMark } from "../components/ui";
 import { useCurrentHero } from "../lib/assets";
@@ -62,8 +63,9 @@ export function OverlayPage() {
       <header className="overlay-bar" data-tauri-drag-region>
         <span className="inline" data-tauri-drag-region>
           {myHero ? <HeroIcon hero={myHero} size={18} /> : <LogoMark size={16} />}
-          <span className="overlay-title" data-tauri-drag-region>{myHero ? `Deadlock Stats · ${myHero.name}` : "Deadlock Stats"}</span>
+          <span className="overlay-title" data-tauri-drag-region>{myHero ? myHero.name : "Deadlock Stats"}</span>
         </span>
+        <LiveSoulsView game={game} live={live} />
         <span className="row nowrap" style={{ gap: 2 }}>
           {foldKey && <kbd data-tauri-drag-region>{foldKey}</kbd>}
           {inMatch && myHero && <CopyBuildButton heroId={myHero.id} enemyIds={enemies} filters={defaultFilters} iconOnly />}
@@ -98,7 +100,7 @@ export function OverlayPage() {
             {myHero && <CompactBuild heroId={myHero.id} enemyIds={enemies} filters={defaultFilters} />}
           </>
         ) : (
-          <p className="muted small" style={{ margin: 0 }}>No match running. Both teams and your build show up here once one starts.</p>
+          <p className="muted small" style={{ margin: 0 }}>No match running.</p>
         )}
       </div>}
     </div>

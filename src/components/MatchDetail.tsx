@@ -21,23 +21,33 @@ import {
   type LeadPoint,
   type Purchase,
 } from "../lib/matchDetail";
+import type { MatchReadings, NumberId } from "../lib/strengths";
 import { MapReplay } from "./MapReplay";
+import { MatchReview } from "./MatchReview";
 import { AbilityIcon, ErrorNote, HeroIcon, Icon, ItemIcon, Panel, Skeleton } from "./ui";
 
 /**
  * One match: the souls lead over time, how each lane went, the replay on the map, one player's
  * numbers, purchases and deaths, and the scoreboard. Everything comes from a single metadata request.
  */
+type Tab = "review" | "match" | "replay" | "player";
+
 export function MatchDetail({
   matchId,
   heroById,
   highlight,
+  replayAt,
+  review,
   onClose,
   onSelect,
 }: {
   matchId: number;
   heroById: Map<number, Hero>;
   highlight: number;
+  /** Opens on the map replay at this second. */
+  replayAt?: number;
+  /** The match read against the player's rank; left out when there is nothing to compare. */
+  review?: { readings: MatchReadings; goal: NumberId | null };
   onClose: () => void;
   onSelect: (id: number) => void;
 }) {
@@ -59,12 +69,16 @@ export function MatchDetail({
   const nameOf = new Map((names.data ?? []).map((p) => [p.account_id, p.personaname ?? null]));
   const info = meta.data?.match_info;
   const [focusId, setFocusId] = useState(highlight);
+  const [tab, setTab] = useState<Tab>(replayAt != null ? "replay" : review ? "review" : "match");
+  const [watchAt, setWatchAt] = useState(replayAt);
   const focus = players.find((p) => p.account_id === focusId) ?? players.find((p) => p.account_id === highlight) ?? players[0];
 
   const lead = useMemo(() => soulsLead(players), [players]);
   const lanes = useMemo(() => laneResults(players), [players]);
   // Everything is told from the side of the player whose profile this is.
-  const homeTeam = players.find((p) => p.account_id === highlight)?.team === 1 ? 1 : 0;
+  const profilePlayer = players.find((p) => p.account_id === highlight);
+  const ownDeaths = profilePlayer ? deaths(profilePlayer, players) : [];
+  const homeTeam = profilePlayer?.team === 1 ? 1 : 0;
   const isMe = useGameState()?.localAccountId === highlight;
   const homeTitle = isMe ? "Your team" : `${nameOf.get(highlight) ?? "This player"}'s team`;
   const teamTitle = useCallback((team: number) => (team === homeTeam ? homeTitle : "Enemy team"), [homeTeam, homeTitle]);
@@ -78,7 +92,7 @@ export function MatchDetail({
       .map((i) => i.item_id)
       .sort((a, b) => (itemById.get(b)?.cost ?? 0) - (itemById.get(a)?.cost ?? 0));
 
-  // The detail opens above the match list: bring it into view, and let Escape close it.
+  // The detail takes the place of the page it was opened from: start at its top, and let Escape close it.
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const smooth = window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
@@ -106,7 +120,7 @@ export function MatchDetail({
       aside={
         <button className="btn ghost tiny" type="button" onClick={onClose}>
           <Icon name="close" size={13} />
-          Close
+          Back
         </button>
       }
     >
@@ -114,15 +128,42 @@ export function MatchDetail({
         <Skeleton rows={6} height={40} />
       ) : meta.error instanceof ApiCallError && meta.error.status === 404 ? (
         <p className="small muted" style={{ margin: 0 }}>
-          deadlock-api.com has no details for this match. It can store a match only once it gets the match's data from Valve; match
-          reports from this app help it ask in time. A match that just ended usually shows up within minutes, older ones without details
-          may never get them.
+          No details for this match. Right after the end it can take a few minutes; for some matches they never come.
         </p>
       ) : meta.error ? (
         <ErrorNote error={meta.error} prefix="Details not available. " />
       ) : (
         <div className="match-detail">
-          {(lead.length > 1 || lanes.length > 0) && (
+          <div className="tabs" role="tablist" aria-label="Match">
+            {(
+              [
+                ...(review ? [["review", isMe ? "Your review" : "Review"] as const] : []),
+                ["match", "Match"],
+                ["replay", "Map replay"],
+                ["player", focus ? (heroById.get(focus.hero_id)?.name ?? "Player") : "Player"],
+              ] as const
+            ).map(([id, text]) => (
+              <button key={id} type="button" role="tab" className="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+                {text}
+              </button>
+            ))}
+          </div>
+
+          {tab === "review" && review && (
+            <MatchReview
+              readings={review.readings}
+              goal={review.goal}
+              laneDeathAt={ownDeaths.find((d) => d.time < LANE_TIME_S)?.time ?? null}
+              deathAt={ownDeaths[0]?.time ?? null}
+              onWatch={(time) => {
+                setFocusId(highlight);
+                setWatchAt(time);
+                setTab("replay");
+              }}
+            />
+          )}
+
+          {tab === "match" && (lead.length > 1 || lanes.length > 0) && (
             <div className="match-overview">
               {lead.length > 1 && (
                 <section>
@@ -132,8 +173,8 @@ export function MatchDetail({
               )}
               {lanes.length > 0 && focus && (
                 <section>
-                  <h3 className="label">
-                    Lanes at {duration(LANE_TIME_S)}: {teamTitle(homeTeam)} on the left
+                  <h3 className="label" title={`${teamTitle(homeTeam)} is on the left`}>
+                    Lanes at {duration(LANE_TIME_S)}
                   </h3>
                   <div className="lane-list">
                     {lanes.map((l) => {
@@ -168,7 +209,7 @@ export function MatchDetail({
             </div>
           )}
 
-          {info && (
+          {tab === "replay" && info && (
             <MapReplay
               key={matchId}
               match={info}
@@ -178,10 +219,31 @@ export function MatchDetail({
               teamTitle={teamTitle}
               focusSlot={focus?.player_slot}
               focusName={focus ? label(focus) : "Player"}
+              startAt={watchAt}
             />
           )}
 
-          {focus && info && (
+          {tab === "player" && (
+            <div className="row" style={{ gap: 6 }}>
+              {[homeTeam, 1 - homeTeam].flatMap((team) =>
+                players
+                  .filter((p) => p.team === team)
+                  .map((p) => (
+                    <button
+                      key={p.account_id}
+                      type="button"
+                      className="hero-pick"
+                      aria-pressed={p.account_id === focus?.account_id}
+                      title={label(p)}
+                      onClick={() => setFocusId(p.account_id)}
+                    >
+                      <HeroIcon hero={heroById.get(p.hero_id)} size={32} />
+                    </button>
+                  )),
+              )}
+            </div>
+          )}
+          {tab === "player" && focus && info && (
             <PlayerFocus
               player={focus}
               players={players}
@@ -195,7 +257,7 @@ export function MatchDetail({
             />
           )}
 
-          <div className="grid-even">
+          {tab === "match" && <div className="grid-even">
             {[homeTeam, 1 - homeTeam].map((team) => (
               <div key={team} className={`team team-t${team} scoreboard-team`}>
                 <div className="team-head">
@@ -208,14 +270,16 @@ export function MatchDetail({
                   .map((p) => (
                     <div
                       key={p.account_id}
-                      className={`scoreboard-row${p.account_id === highlight ? " me" : ""}${p.account_id === focus?.account_id ? " focused" : ""}`}
+                      className={`scoreboard-row${p.account_id === highlight ? " me" : ""}`}
                     >
                       <button
                         type="button"
                         className="hero-pick"
-                        aria-pressed={p.account_id === focus?.account_id}
                         title={`Show ${label(p)}'s match`}
-                        onClick={() => setFocusId(p.account_id)}
+                        onClick={() => {
+                          setFocusId(p.account_id);
+                          setTab("player");
+                        }}
                       >
                         <HeroIcon hero={heroById.get(p.hero_id)} size={32} />
                       </button>
@@ -235,10 +299,7 @@ export function MatchDetail({
                   ))}
               </div>
             ))}
-          </div>
-          <p className="small muted" style={{ margin: 0 }}>
-            Click a hero portrait to see that player's purchases and deaths. Esc closes the match.
-          </p>
+          </div>}
         </div>
       )}
     </Panel>
@@ -518,7 +579,7 @@ function SoulsLeadChart({ points, homeTeam, homeName }: { points: LeadPoint[]; h
     const ticks: number[] = [];
     for (let v = -top; v <= top; v += step) ticks.push(v);
     const minutes: number[] = [];
-    for (let m = 10; m * 60 < end - 120; m += 10) minutes.push(m);
+    for (let m = 10; x(m * 60) < W - PAD.right - 48; m += 10) minutes.push(m);
     return { x, y, line, area, ticks, minutes, end };
   }, [points]);
 

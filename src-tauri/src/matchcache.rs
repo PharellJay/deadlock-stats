@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 const KEEP: usize = 60;
 
-const MATCH_FIELDS: &[&str] = &["match_id", "start_time", "duration_s", "winning_team", "game_mode", "match_mode", "damage_matrix", "objectives", "mid_boss"];
+const MATCH_FIELDS: &[&str] = &["match_id", "start_time", "duration_s", "winning_team", "game_mode", "match_mode", "damage_matrix", "objectives", "mid_boss", "match_pauses"];
 const PLAYER_FIELDS: &[&str] = &[
     "account_id",
     "hero_id",

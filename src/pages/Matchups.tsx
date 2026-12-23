@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { FilterBar } from "../components/FilterBar";
 import { filterHeroes, HeroGrid, HeroSearch, HeroSlots, toggleCapped } from "../components/HeroSearch";
-import { Delta, Empty, ErrorNote, HeroIcon, Note, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
+import { Delta, Empty, ErrorNote, HeroIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import type { Hero } from "../lib/api";
 import { useHeroById, useHeroes } from "../lib/assets";
 import { rankCounterPicks, type CounterPick, type Pairing } from "../lib/counterPick";
@@ -69,7 +69,6 @@ export function MatchupsPage({
     <>
       <PageHeader
         title="Matchups"
-        subtitle="Pick the enemy team, and your teammates if you know them. Heroes are ranked by how they fare against exactly this team."
         actions={<FilterBar filters={filters} onChange={onFilters} />}
       />
 
@@ -138,21 +137,19 @@ export function MatchupsPage({
       </Panel>
 
       {enemyIds.length === 0 && allyIds.length === 0 ? (
-        <Note plain>Pick the enemies above. The heroes that win most against them show up here, with each matchup on its own.</Note>
+        <Empty>Pick the enemies to see who beats them.</Empty>
       ) : pending ? (
         <Skeleton rows={8} height={44} />
       ) : error ? (
         <ErrorNote error={error} prefix="Matchups could not be loaded. " />
       ) : picks.length === 0 ? (
-        <Empty>No hero has enough matches in this period and rank range. Widen the filters above.</Empty>
+        <Empty>Not enough matches. Widen the filters.</Empty>
       ) : (
         <Panel title="Best picks" aside={<span>{picks.length} heroes</span>} flush>
           <details className="why" style={{ padding: "0 16px 8px" }}>
-            <summary>How heroes are ranked</summary>
+            <summary>How to read this</summary>
             <p>
-              Expected win rate: the hero's usual win rate, moved by each matchup. Matchups with few matches count less, so a lucky
-              handful of games does not top the list. Faded matchups have fewer than {FEW} matches. Click a hero for its build against
-              this team.
+              Expected: the hero's usual win rate, moved by each matchup. Faded: fewer than {FEW} matches.
             </p>
           </details>
           <table className="table-tight counter-table">

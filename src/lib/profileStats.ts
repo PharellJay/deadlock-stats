@@ -240,21 +240,3 @@ export function insights(matches: PlayedMatch[], heroes: HeroRecord[], slots: Se
   if (drop) out.push({ kind: "session", ...drop });
   return out.slice(0, 4);
 }
-
-// ---------------------------------------------------------------- rank comparison
-
-export type MetricValues = {
-  percentile5?: number | null;
-  percentile25?: number | null;
-  percentile50?: number | null;
-  percentile75?: number | null;
-  percentile95?: number | null;
-};
-
-/** Where `value` sits on the ruler from the bracket's 5th to its 95th percentile, 0..1 (clamped). */
-export function rulerPosition(value: number, bracket: MetricValues): number | null {
-  const lo = bracket.percentile5;
-  const hi = bracket.percentile95;
-  if (lo == null || hi == null || hi <= lo) return null;
-  return Math.min(1, Math.max(0, (value - lo) / (hi - lo)));
-}

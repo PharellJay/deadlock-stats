@@ -28,6 +28,12 @@ pub struct Settings {
     /// Where the player left the overlay (logical pixels, top left corner).
     #[serde(default)]
     pub overlay_position: Option<(f64, f64)>,
+    /// The number the player works on (a `NumberId` of the strengths). None = none picked yet.
+    #[serde(default)]
+    pub goal: Option<String>,
+    /// Match recording; off unless the user turned it on.
+    #[serde(default)]
+    pub recording: crate::recording::RecordingSettings,
 }
 
 impl Settings {
@@ -45,8 +51,10 @@ impl Settings {
 
     /// The hotkeys to register, by id; off ones are left out.
     pub fn hotkeys(&self) -> Vec<(u32, String)> {
-        use crate::hotkeys::{DEFAULT_OVERLAY_TOGGLE, OVERLAY_TOGGLE};
-        [(OVERLAY_TOGGLE, self.hotkey_overlay.as_deref().unwrap_or(DEFAULT_OVERLAY_TOGGLE))]
+        use crate::hotkeys::{DEFAULT_OVERLAY_TOGGLE, OVERLAY_TOGGLE, RECORDING_MARK};
+        // The marker key is only taken from other programs while recording is on.
+        let mark = if self.recording.enabled { self.recording.hotkey_mark.as_str() } else { "" };
+        [(OVERLAY_TOGGLE, self.hotkey_overlay.as_deref().unwrap_or(DEFAULT_OVERLAY_TOGGLE)), (RECORDING_MARK, mark)]
         .into_iter()
         .filter(|(_, combo)| !combo.trim().is_empty())
         .map(|(id, combo)| (id, combo.trim().to_string()))

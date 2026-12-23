@@ -1,106 +1,82 @@
-# Match recording: findings
+# Match recording
 
-Research from 2026-12-22. **Nothing here is built.** It answers whether Deadlock Stats could record matches, mark the important moments and cut clips, without Overwolf and without hurting performance.
-
-## Summary
-
-- It works without Overwolf, OBS or ffmpeg, using what Windows already ships.
-- With desktop duplication and the graphics card's encoder it cost about 3 % of the frame rate in a synthetic test, and nothing measurable under a 120 FPS cap. Deadlock itself is not measured yet.
-- The value is in the markers and the review view, mostly for going over your own matches. Recording alone is something OBS, ShadowPlay and Medal already do.
-- So the review page for existing videos comes first, and recording of our own only if that page gets used.
+Built on 2026-12-23, after the research from 2026-12-22. It works without Overwolf, OBS or ffmpeg, with what Windows ships. **Tested with a stand-in game window, not yet in Deadlock itself.** The Linux path compiles and has not run on a Linux machine.
 
 ## Fixed conditions
 
 - **Local only.** Recordings, clips and markers are saved on the user's computer and nowhere else. The app never uploads them.
 - **Off by default.** The user turns it on in the setup or in Settings.
 - **Only Deadlock.** It records only while Deadlock is in the foreground.
-- **The game process stays untouched.** No memory reading, injection or hooking, also not for detecting events.
+- **The game process stays untouched.** No memory reading, injection or hooking, also not for detecting events. The app knows the game's window handle and process id, which Windows hands to anyone, and opens no handle to the process (checked by listing the recorder's own handles).
+
+## How it works
+
+| Part | Choice | Notes |
+| --- | --- | --- |
+| Start and end | Log state plus foreground window | Starts when a match runs and Deadlock is in front, ends 5 s after the match. Needs 5 GB of free space, and stops below 1 GB. |
+| Picture | DXGI desktop duplication | The monitor's image from Windows, cut to the game's window. While another window is in front, the last picture stays and the sound is silent. |
+| Video | Media Foundation, hardware H.264 | Scaled and encoded on the graphics card. No software fallback: it would cost the game too much. |
+| File | Fragmented MP4 while recording, finished in place afterwards | If the app or PC dies, the next start repairs the file. |
+| Sound | WASAPI process loopback, or everything the PC plays, plus the microphone | One mixed track. |
+| Overlay | `WDA_EXCLUDEFROMCAPTURE` | Only set while recording, and only when the user wants the overlay left out. |
+| Clips | Cut at keyframes, no re-encoding | Almost instant. A clip can start up to about 2 s early. |
+| Playback | Own `recording` protocol | Hands the page parts of at most 2 MB, and only files the app has in its list. |
+| Linux | `gpu-screen-recorder`, installed by the user | X11: the game's window. Wayland: the desktop asks once which window to share. |
 
 ## Performance
 
-Test PC: RX 6600 XT, i5-11400F, 32 GB RAM, Windows 10 (19045), 1920 × 1080 at 144 Hz. The load was a program of our own that keeps the graphics card at about 95 %, not Deadlock. No audio was recorded. Runs lasted 5 seconds, each compared with the load alone right before and after.
+Test PC: RX 6600 XT, i5-11400F, 32 GB RAM, Windows 10 (19045), 1920 × 1080 at 144 Hz. The load was a program of our own that keeps the graphics card busy, not Deadlock.
 
 | Capture and encoder | Average FPS | 1 % low | CPU | Memory |
 | --- | --- | --- | --- | --- |
-| Desktop duplication, hardware H.264, 1080p60 | −3.0 to −3.7 % (143 → 138) | −5 to −7 % | 0.5 % | 71 MB |
+| Desktop duplication, hardware H.264, 1080p60 | −2.6 to −3.7 % | −5 to −7 % | 0.5 % | 72 MB |
 | Same, 1080p30 | −2.9 to −3.4 % | −4 to −5 % | 0.3 % | 71 MB |
 | Same, 720p60 | −3.4 to −3.7 % | −5 to −6 % | 0.5 % | 71 MB |
-| Same, 1080p60, load at about 60 FPS | −1.7 % | −1.8 % | 0.3 % | 72 MB |
 | Same, 1080p60, load capped at 120 FPS | 0 % | 0 % | 0.5 % | 71 MB |
 | Desktop duplication, software H.264, 1080p60 | −4.7 to −4.9 % | −8 to −9 % | 6 % | 395 MB |
 | Windows.Graphics.Capture, hardware H.264, 1080p60 | −24 to −53 % | 4 to 8 FPS | 1 % | 115 MB |
 
 - Lower resolution or 30 FPS saves disk space, not frame rate.
-- The graphics card's video encoder was at 36 % at 1080p60.
-- One uncapped run dropped to a 1 % low of 76 FPS. Five repeats did not show it again: none of 9,097 frames took longer than 16 ms.
-- Windows.Graphics.Capture stuttered heavily for the monitor and for a single window. It also draws a yellow border that Windows 10 cannot turn off.
+- The last two rows are why software encoding and Windows.Graphics.Capture are not used.
+- A match of 35 minutes takes about 3 GB at 12 Mbit/s, the default.
+- Picture and sound match to about 0.05 s, in clips too.
 
-## Recommended way to record
+## Moments
 
-| Part | Choice | Notes |
+| Moment | Source | Available |
 | --- | --- | --- |
-| Picture | DXGI desktop duplication | Reads the monitor's image from Windows, not from the game. |
-| Video | Media Foundation, hardware H.264 | HEVC failed in the prototype (`0xC00D36B4`) and was dropped. |
-| File | Fragmented MP4 while recording, remuxed afterwards | A crash should then cost only the last seconds. Not tried yet. |
-| Game sound | WASAPI process loopback | Officially from Windows build 20348. An OBS plugin reports that it works on updated Windows 10. It takes the game's process ID, so check that it opens no handle to the game before using it. |
-| Overlay | `WDA_EXCLUDEFROMCAPTURE` | Keeps our overlay out of the video, from Windows 10 2004. Could be a setting. |
-| Clips | Cut at keyframes, no re-encoding | Almost instant, accurate to 1 or 2 seconds. Any number per recording. |
+| Marks | Hotkey during the match (`Ctrl+Shift+M`), or M while watching | At once |
+| Kills, deaths, assists | Build loader mod (v22), from the HUD's top bar | At once; not tested in a match |
+| Kills and deaths with names, objectives, mid boss | Match metadata | After deadlock-api.com has the match |
 
-A match of 35 minutes takes about 3 GB at 12 Mbit/s and 5 GB at 20 Mbit/s. Automatic deletion keeps the folder from growing, see below.
+Once the metadata is there, it replaces the kills and deaths from the HUD. Assists have no times in it and always come from the mod. Street Brawl shows no objectives, because its buildings return every round.
 
-Known prototype bug: at 60 FPS it wrote twice the bitrate that was set (40 instead of 20 Mbit/s). At 30 FPS it was right.
+Match time and video time are tied together by the match clock the mod logs. Without the mod, the app counts from the match's `start_time`: the clock shows 0:00 about 44 s later (44 to 46 s in 6 of 6 logs, all bot matches). Pauses are taken from `match_pauses`. The player can shift the moments by hand.
 
-Recording needs the `windows` crate, Microsoft's official Rust package, which is not approved yet. Playing videos in the app needs a CSP change in `tauri.conf.json`. Windows only at first.
-
-## Markers
-
-| Marker | Source | Available | State |
-| --- | --- | --- | --- |
-| Set by the player | Global hotkey, `src-tauri/src/hotkeys.rs` | At once | The hotkey code exists |
-| Kills, deaths, assists | Build loader mod, from the HUD's top bar | At once | The fields exist for every player; not tested in a match |
-| Deaths with the killer | Match metadata: `death_details` | After the match | Already loaded for the match details |
-| Towers and other objectives | Match metadata: `objectives` | After the match | Has to be added to the schema and `matchcache.rs` |
-| Mid boss | Match metadata: `mid_boss` | After the match | Same |
-
-- In the app's own log, deadlock-api.com had recent matches only 1 to 4 hours after they ended. Markers from it have to be added later.
-- `match_pauses` in the metadata is needed to turn game time into video time.
-- `console.log` names no kills or objectives.
-
-The review view shows the markers on the timeline and as a list with filters by type. A click jumps to the moment.
+Videos from other programs can be added. The app finds the match by the file's date, or the player picks one of the 20 closest.
 
 ## Automatic deletion
 
-Decided on 2026-12-23: old recordings can be deleted automatically, by number or by age.
+Decided on 2026-12-23. Three rules, each turned on by itself: keep the last X recordings, delete after X days, use at most X GB. With several on, a recording goes as soon as one applies.
 
-| Setting | Effect | Example |
-| --- | --- | --- |
-| Keep the last X recordings | The oldest go once there are more than X | 20 recordings, about 60 GB at 12 Mbit/s |
-| Delete after X days | A recording goes X days after its match | 14 days |
+- Off until the user turns it on. If a rule would delete something right away, the app says how many recordings and how much space, and asks.
+- Clips, recordings marked "Keep" and added videos are never deleted automatically. Kept recordings do not count towards X.
+- It runs when the app starts and after a recording, never during a match, and skips a recording watched in the last 10 minutes.
+- Files are deleted for good, not moved to the recycle bin, where they would still take up the space.
 
-Proposed details, not decided yet:
+## Known limits
 
-- Each rule is turned on by itself. With both on, a recording goes as soon as one of them applies. The storage limit is a third rule of the same kind.
-- Off until the user turns it on. Before a rule first applies, or a smaller X does, the app says how many recordings it would delete and how much space that frees, and asks.
-- Clips are never deleted automatically, and a recording can be marked "Keep". Kept recordings do not count towards X.
-- Only recordings the app made itself are deleted. Videos from OBS, ShadowPlay or others that were opened in the review page are never touched, even in the same folder.
-- It runs when the app starts and after a recording is finished, never during a match, and skips a recording that is open in the review page.
-- Files are deleted for good, not moved to the recycle bin, because there they would still take up the space. The settings say so.
-- The list shows when a recording will be deleted. A recording's markers go with it; clips keep theirs.
+- The mouse pointer is not in the video. Notifications on top of the game are.
+- Game, other programs and microphone share one track.
+- It needs a graphics card with an H.264 encoder.
+- Sound of the game alone is documented from Windows build 20348. It worked on the updated Windows 10 above.
 
-## Settings
+## Still to measure
 
-Recording on or off, resolution, FPS, bitrate, game sound, microphone, marker types, marker hotkey, folder, automatic deletion (after X recordings, after X days, storage limit), overlay in the video.
-
-## Order of work
-
-1. **Review page for existing videos.** The user opens an MP4 from OBS, ShadowPlay or AMD Adrenalin, and the app adds markers, list, filters and hotkey markers. No recording cost from the app. Open: matching the video to the match by the file's timestamp, with shifting the markers by hand as a fallback.
-2. **Recording.** Picture, sound, settings and automatic deletion, then the measurement in Deadlock.
-3. **Clips** and the setup step.
-
-## Open questions
-
-- The cost in Deadlock itself, with sound, and on NVIDIA, Intel and weaker graphics cards.
-- Whether the mod can detect kills and deaths reliably during a match.
+- The cost in Deadlock itself, and on NVIDIA, Intel and weaker graphics cards.
+- Kills, deaths and assists from the mod in a real match.
+- The 44 s in regular matches.
+- Recording on Linux.
 - Valve's position. We found no statement on screen capture. This way does not touch the game process, but that is not a guarantee.
 
 ## What already exists
@@ -116,4 +92,5 @@ Recording on or off, resolution, FPS, bitrate, game sound, microphone, marker ty
 - [Process loopback audio](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params) and [win-capture-audio](https://github.com/bozbez/win-capture-audio)
 - [Border of Windows.Graphics.Capture](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired)
 - [Hiding a window from capture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
+- [gpu-screen-recorder](https://man.archlinux.org/man/gpu-screen-recorder.1.en)
 - [LeagueRecord](https://github.com/FFFFFFFXXXXXXX/league_record), [Segra](https://github.com/Segergren/Segra), [RePlays](https://github.com/lulzsun/RePlays)

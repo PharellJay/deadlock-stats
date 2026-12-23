@@ -85,6 +85,8 @@ pub struct AutoOverlay {
     position: Arc<Mutex<Option<(f64, f64)>>>,
     /// Counts moves, so only the last one of a drag is saved.
     moves: Arc<AtomicU64>,
+    /// Keeps the overlay out of what programs capture, for the match recording.
+    hidden_from_video: AtomicBool,
     /// The game's long frames in this match, with and without the overlay.
     hitches: Mutex<HitchTally>,
 }
@@ -116,6 +118,7 @@ impl AutoOverlay {
             .always_on_top(true)
             .focused(false)
             .focusable(false)
+            .content_protected(self.hidden_from_video.load(Ordering::Relaxed))
             .build()
             .map_err(|e| e.to_string())?;
         self.remember_moves(&window);
@@ -146,6 +149,15 @@ impl AutoOverlay {
                 }
             });
         });
+    }
+
+    /// Whether recordings leave the overlay out. Windows then keeps it out of every capture.
+    pub fn set_hidden_from_video(&self, app: &AppHandle, hidden: bool) {
+        if self.hidden_from_video.swap(hidden, Ordering::Relaxed) != hidden
+            && let Some(window) = app.get_webview_window(LABEL)
+        {
+            let _ = window.set_content_protected(hidden);
+        }
     }
 
     pub fn set_enabled(&self, enabled: bool) {
@@ -276,6 +288,12 @@ impl AutoOverlay {
     }
 }
 
+/// Deadlock's window and process id while it is in front. On other systems it is not known; the
+/// recorder there finds the window its own way.
+pub fn game_window() -> Option<(isize, u32)> {
+    foreground::game_window()
+}
+
 #[cfg(windows)]
 mod foreground {
     use std::ffi::c_void;
@@ -307,6 +325,18 @@ mod foreground {
         String::from_utf16_lossy(&buffer[..len.clamp(0, buffer.len() as i32) as usize])
     }
 
+    pub fn game_window() -> Option<(isize, u32)> {
+        if front() != Some(Front::Game) {
+            return None;
+        }
+        let mut process_id = 0u32;
+        // SAFETY: as in `front`; the window may have changed since, then its id does not fit and
+        // the recorder ends at once.
+        let window = unsafe { GetForegroundWindow() };
+        unsafe { GetWindowThreadProcessId(window, &mut process_id) };
+        (process_id != 0 && process_id != std::process::id()).then_some((window as isize, process_id))
+    }
+
     /// Which window is in front. Deadlock's has the title "Deadlock"; a folder of the same
     /// name in Explorer (class CabinetWClass) does not count.
     pub fn front() -> Option<Front> {
@@ -332,11 +362,17 @@ mod foreground {
 
 #[cfg(not(windows))]
 mod foreground {
+    // Nothing here can tell the window in front, so no value is ever made.
+    #[allow(dead_code)]
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Front {
         Game,
         Own,
         Other,
+    }
+
+    pub fn game_window() -> Option<(isize, u32)> {
+        Some((0, 0))
     }
 
     /// Not known on this system: the overlay simply stays visible.

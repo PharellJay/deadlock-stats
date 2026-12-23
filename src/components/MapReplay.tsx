@@ -9,6 +9,7 @@ import {
   objectivePlace,
   onThisMap,
   positionAt,
+  REGULAR_MODE,
   tracks,
   type KillEvent,
   type ObjectivePositions,
@@ -47,9 +48,6 @@ type ReplayMatch = {
   mid_boss?: ReplayMidBoss[] | null;
 };
 
-/** `game_mode` of the regular match; Street Brawl has a map of its own. */
-const REGULAR_MODE = 1;
-
 /**
  * The match on the minimap: every player's way, kills and objectives, with a list of what happened.
  * Costs nothing until it plays, and then one small canvas.
@@ -62,6 +60,7 @@ export function MapReplay({
   teamTitle,
   focusSlot,
   focusName,
+  startAt,
 }: {
   match: ReplayMatch;
   players: ReplayPlayer[];
@@ -70,13 +69,14 @@ export function MapReplay({
   teamTitle: (team: number) => string;
   focusSlot: number | null | undefined;
   focusName: string;
+  /** Where the clock stands at first, in seconds; it starts a little before. */
+  startAt?: number;
 }) {
   const map = useMap();
   const usable = match.replay != null && match.game_mode === REGULAR_MODE;
   const oldMap = usable && map.data != null && !onThisMap(map.data.objective_positions, match.objectives ?? []);
   return (
     <section>
-      <h3 className="label">Map replay</h3>
       {!usable || oldMap ? (
         <p className="small muted" style={{ margin: 0 }}>
           {match.replay == null
@@ -101,6 +101,7 @@ export function MapReplay({
           teamTitle={teamTitle}
           focusSlot={focusSlot ?? null}
           focusName={focusName}
+          startAt={startAt}
         />
       )}
     </section>
@@ -118,6 +119,7 @@ function Replay({
   teamTitle,
   focusSlot,
   focusName,
+  startAt,
 }: {
   image: string;
   positions: ObjectivePositions;
@@ -129,6 +131,7 @@ function Replay({
   teamTitle: (team: number) => string;
   focusSlot: number | null;
   focusName: string;
+  startAt?: number;
 }) {
   const end = match.duration_s;
   const ways = useMemo(() => tracks(data, players, end), [data, players, end]);
@@ -146,10 +149,10 @@ function Replay({
 
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(5);
-  const [filter, setFilter] = useState<Filter>("fights");
+  const [filter, setFilter] = useState<Filter>(startAt == null ? "fights" : "player");
   /** The time on the clock and the slider; `now` runs ahead of it between two updates. */
-  const [shown, setShown] = useState(0);
-  const now = useRef(0);
+  const [shown, setShown] = useState(startAt == null ? 0 : Math.max(0, startAt - LEAD_IN_S));
+  const now = useRef(shown);
   const canvas = useRef<HTMLCanvasElement>(null);
   const draw = useRef<() => void>(() => {});
 

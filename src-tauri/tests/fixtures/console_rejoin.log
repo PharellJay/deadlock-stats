@@ -1,0 +1,29 @@
+12/23 04:40:27 [Client] Map: "dl_hideout"
+12/23 04:41:33 Lobby 101893467646487792 for Match 81374442 created
+12/23 04:41:33 [Client] Disconnecting from server: NETWORK_DISCONNECT_SHUTDOWN
+12/23 04:41:34 [Client] CL:  Connected to 'loopback:1'
+12/23 04:41:34 [Client] Map: "<empty>"
+12/23 04:41:36 [Client] Map: "dl_hideout"
+12/23 04:41:37 [HostStateManager] Host activate: Loading (dl_hideout)
+12/23 04:41:37 ChangeGameState: GameInProgress (7)
+12/23 04:41:42 [Client] CL:  Connected to '=[A:1:987:6543]'
+12/23 04:41:42 [Client] Map: "start"
+12/23 04:41:42 [Client] Players: 12 (0 bots) / 31 humans
+12/23 04:42:11 [Client] Created physics for dl_midtown
+12/23 04:42:11  VMDL Camera Pose Success! "models/heroes_staging/warden/warden.vmdl" has loaded camera poses from vmdl
+12/23 04:42:41 OnGameStateChanged: GameInProgress (7)
+12/23 04:58:32 [Client] Disconnecting from server: NETWORK_DISCONNECT_LOCALPROBLEM_MANYRELAYS
+12/23 04:58:32 [Client] CL:  Connected to 'loopback:1'
+12/23 04:58:32 Precaching 0 heroes in CCitadelGameRules::BuildGameSessionManifest
+12/23 04:58:34 [Client] Map: "dl_hideout"
+12/23 04:58:35 [HostStateManager] Host activate: Loading (dl_hideout)
+12/23 04:58:41 [Client] CL:  Connected to '=[A:1:987:6543]'
+12/23 04:58:44 [Client] Map: "start"
+12/23 04:58:44 [Client] Players: 11 (1 bots) / 31 humans
+12/23 04:58:49 [Client] Created physics for dl_midtown
+12/23 04:58:49 OnGameStateChanged: GameInProgress (7)
+12/23 04:58:50  VMDL Camera Pose Success! "models/heroes_staging/warden/warden.vmdl" has loaded camera poses from vmdl
+12/23 05:08:15 OnGameStateChanged: PostGame (8)
+12/23 05:08:16 Lobby 101893467646487792 for Match 81374442 destroyed
+12/23 05:08:25 [Client] Map: "dl_hideout"
+12/23 05:20:00 [Client] CL:  Connected to '=[A:1:123:4567]'

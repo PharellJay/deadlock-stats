@@ -45,6 +45,10 @@ pub struct LogParser {
     // Members the hideout headcount proves exist but no party event named.
     party_unnamed_members: u32,
     match_peak_players: u32,
+    /// The match whose lobby is open: created and not yet destroyed. A failed connect or a lost
+    /// connection drops the player into the hideout, and the log does not name the match again
+    /// when they rejoin.
+    open_match: Option<u64>,
     ended: Option<EndedMatchInfo>,
     reported_match_id: Option<u64>,
     /// Wall-clock time of the latest line, see [`log_clock`].
@@ -92,6 +96,7 @@ impl LogParser {
             party_members: HashSet::new(),
             party_unnamed_members: 0,
             match_peak_players: 0,
+            open_match: None,
             ended: None,
             reported_match_id: None,
             last_clock: None,
@@ -158,8 +163,10 @@ impl LogParser {
                     self.match_start_clock = self.last_clock;
                 }
                 state.match_id = Some(match_id);
+                self.open_match = Some(match_id);
             }
         } else if let Some(caps) = p.lobby_destroyed.captures(line) {
+            self.open_match = None;
             if let Ok(match_id) = caps[1].parse::<u64>()
                 && self.reported_match_id != Some(match_id)
             {
@@ -441,9 +448,10 @@ impl LogParser {
     }
 
     fn begin_match(&mut self, state: &mut GameState) {
-        // Modes and ids are per match; values from the previous match must not leak.
+        // Modes and ids are per match; values from the previous match must not leak. An open
+        // lobby means the player is back in the same one.
         state.match_mode = MatchMode::Unknown;
-        state.match_id = None;
+        state.match_id = self.open_match;
         self.match_peak_players = 0;
         state.enter_match_intro();
     }

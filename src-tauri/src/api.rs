@@ -2,15 +2,18 @@
 //! requests are limited to a few at a time, and a 429/503/504 with Retry-After blocks
 //! that path until the time is up instead of retrying.
 
+use reqwest::header::HeaderValue;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Semaphore};
 
 pub const API_BASE: &str = "https://api.deadlock-api.com";
-pub const API_KEY_ENV: &str = "DEADLOCK_API_KEY";
+const API_KEY_HEADER: &str = "X-API-KEY";
+/// A route that answers only with a key; the others ignore one they cannot read.
+const KEY_CHECK_PATH: &str = "/v1/patron/steam-accounts";
 const MAX_PARALLEL_UNCACHED: usize = 4;
 const DEFAULT_BLOCK: Duration = Duration::from_secs(30);
 
@@ -49,7 +52,8 @@ struct CacheEntry {
 
 pub struct ApiClient {
     pub http: reqwest::Client,
-    api_key: Option<String>,
+    /// Ready to send; Settings can change it while the app runs.
+    api_key: RwLock<Option<HeaderValue>>,
     cache: Mutex<HashMap<String, CacheEntry>>,
     blocked_until: Mutex<HashMap<String, Instant>>,
     /// One lock per path being fetched: a second caller for the same path waits and then
@@ -61,6 +65,13 @@ pub struct ApiClient {
     match_dir: Option<PathBuf>,
 }
 
+/// Marked sensitive, so no debug output of a request shows it.
+fn key_header(key: &str) -> Option<HeaderValue> {
+    let mut value = HeaderValue::from_str(key).ok()?;
+    value.set_sensitive(true);
+    Some(value)
+}
+
 fn check_path(path_and_query: &str) -> Result<(), ApiError> {
     if !path_and_query.starts_with("/v1/") || path_and_query.contains("://") {
         return Err(ApiError::new(format!("path not allowed: {path_and_query}")));
@@ -70,23 +81,44 @@ fn check_path(path_and_query: &str) -> Result<(), ApiError> {
 
 impl ApiClient {
     pub fn from_env() -> Self {
-        let api_key = std::env::var(API_KEY_ENV)
-            .ok()
-            .map(|key| key.trim().to_string())
-            .filter(|key| !key.is_empty());
-        Self {
+        let client = Self {
             http: reqwest::Client::builder()
                 .user_agent(concat!("deadlock-companion/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(10))
                 .build()
                 .expect("HTTP client"),
-            api_key,
+            api_key: RwLock::new(None),
             cache: Mutex::new(HashMap::new()),
             blocked_until: Mutex::new(HashMap::new()),
             in_flight: Mutex::new(HashMap::new()),
             uncached: Semaphore::new(MAX_PARALLEL_UNCACHED),
             match_dir: None,
-        }
+        };
+        client.set_api_key(crate::apikey::from_env().as_deref());
+        client
+    }
+
+    /// Uses `key` from the next request on; None goes back to the limits without a key.
+    pub fn set_api_key(&self, key: Option<&str>) {
+        *self.api_key.write().expect("lock") = key.and_then(key_header);
+    }
+
+    /// Asks deadlock-api.com whether it accepts `key`, without using it for anything else.
+    pub async fn check_api_key(&self, key: &str) -> Result<(), String> {
+        let header = key_header(key).ok_or("This does not look like an API key.")?;
+        let response = self
+            .http
+            .get(format!("{API_BASE}{KEY_CHECK_PATH}"))
+            .header(API_KEY_HEADER, header)
+            .timeout(Duration::from_secs(20))
+            .send()
+            .await
+            .map_err(|_| "deadlock-api.com did not answer, so the key was not checked or saved. Try again when you are online.")?;
+        let status = response.status().as_u16();
+        crate::log_line(format_args!("[api] key check -> {status}"));
+        // A good key's answer is about its owner's Patreon and of no interest here.
+        let body = if response.status().is_success() { String::new() } else { response.text().await.unwrap_or_default() };
+        crate::apikey::verdict(status, &body)
     }
 
     /// Keeps finished matches' metadata in `dir`, so a match is downloaded only once.
@@ -111,13 +143,13 @@ impl ApiClient {
     }
 
     pub fn has_api_key(&self) -> bool {
-        self.api_key.is_some()
+        self.api_key.read().expect("lock").is_some()
     }
 
     pub fn request(&self, path_and_query: &str) -> reqwest::RequestBuilder {
         let mut request = self.http.get(format!("{API_BASE}{path_and_query}"));
-        if let Some(key) = &self.api_key {
-            request = request.header("X-API-KEY", key);
+        if let Some(key) = self.api_key.read().expect("lock").clone() {
+            request = request.header(API_KEY_HEADER, key);
         }
         request
     }
@@ -284,6 +316,23 @@ mod tests {
     fn assets_live_longer_than_player_data() {
         assert!(ttl_for("/v1/assets/heroes") > ttl_for("/v1/players/1/match-history"));
         assert!(ttl_for("/v1/analytics/hero-stats") > ttl_for("/v1/matches/active"));
+    }
+
+    #[test]
+    fn a_changed_key_counts_from_the_next_request() {
+        let client = ApiClient::from_env();
+        let sent = |client: &ApiClient| {
+            let request = client.request("/v1/info/health").build().expect("request");
+            request.headers().get(API_KEY_HEADER).map(|v| v.to_str().expect("text").to_string())
+        };
+        client.set_api_key(Some("made-up"));
+        assert!(client.has_api_key());
+        assert_eq!(sent(&client).as_deref(), Some("made-up"));
+        let request = client.request("/v1/info/health").build().expect("request");
+        assert!(!format!("{request:?}").contains("made-up"));
+        client.set_api_key(None);
+        assert!(!client.has_api_key());
+        assert_eq!(sent(&client), None);
     }
 
     #[tokio::test]

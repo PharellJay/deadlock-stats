@@ -104,6 +104,14 @@ impl AutoLoad {
         self.auto.store(enabled, Ordering::Relaxed);
     }
 
+    pub fn auto(&self) -> bool {
+        self.auto.load(Ordering::Relaxed)
+    }
+
+    pub fn in_match(&self) -> bool {
+        self.in_match.load(Ordering::Relaxed)
+    }
+
     /// Keeps `build` ready for the automatic load and for the shop button. A newer build (the
     /// enemy team became known) replaces the older one; the match end clears it.
     pub fn offer(self: &Arc<Self>, build: String, enemies: usize) {

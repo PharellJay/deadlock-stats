@@ -1,8 +1,9 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { AddonsWarning } from "../components/AddonsWarning";
 import { BuildCard } from "../components/BuildPanel";
-import { AbilityOrderView, ClosestBuilds, CopyBuildButton, UseInGame } from "../components/RecommendedBuild";
-import { Empty, ErrorNote, HeroIcon, HeroPortrait, Icon, Note, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
+import { LiveSoulsView } from "../components/LiveSouls";
+import { CopyBuildButton, PasteSteps } from "../components/RecommendedBuild";
+import { Empty, ErrorNote, HeroIcon, HeroPortrait, Icon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import { call, type GamePhase, type GameState, type Hero } from "../lib/api";
 import { useCurrentHero, useHeroById } from "../lib/assets";
 import { defaultFilters, useHeroStats } from "../lib/filters";
@@ -54,6 +55,9 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
   const settings = useSettingsView();
   const modInstalled = modPresent(settings);
 
+  const [view, setView] = useState<"match" | "players">("match");
+  const players = inMatch && view === "players";
+
   const overlayButton = (
     <button className="btn" type="button" onClick={() => call("open_overlay").catch(() => {})}>
       <Icon name="overlay" size={16} />
@@ -72,7 +76,7 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
           {hero.images.icon_hero_card_webp && (
             <img className="live-hero-art" src={hero.images.icon_hero_card_webp} alt="" aria-hidden="true" decoding="async" />
           )}
-          <HeroPortrait hero={hero} height={80} />
+          <HeroPortrait hero={hero} height={64} />
           <div className="live-hero-text">
             <div className="chips">
               <span className={`badge${inMatch ? " live" : ""}`}>{phaseText[game.phase]}</span>
@@ -80,10 +84,7 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
               {game.partySize > 1 && <span className="badge">Party of {game.partySize}</span>}
             </div>
             <h1>{hero.name}</h1>
-            <span className="meta num">
-              {enemies.length > 0 ? `Build against ${enemies.length} known enemies` : "Build from recent matches"}
-              {game.matchId ? ` · Match ${game.matchId}` : ""}
-            </span>
+            <LiveSoulsView game={game} live={live} />
           </div>
           <div className="page-actions">
             <CopyBuildButton heroId={hero.id} enemyIds={enemies} filters={defaultFilters} />
@@ -95,10 +96,10 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
           title="Live"
           subtitle={
             game.phase !== "NotRunning"
-              ? `${phaseText[game.phase]}. Pick a hero and the build for it shows up here.`
+              ? `${phaseText[game.phase]}. Pick a hero for its build.`
               : settings?.consoleLogExists
-                ? "Ready. Start Deadlock; the build and both teams show up here once you pick a hero."
-                : "Deadlock needs the launch option -condebug once, so Deadlock Stats can follow the game. Settings adds it for you."
+                ? "Ready. Start Deadlock."
+                : "One step missing: the launch option in Settings › Game."
           }
           actions={overlayButton}
         />
@@ -108,25 +109,42 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
 
       {inMatch && <RosterStatus live={live} expected={expected} />}
 
-      {inMatch && <EnemyLedger game={game} live={live} onOpenProfile={onOpenProfile} />}
+      {inMatch && (
+        <div className="tabs" role="tablist" aria-label="Live">
+          <button type="button" role="tab" className="tab" aria-selected={!players} onClick={() => setView("match")}>
+            Enemies and build
+          </button>
+          <button type="button" role="tab" className="tab" aria-selected={players} onClick={() => setView("players")}>
+            Both teams
+          </button>
+        </div>
+      )}
 
-      {hero && (
-        <BuildCard
-          heroId={hero.id}
-          enemyIds={enemies}
-          allyIds={allies}
-          filters={defaultFilters}
-          heroById={heroById}
-          aside={
-            <button
-              className="btn ghost tiny"
-              type="button"
-              onClick={() => onOpenBuilds({ heroId: hero.id, enemyIds: enemies, allyIds: allies })}
-            >
-              Details in Builds
-            </button>
-          }
-        />
+      {players && <RosterView game={game} live={live} onOpenProfile={onOpenProfile} enemiesFirst />}
+
+      {inMatch && !players && <EnemyLedger game={game} live={live} onOpenProfile={onOpenProfile} />}
+
+      {hero && !players && (
+        <>
+          <BuildCard
+            heroId={hero.id}
+            enemyIds={enemies}
+            allyIds={allies}
+            filters={defaultFilters}
+            heroById={heroById}
+            aside={
+              <button
+                className="btn ghost tiny"
+                type="button"
+                title="Change enemies, rank or period"
+                onClick={() => onOpenBuilds({ heroId: hero.id, enemyIds: enemies, allyIds: allies })}
+              >
+                Open in Builds
+              </button>
+            }
+          />
+          {settings && !modInstalled && <PasteSteps />}
+        </>
       )}
 
       {!hero && game != null && (
@@ -134,31 +152,6 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds }: Props) {
           <LastMatches accountId={game.localAccountId} heroById={heroById} onOpenProfile={onOpenProfile} />
           <StrongHeroes heroById={heroById} onOpenBuilds={onOpenBuilds} />
         </div>
-      )}
-
-      {hero && (
-        <div className="grid-2">
-          <Panel title="Skill order">
-            <AbilityOrderView heroId={hero.id} filters={defaultFilters} />
-          </Panel>
-          <Panel title="Use it in game">
-            <UseInGame modInstalled={modInstalled} />
-          </Panel>
-        </div>
-      )}
-
-      {inMatch ? (
-        <RosterView game={game} live={live} onOpenProfile={onOpenProfile} foldOwn />
-      ) : (
-        <Note plain>
-          Once a match starts, the enemies show up here first, sorted by how dangerous they are on their hero, then both teams.
-        </Note>
-      )}
-
-      {hero && (
-        <Panel title="Published builds that come close">
-          <ClosestBuilds heroId={hero.id} enemyIds={enemies} filters={defaultFilters} />
-        </Panel>
       )}
     </>
   );
@@ -178,7 +171,7 @@ function LastMatches({
   const last = (history.data ?? []).slice().sort((a, b) => b.start_time - a.start_time).slice(0, 8);
   return (
     <Panel
-      title="Your last matches"
+      title="Last matches"
       flush
       aside={
         accountId != null && (
@@ -189,13 +182,13 @@ function LastMatches({
       }
     >
       {accountId == null ? (
-        <Empty>Shows up once Deadlock has run with -condebug and Deadlock Stats knows your account.</Empty>
+        <Empty>Start Deadlock once, so your account is known.</Empty>
       ) : history.isPending ? (
         <Skeleton rows={8} height={30} />
       ) : history.error ? (
         <ErrorNote error={history.error} prefix="Match history could not be loaded. " />
       ) : last.length === 0 ? (
-        <Empty>No matches on deadlock-api.com yet.</Empty>
+        <Empty>No matches yet.</Empty>
       ) : (
         <table>
           <thead>
@@ -249,7 +242,7 @@ function StrongHeroes({ heroById, onOpenBuilds }: { heroById: Map<number, Hero>;
     [stats.data, heroById],
   );
   return (
-    <Panel title="Strongest heroes right now" aside={<span>last 14 days, all ranks</span>} flush>
+    <Panel title="Strongest heroes" aside={<span>14 days, all ranks</span>} flush>
       {stats.isPending ? (
         <Skeleton rows={6} height={30} />
       ) : stats.error ? (

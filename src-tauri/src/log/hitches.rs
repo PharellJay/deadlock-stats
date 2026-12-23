@@ -34,11 +34,11 @@ pub struct PerfReader {
 
 impl PerfReader {
     pub fn read(&mut self, line: &str) -> Option<PerfNote> {
-        if let Some(ms) = self.pending {
-            if let Some(caps) = PART.captures(line) {
-                self.pending = None;
-                return Some(PerfNote::Hitch { ms, part: caps[2].to_string(), part_ms: caps[1].parse().ok()? });
-            }
+        if let Some(ms) = self.pending
+            && let Some(caps) = PART.captures(line)
+        {
+            self.pending = None;
+            return Some(PerfNote::Hitch { ms, part: caps[2].to_string(), part_ms: caps[1].parse().ok()? });
         }
         // Plain searches first: this runs for every line of the log.
         if line.contains("FrameTotal:") {

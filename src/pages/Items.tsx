@@ -154,7 +154,6 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
     <>
       <PageHeader
         title="Items"
-        subtitle="Items ranked against items of the same price, since whoever affords an expensive item is often ahead already."
         actions={<FilterBar filters={filters} onChange={onFilters} />}
       />
 
@@ -185,7 +184,7 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
 
       <div className="grid-even meta-grid items-grid">
         <Panel
-          title="Items"
+          title={<span title="Win rate compared with items of the same price">Tier list</span>}
           aside={
             <>
               {shownRows.length > 0 && <span>{shownRows.length} items</span>}
@@ -199,7 +198,7 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
           ) : error ? (
             <ErrorNote error={error} prefix="Item stats could not be loaded. " />
           ) : shownRows.length === 0 ? (
-            <Empty>{rows.length ? "No item matches these filters." : "No matches in this period and rank range. Widen the filters above."}</Empty>
+            <Empty>{rows.length ? "No item matches these filters." : "No matches. Widen the filters."}</Empty>
           ) : view === "tiers" ? (
             <TierBoard
               selected={shown?.item.id ?? null}
@@ -349,7 +348,7 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
         ) : byHero.error ? (
           <ErrorNote error={byHero.error} prefix="Hero split could not be loaded. " />
         ) : heroRows.length === 0 ? (
-          <Empty>No hero bought it often enough in this period.</Empty>
+          <Empty>Not enough buys.</Empty>
         ) : (
           <div className="stack">
             <div className="stack tight">
@@ -357,17 +356,13 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
               {mostBought.map((r) => line(r, <span className="num small">{percent(r.share, 0)}</span>))}
             </div>
             <div className="stack tight">
-              <span className="label">Wins most on</span>
+              <span className="label" title={`Heroes with at least ${count(minMatches)} buys`}>Wins most on</span>
               {best.map((r) => line(r, <WinRate rate={r.winRate} digits={1} />))}
             </div>
             <div className="stack tight">
               <span className="label">Wins least on</span>
               {worst.map((r) => line(r, <WinRate rate={r.winRate} digits={1} />))}
             </div>
-            <p className="card-intro" style={{ margin: 0 }}>
-              “Bought most by” is the share of that hero's games with the item. Win rates count heroes with at least{" "}
-              {count(minMatches)} buys.
-            </p>
           </div>
         )}
       </Panel>

@@ -30,22 +30,20 @@ export function AddonsWarning() {
     <Note tone="warn">
       <div className="stack tight">
         <span>
-          <strong>Deadlock ignores mods right now.</strong> A game update reset <code>gameinfo.gi</code>, the file that tells Deadlock
-          to load the addons folder, so the build loader and any other mods stay off.
+          <strong>Deadlock ignores mods right now.</strong> A game update switched them off.
         </span>
         <div className="row">
           <button className="btn primary" type="button" disabled={busy} onClick={fix}>
             Turn mods back on
           </button>
-          <span className="small muted">Takes effect the next time Deadlock starts.</span>
+          <span className="small muted">From the next game start.</span>
         </div>
         {error && <span className="small bad">{error}</span>}
         <details className="why">
           <summary>What it changes</summary>
           <p>
-            Deadlock Stats adds one line, <code>Game citadel/addons</code>, to the search paths in <code>game/citadel/gameinfo.gi</code>: the
-            same line mod managers add. Nothing else in the file changes, and a copy of the old file goes to the app's backups folder.
-            Verifying the game files in Steam undoes it.
+            One line in <code>game/citadel/gameinfo.gi</code>, <code>Game citadel/addons</code>, the same one mod managers add. A copy of the
+            old file is kept.
           </p>
         </details>
       </div>

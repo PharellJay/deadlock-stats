@@ -1,0 +1,238 @@
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { z } from "zod";
+import { ApiCallError, apiGet, deathMatchSchema, heroMetricsSchema, performancePointSchema, query, statMatchSchema, type StatMatch } from "./api";
+import type { ModeFilter } from "./profileStats";
+import { MIN_CURVE_SAMPLES, rankCurve } from "./souls";
+import { LANE_END_S, readMatch, type Benchmark, type MatchReadings, type Snapshot, type StrengthMatch } from "./strengths";
+
+const DAY_S = 24 * 60 * 60;
+const HOUR_MS = 60 * 60 * 1000;
+/** Twice the longest stretch the chart offers, so it always has the matches before it to compare. */
+const MATCHES = 100;
+/** The API stops a request after 20 seconds; many heroes at once come close to that. */
+const HEROES_PER_REQUEST = 8;
+
+const COLUMNS = [
+  "hero_id",
+  "team",
+  "net_worth",
+  "last_hits",
+  "denies",
+  "stats.time_stamp_s",
+  "stats.net_worth",
+  "stats.deaths",
+  "stats.player_damage",
+  "stats.boss_damage",
+  "stats.neutral_damage",
+  "stats.shots_hit",
+  "stats.shots_missed",
+  "stats.hero_bullets_hit",
+  "stats.hero_bullets_hit_crit",
+].join(",");
+
+function toStrengthMatch(m: StatMatch, accountId: number): StrengthMatch | null {
+  const me = m.players.find((p) => p.account_id === accountId);
+  // Matches someone left early do not count in the game either.
+  if (!me || m.not_scored) return null;
+  const last = (list: number[] | null | undefined) => list?.[list.length - 1] ?? 0;
+  const at9 = me.stats_time_stamp_s?.indexOf(LANE_END_S) ?? -1;
+  return {
+    matchId: m.match_id,
+    startTime: Date.parse(`${m.start_time.replace(" ", "T")}Z`) / 1000,
+    heroId: me.hero_id,
+    durationS: m.duration_s,
+    won: m.winning_team ? m.winning_team === me.team : null,
+    kills: me.kills,
+    deaths: me.deaths,
+    assists: me.assists,
+    netWorth: me.net_worth,
+    lastHits: me.last_hits,
+    denies: me.denies,
+    heroDamage: last(me.stats_player_damage),
+    objectiveDamage: last(me.stats_boss_damage),
+    neutralDamage: last(me.stats_neutral_damage),
+    shotsHit: last(me.stats_shots_hit),
+    shotsMissed: last(me.stats_shots_missed),
+    heroHits: last(me.stats_hero_bullets_hit),
+    heroCrits: last(me.stats_hero_bullets_hit_crit),
+    laneSouls: me.stats_net_worth?.[at9] ?? null,
+    laneDeaths: me.stats_deaths?.[at9] ?? null,
+    snapshots: new Map(
+      (me.stats_time_stamp_s ?? []).flatMap((t, i): [number, Snapshot][] => {
+        const [souls, damage, objectives, deaths] = [me.stats_net_worth, me.stats_player_damage, me.stats_boss_damage, me.stats_deaths].map((list) => list?.[i]);
+        return souls == null || damage == null || objectives == null || deaths == null ? [] : [[t, { souls, damage, objectives, deaths }]];
+      }),
+    ),
+  };
+}
+
+/** The player's newest 6v6 matches with the numbers the strengths chart reads, newest first. */
+export function useStatMatches(accountId: number, mode: ModeFilter) {
+  return useQuery({
+    queryKey: ["stat-matches", accountId, mode.params.match_mode ?? ""],
+    enabled: mode.id !== "brawl",
+    staleTime: 10 * 60 * 1000,
+    queryFn: async () => {
+      const path = `/v1/matches/metadata${query({
+        account_ids: accountId,
+        only_filtered_players: "true",
+        include_info: "true",
+        include_player_kda: "true",
+        extra_player_columns: COLUMNS,
+        game_mode: "normal",
+        match_mode: mode.params.match_mode,
+        order_by: "match_id",
+        order_direction: "desc",
+        limit: MATCHES,
+      })}`;
+      try {
+        const matches = await apiGet(path, z.array(statMatchSchema));
+        return matches.map((m) => toStrengthMatch(m, accountId)).filter((m): m is StrengthMatch => m != null);
+      } catch (error) {
+        // 404: no stored match for this player.
+        if (error instanceof ApiCallError && error.status === 404) return [];
+        throw error;
+      }
+    },
+  });
+}
+
+/** How many matches the deaths page looks at. */
+export const DEATH_MATCHES = 20;
+
+/** The player's newest 6v6 matches with where everyone died, newest first. */
+export function useDeathMatches(accountId: number, mode: ModeFilter) {
+  return useQuery({
+    queryKey: ["death-matches", accountId, mode.params.match_mode ?? ""],
+    enabled: mode.id !== "brawl",
+    staleTime: 10 * 60 * 1000,
+    queryFn: async () => {
+      try {
+        return await apiGet(
+          `/v1/matches/metadata${query({
+            account_ids: accountId,
+            include_info: "true",
+            include_player_death_details: "true",
+            extra_player_columns: "hero_id,team,player_slot,assigned_lane",
+            game_mode: "normal",
+            match_mode: mode.params.match_mode,
+            order_by: "match_id",
+            order_direction: "desc",
+            limit: DEATH_MATCHES,
+          })}`,
+          z.array(deathMatchSchema),
+        );
+      } catch (error) {
+        // 404: no stored match for this player.
+        if (error instanceof ApiCallError && error.status === 404) return [];
+        throw error;
+      }
+    },
+  });
+}
+
+/** Whole days keep the path the same until midnight, so the answer comes from the cache. */
+const today = () => Math.floor(Date.now() / 1000 / DAY_S) * DAY_S;
+const tierBadges = (tier: number | null) => (tier == null ? {} : { min_average_badge: tier * 10 + 1, max_average_badge: tier * 10 + 6 });
+
+/**
+ * Averages at the game's snapshot times for a rank (a tier, or null for all ranks). One to two days
+ * hold tens of thousands of players; two weeks take the API too long.
+ */
+export function usePerformanceCurve(tier: number | null, enabled = true) {
+  return useQuery({
+    queryKey: ["performance-curve", tier],
+    enabled,
+    staleTime: HOUR_MS,
+    queryFn: () =>
+      apiGet(
+        `/v1/analytics/player-performance-curve${query({ resolution: 0, min_unix_timestamp: today() - DAY_S, ...tierBadges(tier) })}`,
+        z.array(performancePointSchema),
+      ),
+  });
+}
+
+/** The usual souls over a match at a rank, ready for `soulsAt`. */
+export function useSoulsCurve(tier: number | null, enabled = true) {
+  const curve = usePerformanceCurve(tier, enabled);
+  return useMemo(() => rankCurve(curve.data ?? []), [curve.data]);
+}
+
+/** The usual totals at each snapshot at a rank, all heroes together. */
+export function useRankSnapshots(tier: number | null, enabled = true) {
+  const curve = usePerformanceCurve(tier, enabled);
+  const data = useMemo(
+    () =>
+      new Map<number, Snapshot>(
+        (curve.data ?? [])
+          .filter((p) => p.samples >= MIN_CURVE_SAMPLES)
+          .map((p) => [p.game_time, { souls: p.net_worth_avg, damage: p.player_damage_avg, objectives: p.boss_damage_avg, deaths: p.deaths_avg }]),
+      ),
+    [curve.data],
+  );
+  return { data, error: curve.error, isPending: curve.isPending };
+}
+
+/** What is usual at a rank on the given heroes. */
+function useBenchmark(heroIds: number[], tier: number | null) {
+  const ids = [...new Set(heroIds)].sort((a, b) => a - b);
+  const curve = usePerformanceCurve(tier, ids.length > 0);
+  const heroes = useQuery({
+    queryKey: ["strengths-benchmark", tier, ids.join(",")],
+    enabled: ids.length > 0,
+    staleTime: HOUR_MS,
+    queryFn: async () => {
+      const groups: number[][] = [];
+      for (let i = 0; i < ids.length; i += HEROES_PER_REQUEST) groups.push(ids.slice(i, i + HEROES_PER_REQUEST));
+      const answers = await Promise.all(
+        groups.map((group) =>
+          apiGet(
+            `/v1/analytics/player-stats/metrics${query({
+              bucket: "hero",
+              hero_ids: group.join(","),
+              min_unix_timestamp: today() - (tier == null ? 7 : 14) * DAY_S,
+              ...tierBadges(tier),
+            })}`,
+            z.array(heroMetricsSchema),
+          ),
+        ),
+      );
+      return new Map(answers.flat().map((h) => [h.heroId, h.metrics]));
+    },
+  });
+  const data = useMemo<Benchmark | null>(() => {
+    if (!heroes.data || !curve.data) return null;
+    const lane = curve.data.find((p) => p.game_time === LANE_END_S && p.samples >= MIN_CURVE_SAMPLES);
+    return {
+      heroes: heroes.data,
+      lane: lane
+        ? { souls: { avg: lane.net_worth_avg, std: lane.net_worth_std }, deaths: { avg: lane.deaths_avg, std: lane.deaths_std } }
+        : null,
+    };
+  }, [heroes.data, curve.data]);
+  return { data, error: heroes.error ?? curve.error, isPending: heroes.isPending || curve.isPending };
+}
+
+/** `matches` belong to `readings`, one by one. */
+export type ReadingsState = { readings: MatchReadings[]; matches: StrengthMatch[]; pending: boolean; error: unknown };
+
+/** The player's matches read against a rank, newest first. */
+export function useReadings(accountId: number, mode: ModeFilter, tier: number | null, ready: boolean): ReadingsState {
+  const matches = useStatMatches(accountId, mode);
+  const heroIds = useMemo(() => (matches.data ?? []).map((m) => m.heroId), [matches.data]);
+  const bench = useBenchmark(ready ? heroIds : [], tier);
+  const { readings, read } = useMemo(() => {
+    const b = bench.data;
+    const both = b
+      ? (matches.data ?? []).flatMap((match) => {
+          const reading = readMatch(match, b);
+          return reading ? [{ reading, match }] : [];
+        })
+      : [];
+    return { readings: both.map((x) => x.reading), read: both.map((x) => x.match) };
+  }, [matches.data, bench.data]);
+  const error = matches.error ?? bench.error;
+  const empty = matches.data?.length === 0;
+  return { readings, matches: read, error, pending: mode.id !== "brawl" && !error && !empty && (matches.isPending || bench.isPending) };
+}

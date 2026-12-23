@@ -24,6 +24,11 @@ export function count(n: number): string {
   return WHOLE.format(n);
 }
 
+/** A number in the way it is read: souls whole, kills with one decimal, accuracy as a share. */
+export function formatNumber(kind: "whole" | "tenth" | "share", n: number): string {
+  return kind === "share" ? `${(n * 100).toFixed(1)}%` : kind === "tenth" ? n.toFixed(1) : count(Math.round(n));
+}
+
 /** Kills plus assists per death. */
 export function kda(s: { kills: number; deaths: number; assists: number }, digits = 2): string {
   return ((s.kills + s.assists) / Math.max(1, s.deaths)).toFixed(digits);
@@ -64,6 +69,8 @@ export function wilsonLower(wins: number, total: number, z = 1.96): number {
 
 export function errorText(error: unknown): string {
   if (error instanceof ApiCallError) {
+    if (error.status === 429) return `Too many requests. Try again ${error.retryAfterS ? `in ${error.retryAfterS} s` : "in a moment"}.`;
+    if (error.status && error.status >= 500) return "deadlock-api.com is not answering. Try again in a moment.";
     const prefix = error.status ? `HTTP ${error.status}: ` : "";
     const retry = error.retryAfterS ? ` (retry possible in ${error.retryAfterS} s)` : "";
     return `${prefix}${error.message}${retry}`;

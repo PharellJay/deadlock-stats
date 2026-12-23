@@ -1,9 +1,11 @@
 import { useMemo } from "react";
-import { FEW_GAMES, HeroIcon, HeroPortrait, Icon, ProfileButton, RankBadge, SteamButton, WinRate } from "../components/ui";
+import { PlayerTags } from "../components/PlayerTags";
+import { FEW_GAMES, HeroIcon, HeroPortrait, Icon, RankBadge, SteamButton, WinRate } from "../components/ui";
 import { call, type GameState, type LiveRoster, type PlayerHeroStats, type RosterPlayer } from "../lib/api";
 import { rankLabel, useHeroById, useRanks } from "../lib/assets";
 import { errorText, kda, wilsonLower } from "../lib/format";
-import { useHistoryWith, useRosterStats } from "../lib/live";
+import { useHistoryWith, useRosterStats, useRosterTags } from "../lib/live";
+import type { PlayerTag } from "../lib/playerTags";
 import { rosterTeams } from "../lib/roster";
 
 type Props = {
@@ -11,8 +13,8 @@ type Props = {
   live: LiveRoster | null;
   onOpenProfile?: (accountId: number) => void;
   compact?: boolean;
-  /** Folds the own team away below the enemies (the Live page shows the enemies first). */
-  foldOwn?: boolean;
+  /** The Live page lists the enemies above the own team. */
+  enemiesFirst?: boolean;
 };
 
 type PlayerView = RosterPlayer & {
@@ -24,6 +26,7 @@ type PlayerView = RosterPlayer & {
   againstMe: { matches: number; wins: number } | null;
   /** Their hero is known, their stats are loaded, and there is no match on it. */
   newOnHero: boolean;
+  tags: PlayerTag[];
 };
 
 export function RosterStatus({ live, expected }: { live: LiveRoster | null; expected: number }) {
@@ -31,13 +34,12 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
   if (live?.roster?.complete) return null;
   let text: string;
   const allFromGame = count >= expected && live?.roster?.source === "Hud";
-  if (allFromGame) text = live?.error ? "All players read from the game. Heroes are missing: the live broadcast did not start." : "All players read from the game. Their heroes follow with the live broadcast.";
-  else if (live?.loading) text = count ? `Only ${count} of ${expected} players known, still loading …` : "Loading players from the live broadcast …";
+  if (allFromGame) text = live?.error ? "Heroes missing: no live broadcast." : "Heroes follow with the live broadcast.";
+  else if (live?.loading) text = count ? `${count} of ${expected} players, loading …` : "Loading players …";
   else if (live?.error && !count) text = `Players not available${live.nextRetryS != null ? " yet" : ""}: ${errorText(live.error)}`;
-  else if (live && live.attempts > 0 && live.nextRetryS == null) text = `${count ? `Only ${count} of ${expected} players known.` : "No players from the live broadcast."} Deadlock Stats stopped after ${live.attempts} ${live.attempts === 1 ? "try" : "tries"}.`;
-  else if (count && live?.roster?.source === "Hud") text = `Only ${count} of ${expected} players read from the game so far.`;
-  else if (count) text = `Only ${count} of ${expected} players known. The broadcast starts with a delay.`;
-  else text = "Waiting for the live broadcast …";
+  else if (live && live.attempts > 0 && live.nextRetryS == null) text = count ? `${count} of ${expected} players.` : "No players found.";
+  else if (count) text = `${count} of ${expected} players so far.`;
+  else text = "Waiting for players …";
   const failed = !!live?.error && !count;
   return (
     <div className={`note ${failed ? "error" : "info"}`} role="status">
@@ -45,7 +47,6 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
       <span style={{ flex: 1 }}>
         {text}
         {live?.nextRetryS != null && !live.loading && <span className="muted"> Next try in ~{live.nextRetryS} s.</span>}
-        {live?.error && !count && live.nextRetryS == null && !live.loading && <span className="muted"> Deadlock Stats stopped trying.</span>}
       </span>
       {!live?.loading && (
         <button className="btn tiny" type="button" onClick={() => call("refresh_live_roster").catch(() => {})}>
@@ -63,6 +64,8 @@ function useRosterViews(game: GameState, live: LiveRoster | null) {
   // Memoised, so the player views below are only rebuilt when the roster or its stats change.
   const { players, myTeam, order } = useMemo(() => rosterTeams(live, own), [live, own]);
   const { ranks: playerRanks, heroStats, names } = useRosterStats(players.map((p) => p.accountId));
+  const settled = !!live?.roster?.complete || (!!live && !live.loading && live.nextRetryS == null);
+  const tags = useRosterTags(players.map((p) => p.accountId), settled);
   const history = useHistoryWith(own);
 
   const views: PlayerView[] = useMemo(() => {
@@ -92,9 +95,10 @@ function useRosterViews(game: GameState, live: LiveRoster | null) {
         main: all.slice().sort((a, b) => b.matches_played - a.matches_played)[0],
         withMe: mate ? { matches: mate.matches_played, wins: mate.wins } : null,
         againstMe: enemy ? { matches: enemy.matches_played, wins: enemy.wins } : null,
+        tags: tags.get(p.accountId) ?? [],
       };
     });
-  }, [players, playerRanks.data, heroStats.data, names.data, history.mates.data, history.enemies.data, own]);
+  }, [players, playerRanks.data, heroStats.data, names.data, history.mates.data, history.enemies.data, own, tags]);
   return { own, myTeam, order, views };
 }
 
@@ -123,8 +127,7 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
   return (
     <section className="card">
       <div className="card-head">
-        <h2>Enemies, most dangerous first</h2>
-        <span className="card-aside">by win rate on their hero, weighted by games</span>
+        <h2 title="Most dangerous first: win rate on their hero, weighted by games">Enemies</h2>
       </div>
       <ol className="ledger" aria-label="Enemy players, most dangerous first">
         {enemies.map((p) => {
@@ -138,7 +141,7 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
               <span className="ledger-hero">{hero?.name ?? "Unknown hero"}</span>
               <span className="ledger-player ellipsis">{p.name ?? "Unknown player"}</span>
               <span className="ledger-wr">{p.onHero ? <WinRate rate={p.onHero.wins / games} tone={false} games={games} /> : <span className="muted">–</span>}</span>
-              <span className="stat-label num">{games ? `${games} ${games === 1 ? "game" : "games"} on hero` : p.newOnHero ? "first game on hero" : "on hero"}</span>
+              <span className="stat-label num">{games ? `${games} ${games === 1 ? "game" : "games"}` : p.newOnHero ? "first game" : "on hero"}</span>
               <span className="ledger-rank-badge">
                 <RankBadge ranks={rankAssets.data} badge={p.badge} size={20} label />
               </span>
@@ -151,6 +154,7 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
                   </span>
                 )}
                 {p.againstMe && <span className="tag">{p.againstMe.matches}× vs you</span>}
+                <PlayerTags tags={p.tags.slice(0, 2)} heroById={heroById} foe />
               </span>
             </>
           );
@@ -171,7 +175,7 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
   );
 }
 
-export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Props) {
+export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }: Props) {
   const { own, myTeam, order, views } = useRosterViews(game, live);
   const rankAssets = useRanks();
   const heroById = useHeroById();
@@ -221,6 +225,7 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
               </>
             )}
           </div>
+          {p.tags.length > 0 && <PlayerTags tags={p.tags} heroById={heroById} foe={myTeam != null && p.team !== myTeam} />}
         </div>
         <div className="rank-cell">
           <RankBadge ranks={rankAssets.data} badge={p.badge} size={34} />
@@ -239,7 +244,6 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
           <span className="stat-label">{p.total.matches ? `${p.total.matches} total` : "total"}</span>
         </div>
         <div className="player-actions">
-          {onOpenProfile && <ProfileButton onClick={() => onOpenProfile(p.accountId)} />}
           <SteamButton accountId={p.accountId} />
         </div>
       </div>
@@ -257,7 +261,9 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
       p.onHero ? `${games} ${games === 1 ? "game" : "games"} on this hero, KDA ${kda(p.onHero, 1)}` : p.newOnHero ? "First game on this hero" : null,
       p.withMe && `${p.withMe.matches}× with you`,
       p.againstMe && `${p.againstMe.matches}× against you`,
+      ...p.tags.map((t) => `${t.label}: ${t.reason}`),
     ];
+    const streak = p.tags.find((t) => t.id === "win-streak" || t.id === "losing-streak");
     return (
       <div key={p.accountId} className={`player-compact${p.accountId === own ? " me" : ""}`} title={facts.filter(Boolean).join("\n")}>
         <HeroIcon hero={hero} size={22} />
@@ -267,6 +273,7 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
           </span>
         )}
         <span className="name">{name}</span>
+        {streak && <span className={`compact-streak num ${streak.tone === "good" ? "good" : "bad"}`}>{streak.short}</span>}
         {p.onHero ? (
           <>
             <span className="num muted">{games}×</span>
@@ -281,8 +288,7 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
     );
   };
 
-  // Enemies first when the own team folds away below them.
-  const teams = foldOwn && myTeam != null ? order.slice().reverse() : order;
+  const teams = enemiesFirst && myTeam != null ? order.slice().reverse() : order;
   return (
     <div className={compact ? "teams compact" : "teams"}>
       {teams.map((team) => {
@@ -306,13 +312,6 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
             </span>
           </>
         );
-        if (foldOwn && team === myTeam)
-          return (
-            <details key={team} className={`card team team-t${team}`}>
-              <summary className="team-head">{head}</summary>
-              {members.map(fullRow)}
-            </details>
-          );
         return (
           <div key={team} className={`${compact ? "" : "card "}team team-t${team}`}>
             <div className="team-head">{head}</div>

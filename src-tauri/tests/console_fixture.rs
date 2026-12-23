@@ -81,3 +81,27 @@ fn follower_reads_appended_chunks_from_disk() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// A failed connect at the start and a lost connection later: the match keeps its id through
+/// both, although the log names it only once.
+#[test]
+fn rejoining_keeps_the_match() {
+    let mut f = LogFollower::new();
+    let mut in_game = 0;
+    for line in include_str!("fixtures/console_rejoin.log").lines() {
+        f.feed(format!("{line}\n").as_bytes());
+        if line.contains("OnGameStateChanged: GameInProgress") {
+            in_game += 1;
+            assert_eq!(f.state.phase, GamePhase::InMatch);
+            assert_eq!(f.state.match_id, Some(81_374_442), "time in the game no. {in_game}");
+            assert_eq!(f.state.match_mode, MatchMode::Unranked);
+        }
+        if line.contains("destroyed") {
+            let ended = f.take_ended().expect("the match ended");
+            assert_eq!((ended.match_id, ended.hero_key.as_deref()), (81_374_442, Some("warden")));
+        }
+    }
+    assert_eq!(in_game, 2);
+    // The next server is a new match (or a party's hideout) and has no id yet.
+    assert_eq!(f.state.match_id, None);
+}

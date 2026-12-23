@@ -90,12 +90,12 @@ export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Pr
   const empty = (id: SectionId) => {
     if (id === "counter")
       return enemyIds.length === 0
-        ? "Shows up once the enemy team is known."
+        ? "Needs the enemy team."
         : countersPending
           ? "Loading counters …"
-          : "Nothing stands out against this team.";
-    if (id === "ahead") return "No item stands out for an early lead.";
-    return "Not enough matches yet.";
+          : "Nothing stands out.";
+    if (id === "ahead") return "Nothing stands out.";
+    return "Not enough matches.";
   };
   return (
     <>
@@ -117,8 +117,8 @@ export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Pr
     <details className="why build-legend">
       <summary>How to read this</summary>
       <p>
-        Per item: win rate, purchases behind it, average buy time. Counter: points above the item's usual win rate, and the enemies it
-        does best against. If ahead: items that win more than others of their price when bought before 10 minutes.
+        Win rate, purchases, average buy time. Counter: points above the item's usual win rate. If ahead: strong when bought before 10
+        minutes.
       </p>
     </details>
     </>
@@ -236,58 +236,23 @@ export function CopyBuildButton({
       </button>
     );
   return (
-    <button className={`btn primary lg copy-main${state === "copied" ? " done" : ""}`} type="button" disabled={!ready} onClick={copy} title={hint}>
+    <button className={`btn primary copy-main${state === "copied" ? " done" : ""}`} type="button" disabled={!ready} onClick={copy} title={hint}>
       <Icon name={icon} size={16} />
-      {state === "copied" ? "Copied, paste it in the build editor" : state === "failed" ? "Copy failed, try again" : "Copy build for Deadlock"}
+      {state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : "Copy build"}
     </button>
   );
 }
 
-/**
- * How the copied build gets into the game. With the build loader installed it loads itself,
- * so the paste steps fold away.
- */
-export function UseInGame({ modInstalled }: { modInstalled: boolean }) {
-  const steps = (
-    <ol className="paste-steps">
-      <li>
-        Copy the build with the button at the top, then open the shop (B) › <strong>Browse builds</strong> ›{" "}
-        <strong>Create new build</strong>.
-      </li>
-      <li>
-        Click <strong>Paste</strong> in the build editor and save.
-      </li>
-    </ol>
-  );
+/** How to get the copied build into the game, for players without the build loader. */
+export function PasteSteps() {
   return (
-    <div className="stack tight">
-      {modInstalled ? (
-        <>
-          <p className="status live" style={{ margin: 0 }}>
-            <span className="status-dot" />
-            The build loader is installed: in a match it loads this build on its own.
-          </p>
-          <details className="why">
-            <summary>Load it by hand</summary>
-            <p>
-              Click <strong>Load Deadlock Stats build</strong> in the shop, or paste it:
-            </p>
-            {steps}
-          </details>
-        </>
-      ) : (
-        <>
-          {steps}
-          <p className="card-intro" style={{ margin: 0 }}>
-            Quicker: the build loader under Settings adds a <strong>Load Deadlock Stats build</strong> button to the shop.
-          </p>
-        </>
-      )}
-      <details className="why">
-        <summary>What arrives in game</summary>
-        <p>The sections Lane, Mid game, Late game, Counter and Optional, each item with its numbers as a note, plus the skill order.</p>
-      </details>
-    </div>
+    <details className="why">
+      <summary>How to use it in game</summary>
+      <p>
+        Copy the build, then in the shop (B): <strong>Browse builds</strong> › <strong>Create new build</strong> › <strong>Paste</strong>. The
+        build loader in Settings › Game does it for you.
+      </p>
+    </details>
   );
 }
 
@@ -301,15 +266,12 @@ export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroBy
 
   return (
     <div className="stack">
-      <p className="card-intro" style={{ margin: 0 }}>
-        Search the ID in game under <strong>Browse builds</strong>. Faded items are not in the recommendation.
-      </p>
       {isPending || !build ? (
         <Skeleton rows={2} height={92} />
       ) : error ? (
         <ErrorNote error={error} prefix="Published builds could not be searched. " />
       ) : closest.length === 0 ? (
-        <Empty>No published build for this hero covers the recommendation yet.</Empty>
+        <Empty>No published build comes close.</Empty>
       ) : (
         <div className="closest-grid">
         {closest.map((b, i) => (
@@ -328,7 +290,7 @@ export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroBy
                       · <WinRate rate={b.winRate} digits={1} /> in <span className="num">{compact(b.matches)}</span> matches
                     </>
                   )}
-                  {b.weeklyFavorites ? ` · ${compact(b.weeklyFavorites)} favorites this week` : ""}
+                  {b.weeklyFavorites ? ` · ${compact(b.weeklyFavorites)} favorites` : ""}
                 </span>
               </div>
               <CopyIdButton id={b.id} label="Copy ID" />
@@ -349,7 +311,7 @@ export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroBy
             </div>
             {b.missing.length > 0 && (
               <div className="row small muted" style={{ gap: 4 }}>
-                Not in this build:
+                Missing:
                 {b.missing.slice(0, 8).map((id) => (
                   <ItemIcon key={id} item={itemById.get(id)} size={20} />
                 ))}
@@ -381,11 +343,10 @@ export function AbilityOrderView({ heroId, filters }: { heroId: number; filters:
       order={order}
       summary={
         <>
-          The pick most players make at each point · <span className="num">{compact(order.matches)}</span> matches follow it to point{" "}
-          {order.dataSteps}
+          <span className="num">{compact(order.matches)}</span> matches
         </>
       }
-      footnote="Numbers are ability points in order. Outline: unlock; darker fill: upgrade 1 to 3. Hover a point to see how many players pick it. A less common pick only wins when it clearly wins more at that point. Copying the build includes this order."
+      footnote="The most common pick at each ability point. Outline: unlock. Darker: upgrade 1 to 3."
     />
   );
 }
