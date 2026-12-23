@@ -13,8 +13,7 @@ const WIDTH = 400;
 
 /**
  * Borderless always-on-top window over the game (borderless windowed mode only). It never
- * takes focus, so clicking it does not throttle the game, except in the cursor mode, which
- * the cursor hotkey turns on to free the mouse. The fold hotkey folds it down to its title
+ * takes focus, so clicking it does not throttle the game. The hotkey folds it down to its title
  * bar. The window grows and shrinks with its content, so nothing ever needs scrolling.
  */
 export function OverlayPage() {
@@ -27,14 +26,12 @@ export function OverlayPage() {
   const { enemies } = useMatchTeams(game);
   const expected = expectedPlayers(game);
   const [folded, setFolded] = useState(false);
-  const [cursorFree, setCursorFree] = useState(false);
   const settings = useSettingsView();
-  const keys = { fold: settings?.hotkeyOverlay ?? "", cursor: settings?.hotkeyCursor ?? "" };
+  const foldKey = settings?.hotkeyOverlay ?? "";
 
   const queries = useQueryClient();
   useTauriEvent<null>("hotkeys-changed", () => void queries.invalidateQueries({ queryKey: settingsViewKey }));
   useTauriEvent<null>("overlay-fold", () => setFolded((f) => !f));
-  useTauriEvent<boolean>("overlay-cursor", setCursorFree);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -64,13 +61,14 @@ export function OverlayPage() {
       <header className="overlay-bar" data-tauri-drag-region>
         <span className="inline" data-tauri-drag-region>
           {myHero ? <HeroIcon hero={myHero} size={18} /> : <LogoMark size={16} />}
-          <span data-tauri-drag-region>{myHero ? `Deadlock Stats · ${myHero.name}` : "Deadlock Stats"}</span>
+          <span className="overlay-title" data-tauri-drag-region>{myHero ? `Deadlock Stats · ${myHero.name}` : "Deadlock Stats"}</span>
         </span>
         <span className="row nowrap" style={{ gap: 2 }}>
+          {foldKey && <kbd data-tauri-drag-region>{foldKey}</kbd>}
           <button
             type="button"
             className="icon-btn"
-            title={`${folded ? "Unfold" : "Fold"} the overlay${keys.fold ? ` (${keys.fold})` : ""}`}
+            title={`${folded ? "Unfold" : "Fold"} the overlay${foldKey ? ` (${foldKey})` : ""}`}
             aria-pressed={folded}
             onClick={() => setFolded((f) => !f)}
           >
@@ -90,20 +88,7 @@ export function OverlayPage() {
           </button>
         </span>
       </header>
-      <p className="overlay-keys" data-tauri-drag-region>
-        {keys.fold && <span><kbd>{keys.fold}</kbd> {folded ? "unfold" : "fold"}</span>}
-        {keys.cursor && <span><kbd>{keys.cursor}</kbd> {cursorFree ? "back to the game" : "free the cursor"}</span>}
-        {settings && !keys.fold && !keys.cursor && <span>No hotkeys set. Add them under Settings, Overlay hotkeys.</span>}
-      </p>
       {!folded && <div className="overlay-body">
-        {cursorFree && (
-          <div className="note info" role="status">
-            <Icon name="info" size={15} />
-            <span>
-              Cursor is free. Press <strong>{keys.cursor || "the cursor hotkey"}</strong> or click into the game to play on.
-            </span>
-          </div>
-        )}
         {inMatch ? (
           <>
             <RosterStatus live={live} expected={expected} />

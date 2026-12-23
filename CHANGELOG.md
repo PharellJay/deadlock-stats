@@ -9,7 +9,7 @@
 ### New
 
 - **Players straight from the game:** the build loader (v16) reads the account ids and heroes of both teams from the game's own HUD as the match starts, so the player list no longer depends on Valve starting the live broadcast (it failed for about one match in four in our measurement). The broadcast is only asked when something is missing. Player names are compared inside the game to match heroes to accounts, and never logged.
-- **Overlay hotkeys in view:** the overlay lists its hotkeys below the title bar, folded or not, or says where to set them.
+- **Overlay hotkey in view:** the overlay shows its hotkey in the title bar next to the fold button, folded or not.
 - **Less data over the network:** answers from deadlock-api.com now arrive compressed. The heaviest one, a hero's ability order loaded at every match start, shrinks from about 4 MB to 0.6 MB.
 - **A log file with times:** the app writes what it does (for example every attempt to load the player list) with the time to `logs/deadlock-stats.log` in its own folder, so a failure in a match can be looked at afterwards. The build loader's own notes (its version, failed loads) go there too, because Deadlock empties its console.log every time it starts. It never leaves your computer.
 - **Overall, Ranked, Normal or Street Brawl:** the profile filters matches, tiles, form, heroes and teammates by game mode with one click. Overall puts everything together.
@@ -33,7 +33,7 @@
 - **One hero in focus on the profile:** click a hero under Most played heroes and the match list shows only that hero, with the player's numbers on it: win rate, KDA, souls and damage per minute, last hits, accuracy, crit shots and deaths per match.
 - **`-condebug` with one click:** Settings and the setup can add the launch option in Steam. Steam only keeps the change while it is closed, so Statlock closes Steam (and Deadlock, after you agree), keeps a copy of Steam's `localconfig.vdf` in its own folder, adds `-condebug` to Deadlock's launch options and starts Steam again. Before, the log only existed when the game was started through the Deadlock Mod Manager or the option was set by hand.
 
-- **Overlay hotkeys:** `Ctrl+Shift+O` folds the overlay down to its title bar and out again, `Ctrl+Shift+M` frees the mouse cursor in a match so you can click the overlay; press it again or click into the game to play on. Settings has a field for each to change or turn it off. The overlay also has a fold button.
+- **Overlay hotkey:** `Ctrl+Shift+O` folds the overlay down to its title bar and out again. Settings has a field to change it or turn it off. The overlay also has a fold button.
 - **Overlay at the top left:** the overlay first opens at the top left, below the game's top bar, and from then on where you last left it.
 - **Build loader updates itself:** when Statlock brings a new version of the build loader, it replaces the installed mod by itself as soon as Deadlock is closed. Before, the mod stayed on the old version until you clicked Update in Settings. Statlock never installs the mod on its own and leaves it out once you remove it.
 - **Builds menu:** Builds folds out in the sidebar into Build explorer, Best builds and High elo builds. The hero you pick carries over between the three.
@@ -69,6 +69,9 @@
 - **Steam in another folder:** Deadlock Stats asks Windows where Steam is installed, so Deadlock is found outside of Program Files too.
 - **Settings could be lost** when two changes were saved at the same moment, for example the overlay's position and a hotkey. Settings and matches are now written one at a time and never halfway.
 - **Smaller fixes:** the overlay shows a changed hotkey right away; a failed installation of an update no longer reads "Could not check for updates"; the build loader's state follows a new game folder; refreshing the profile while offline no longer uses up the waiting time; player and hero names in other scripts stay whole.
+- **Stutter while the overlay is open:** in our test the overlay could freeze a full-screen picture for 100 to 200 ms at a time, folded or not, because its window made Windows switch how it shows the game. It is now drawn in a way that does not.
+- **Heroes in the player list during the loading screen:** the players were there at once, but their heroes only about a minute later. The build loader now matches them as soon as the match intro shows.
+- **A dropped frame every 30 seconds:** the build loader searched the game's whole HUD again and again, and each search held the game for 12 to 21 ms. Once both teams are known and the match is three minutes old, it no longer searches at all (v20).
 - **The build loader costs the game far less:** it searched the whole HUD many times per second for the entire match. It now keeps what it found and leaves the shop alone once the build is loaded (v17; about 80 times fewer panels visited in a simulated HUD).
 - **Restarting Deadlock during a match:** the enemy team was taken for the last match's and ignored, so the build could come minutes late. The app now recognises the same match.
 - **Live player list stayed empty for whole matches:** Statlock asked for the match's broadcast as soon as the lobby was created, before the game had started. The API keeps that first broadcast address for an hour, and one taken that early never started. Statlock now waits until the game runs (30 seconds after it starts), and Live says so when Valve's broadcast is not ready yet.

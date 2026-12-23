@@ -26,7 +26,7 @@
 "use strict";
 
 var TAG = "[DeadlockStats]";
-var VERSION = "19";
+var VERSION = "20";
 var AUTO = true;
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -45,37 +45,41 @@ function root() {
     return p;
 }
 
-// The HUD has 40,000 to 50,000 panels, and a search from the root visits them. Panels are
-// therefore kept once found: looked up again when they are gone, every FIND_AGAIN_MS in case the
-// game built a second one, and at most once per second while there is none.
+// The HUD has 40,000 to 50,000 panels, and a search from the root visits them: 12 to 21 ms, one
+// or two dropped frames. Panels are therefore kept once found. While something is still missing
+// they are looked up again every FIND_AGAIN_MS, in case the game built a second one, and at most
+// once per second (every five in the running match) while there is none. Once everything is known, only a new match looks again.
 var FIND_AGAIN_MS = 30000;
 var found = {};
 
 function hudPanel(id) {
     var f = found[id];
     var now = Date.now();
-    if (f && f.panel && f.panel.IsValid() && now - f.at < FIND_AGAIN_MS) return f.panel;
-    if (f && !f.panel && now - f.at < 1000) return null;
+    if (f && f.panel && f.panel.IsValid() && (settled() || now - f.at < FIND_AGAIN_MS)) return f.panel;
+    if (f && !f.panel && now - f.at < (lastClock > 0 ? 5000 : 1000)) return null;
     var panel = root().FindChildTraverse(id) || null;
     found[id] = { panel: panel, at: now };
     return panel;
 }
 
 // The shop's build panel. The game rebuilds the shop while a build is edited, so while a load
-// runs it is looked up every time; otherwise a found one is kept for a second.
-var shopKept = null;
-var shopAt = 0;
+// runs the panels are looked up every time; otherwise the found ones are kept for a few seconds,
+// and only which of them is on screen is checked each time.
+var SHOPS_KEPT_MS = 5000;
+var shopsKept = [];
+var shopsAt = 0;
 
-function shop() {
-    if (!busy() && shopKept && shopKept.IsValid() && Date.now() - shopAt < 1000) return shopKept;
-    shopKept = findShop();
-    shopAt = Date.now();
-    return shopKept;
+function shopPanels() {
+    var fresh = !busy() && shopsKept.length && Date.now() - shopsAt < SHOPS_KEPT_MS;
+    if (fresh && shopsKept.every(function (p) { return p.IsValid(); })) return shopsKept;
+    shopsKept = [];
+    try { shopsKept = root().FindChildrenWithClassTraverse("shopModsBuild"); } catch (e) { msg("shop lookup failed: " + e); }
+    shopsAt = Date.now();
+    return shopsKept;
 }
 
-function findShop() {
-    var list = [];
-    try { list = root().FindChildrenWithClassTraverse("shopModsBuild"); } catch (e) { msg("shop lookup failed: " + e); }
+function shop() {
+    var list = shopPanels();
     var fallback = null;
     for (var i = 0; i < list.length; i++) {
         var p = list[i];
@@ -142,19 +146,26 @@ function waitFor(test, seconds, next) {
 
 // ---------------------------------------------------------------- match clock
 
-// Seconds on the match clock (TopBar GameTime, "m:ss" or "-m:ss"), null outside a match.
+// Seconds on the match clock (TopBar GameTime, "m:ss" or "-m:ss"), null outside a match. The
+// label is looked up again when it has not moved for FIND_AGAIN_MS: a pause, or an old top bar.
 var clockLabel = null;
-var clockAt = 0;
+var clockAt = 0;                      // when the label was found or last changed
+var clockText = "";
 
 function gameSeconds() {
     try {
         if (!clockLabel || !clockLabel.IsValid() || Date.now() - clockAt > FIND_AGAIN_MS) {
+            if (clockLabel) delete found.TopBar;
             var bar = hudPanel("TopBar");
             clockLabel = bar && bar.FindChildTraverse("GameTime");
             clockAt = Date.now();
         }
-        var lbl = clockLabel;
-        var m = lbl && /^\s*(-?)(\d+):(\d{2})\s*$/.exec(String(lbl.text || ""));
+        var text = clockLabel ? String(clockLabel.text || "") : "";
+        if (text !== clockText) {
+            clockText = text;
+            clockAt = Date.now();
+        }
+        var m = /^\s*(-?)(\d+):(\d{2})\s*$/.exec(text);
         if (!m) return null;
         var s = parseInt(m[2], 10) * 60 + parseInt(m[3], 10);
         return m[1] === "-" ? -s : s;
@@ -185,6 +196,9 @@ function watchClock() {
         teamDone = false;
         playersDone = false;
         playersNoted = false;
+        namesNoted = false;
+        found = {};
+        readingSince = Date.now();
         shared("auto_match", 0);
         shared("auto_fails", 0);
         shared("auto_try", 0);
@@ -482,7 +496,7 @@ var lastTeamAt = 0;
 var teamDone = false;                 // every enemy hero is known
 
 // The hero name of one player in the top bar: the last label of the panel below
-// PlayerNameNWContainer (the label before it holds the player's name, which is never read).
+// PlayerNameNWContainer (the label before it holds the player's name, which is not read here).
 function heroOf(player) {
     var box = player.FindChildTraverse("PlayerNameNWContainer");
     if (!box) return "";
@@ -587,6 +601,8 @@ function topBarHeroes(players) {
         var labels = player.FindChildrenWithClassTraverse("PlayerName");
         var name = "";
         for (var i = 0; i < labels.length && !name; i++) name = nameKey(labels[i].text);
+        // The intro before the match fills in the name next to the hero name first.
+        if (!name && heroOf(player)) name = nameBelow(player.FindChildTraverse("PlayerNameNWContainer"));
         if (!name) return;
         var hero = 0;
         walk(player, 0, function (d) {
@@ -622,6 +638,7 @@ var lastPlayers = "";
 var lastPlayersAt = 0;
 var playersDone = false;              // every player of the match is known
 var playersNoted = false;
+var namesNoted = false;
 
 function watchPlayers() {
     var clock = gameSeconds();
@@ -643,6 +660,14 @@ function watchPlayers() {
     var everyone = total >= 8 && tokens.length >= total;
     // Heroes that are still missing after two minutes will not come any more.
     playersDone = everyone && (withHero === total || clock > 120);
+    if (!namesNoted && everyone && withHero < total && clock <= 0) {
+        // Counts only: which half is missing while the match still loads.
+        namesNoted = true;
+        msg("probe intro names " + both.filter(function (p) { return p.named; }).length +
+            " topbar " + Object.keys(heroes).length +
+            " badges " + Object.keys(heroes).filter(function (k) { return heroes[k]; }).length +
+            " texts " + shown.map(heroOf).filter(Boolean).length + " clock=" + clock);
+    }
     if (!playersNoted && everyone && (withHero === total || clock > 20)) {
         playersNoted = true;
         // Counts only, for the app's log file: how well the two places could be joined.
@@ -682,13 +707,26 @@ function autoDue() {
     return Date.now() - (Number(shared("auto_try")) || 0) >= wait * 1000;
 }
 
-// How often each reader runs. Once complete, the lists are only checked now and then: the first
-// minutes more often, because the HUD can still show the previous match when a new one starts.
-function readEvery(done) {
-    if (!done) return 1000;
-    var clock = gameSeconds();
-    return clock === null || clock < 180 ? 5000 : 30000;
+// The match is old enough that the HUD no longer shows the one before it, and both lists are
+// complete or stayed incomplete for GIVE_UP_MS (some modes have no player summary): nobody can
+// join or change the hero any more, so the HUD is not read again.
+var GIVE_UP_MS = 300000;
+var readingSince = Date.now();
+
+function settled() {
+    if (lastClock === null || lastClock < 180) return false;
+    return (teamDone && playersDone) || Date.now() - readingSince > GIVE_UP_MS;
 }
+
+// The app may start in the middle of a match, so the last lines are repeated without reading.
+function repeatLines(now) {
+    if (lastTeam && now - lastTeamAt >= TEAM_LOG_S * 1000) { lastTeamAt = now; msg(lastTeam); }
+    else if (lastPlayers && now - lastPlayersAt >= 60000) { lastPlayersAt = now; msg(lastPlayers); }
+}
+
+// How often each reader runs: every second while something is missing, then now and then, more
+// often before the match, where the HUD can still show the previous one.
+function readEvery(done) { return !done ? 1000 : lastClock > 0 ? 20000 : 5000; }
 
 var teamReadAt = 0;
 var playersReadAt = 0;
@@ -696,7 +734,9 @@ var playersReadAt = 0;
 function tick() {
     watchClock();
     var now = Date.now();
-    if (now - teamReadAt >= readEvery(teamDone)) {
+    if (settled()) {
+        repeatLines(now);
+    } else if (now - teamReadAt >= readEvery(teamDone)) {
         teamReadAt = now;
         try { watchTeam(); } catch (e) { msg("reading the team failed: " + e); }
     } else if (now - playersReadAt >= readEvery(playersDone)) {

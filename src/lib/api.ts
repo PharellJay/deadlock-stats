@@ -407,8 +407,7 @@ export type SettingsView = {
   autoOverlay: boolean;
   /** "" when off. */
   hotkeyOverlay: string;
-  hotkeyCursor: string;
-  /** How each hotkey went when it was registered: id 1 overlay, 2 cursor. */
+  /** How each hotkey went when it was registered: id 1 overlay. */
   hotkeys: { id: number; combo: string; error: string | null }[];
   autostart: boolean;
   setupDone: boolean;

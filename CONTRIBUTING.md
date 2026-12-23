@@ -87,7 +87,7 @@ Contacts:
 - **Build loader.** Panorama has no network access, and the game's Paste button is the only way to import a build. The mod asks for a build through `console.log`, and the app answers through the clipboard. On Windows, everything that was on the clipboard is put back. On Linux only text can be restored, so with an image or files on the clipboard no build is loaded.
 - **Copying on Linux** needs `wl-clipboard` (Wayland) or `xclip` or `xsel` (X11).
 - **Steam on Linux** is found in the native, Debian, Flatpak and Snap locations. Deadlock runs through Proton and writes `console.log` to the same place in the game folder.
-- **Overlay.** It never takes focus from the game, except while the player has freed the mouse cursor. It needs borderless window mode; under Wayland the compositor decides whether it stays on top.
+- **Overlay.** It never takes focus from the game. It needs borderless window mode; under Wayland the compositor decides whether it stays on top.
 - **Match history.** deadlock-api.com can take up to a day to pick up a match. Until then the app shows matches from `console.log` and, unless turned off, reports their IDs so they arrive sooner. Refresh syncs with Steam at most once per hour.
 
 ## Releasing

@@ -358,7 +358,7 @@ export function OverlayPanel(props: PanelProps) {
       title="Overlay in the match"
       label="Open the overlay when a match starts"
       hint="Visible only while Deadlock is in front. Needs borderless window mode."
-      details="It goes away when you tab out and closes after the match, unless you opened it yourself on Live. It only takes focus from the game while the cursor is free (see the hotkeys)."
+      details="It goes away when you tab out and closes after the match, unless you opened it yourself on Live. It never takes focus from the game."
       checked={props.view?.autoOverlay ?? true}
       command="set_auto_overlay"
     />
@@ -382,7 +382,6 @@ function comboOf(e: KeyboardEvent): string | null {
 function HotkeyRow({
   label,
   hint,
-  which,
   combo,
   error,
   busy,
@@ -391,12 +390,11 @@ function HotkeyRow({
 }: {
   label: string;
   hint: string;
-  which: "overlay" | "cursor";
   combo: string;
   error: string | null | undefined;
   busy: boolean;
   disabled: boolean;
-  onSet: (which: "overlay" | "cursor", combo: string) => void;
+  onSet: (combo: string) => void;
 }) {
   const [listening, setListening] = useState(false);
   const onKeyDown = (e: KeyboardEvent) => {
@@ -409,7 +407,7 @@ function HotkeyRow({
     const next = comboOf(e);
     if (next) {
       setListening(false);
-      onSet(which, next);
+      onSet(next);
     }
   };
   return (
@@ -431,7 +429,7 @@ function HotkeyRow({
         {listening ? "Press keys …" : combo || "Not set"}
       </button>
       {combo && (
-        <button type="button" className="btn tiny ghost" disabled={disabled || busy} onClick={() => onSet(which, "")}>
+        <button type="button" className="btn tiny ghost" disabled={disabled || busy} onClick={() => onSet("")}>
           Turn off
         </button>
       )}
@@ -443,29 +441,18 @@ export function OverlayHotkeysPanel(props: PanelProps) {
   const { view } = props;
   const { busy, run } = useRun(props);
   const errorOf = (id: number) => view?.hotkeys.find((h) => h.id === id)?.error;
-  const set = (which: "overlay" | "cursor", combo: string) => run("set_hotkey", { which, combo });
+  const set = (combo: string) => run("set_hotkey", { combo });
   return (
-    <Panel title="Overlay hotkeys">
+    <Panel title="Overlay hotkey">
       <div className="stack">
         <p className="card-intro" style={{ margin: 0 }}>
-          They work while Deadlock is in front. The game does not get these key combinations, so pick ones you do not use in game.
+          It works while Deadlock is in front. The game does not get this key combination, so pick one you do not use in game.
         </p>
         <HotkeyRow
           label="Fold the overlay in and out"
           hint="Folds it down to its title bar. Opens it when it is closed."
-          which="overlay"
           combo={view?.hotkeyOverlay ?? ""}
           error={errorOf(1)}
-          busy={busy}
-          disabled={!view}
-          onSet={set}
-        />
-        <HotkeyRow
-          label="Free the mouse cursor"
-          hint="Brings the overlay to the front so you can click it; press again to play on. The game runs at its background frame rate meanwhile."
-          which="cursor"
-          combo={view?.hotkeyCursor ?? ""}
-          error={errorOf(2)}
           busy={busy}
           disabled={!view}
           onSet={set}

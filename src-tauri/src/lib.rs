@@ -260,7 +260,6 @@ struct SettingsView {
     autostart: bool,
     setup_done: bool,
     hotkey_overlay: String,
-    hotkey_cursor: String,
     hotkeys: Vec<hotkeys::HotkeyStatus>,
 }
 
@@ -282,17 +281,15 @@ fn settings_view(state: &AppState) -> SettingsView {
         autostart: autostart::is_enabled(),
         setup_done: stored.setup_done,
         hotkey_overlay: stored.hotkey_overlay.clone().unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_TOGGLE.into()),
-        hotkey_cursor: stored.hotkey_cursor.clone().unwrap_or_else(|| hotkeys::DEFAULT_CURSOR.into()),
         hotkeys: state.hotkey_status.lock().expect("lock").clone(),
     }
 }
 
-/// Registers the overlay hotkeys from the settings, replacing the ones registered before.
+/// Registers the hotkeys from the settings, replacing the ones registered before.
 fn register_hotkeys(app: &AppHandle, keys: &hotkeys::Hotkeys, overlay: Arc<overlay::AutoOverlay>, stored: &settings::Settings) -> Vec<hotkeys::HotkeyStatus> {
     let handle = app.clone();
     let status = keys.set(&stored.hotkeys(), move |id| match id {
         hotkeys::OVERLAY_TOGGLE => overlay.on_fold_hotkey(&handle),
-        hotkeys::CURSOR => overlay.on_cursor_hotkey(&handle),
         _ => {}
     });
     for failed in status.iter().filter(|s| s.error.is_some()) {
@@ -301,20 +298,17 @@ fn register_hotkeys(app: &AppHandle, keys: &hotkeys::Hotkeys, overlay: Arc<overl
     status
 }
 
-/// Changes one overlay hotkey: `which` is "overlay" or "cursor", an empty `combo` turns it off.
+/// Changes the overlay hotkey; an empty `combo` turns it off.
 #[tauri::command]
-async fn set_hotkey(app: AppHandle, state: State<'_, AppState>, which: String, combo: String) -> Result<SettingsView, String> {
+async fn set_hotkey(app: AppHandle, state: State<'_, AppState>, combo: String) -> Result<SettingsView, String> {
     let combo = combo.trim().to_string();
     if !combo.is_empty() {
         hotkeys::parse(&combo)?;
     }
-    let stored = settings::update(&state.config_dir, |s| match which.as_str() {
-        "overlay" => s.hotkey_overlay = Some(combo.clone()),
-        _ => s.hotkey_cursor = Some(combo.clone()),
-    })?;
+    let stored = settings::update(&state.config_dir, |s| s.hotkey_overlay = Some(combo.clone()))?;
     let status = register_hotkeys(&app, &state.hotkeys, state.auto_overlay.clone(), &stored);
     *state.hotkey_status.lock().expect("lock") = status;
-    // An open overlay shows the hotkeys in its title bar.
+    // An open overlay shows the hotkey in its title bar.
     let _ = app.emit("hotkeys-changed", ());
     Ok(settings_view(&state))
 }

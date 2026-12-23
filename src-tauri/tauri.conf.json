@@ -12,6 +12,7 @@
   "app": {
     "windows": [
       {
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-direct-composition",
         "label": "main",
         "title": "Deadlock Stats",
         "width": 1200,

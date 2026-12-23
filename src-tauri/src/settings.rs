@@ -25,9 +25,6 @@ pub struct Settings {
     /// Hotkey that folds the overlay in and out. None = default, "" = off.
     #[serde(default)]
     pub hotkey_overlay: Option<String>,
-    /// Hotkey that frees the mouse cursor for the overlay. None = default, "" = off.
-    #[serde(default)]
-    pub hotkey_cursor: Option<String>,
     /// Where the player left the overlay (logical pixels, top left corner).
     #[serde(default)]
     pub overlay_position: Option<(f64, f64)>,
@@ -48,11 +45,8 @@ impl Settings {
 
     /// The hotkeys to register, by id; off ones are left out.
     pub fn hotkeys(&self) -> Vec<(u32, String)> {
-        use crate::hotkeys::{CURSOR, DEFAULT_CURSOR, DEFAULT_OVERLAY_TOGGLE, OVERLAY_TOGGLE};
-        [
-            (OVERLAY_TOGGLE, self.hotkey_overlay.as_deref().unwrap_or(DEFAULT_OVERLAY_TOGGLE)),
-            (CURSOR, self.hotkey_cursor.as_deref().unwrap_or(DEFAULT_CURSOR)),
-        ]
+        use crate::hotkeys::{DEFAULT_OVERLAY_TOGGLE, OVERLAY_TOGGLE};
+        [(OVERLAY_TOGGLE, self.hotkey_overlay.as_deref().unwrap_or(DEFAULT_OVERLAY_TOGGLE))]
         .into_iter()
         .filter(|(_, combo)| !combo.trim().is_empty())
         .map(|(id, combo)| (id, combo.trim().to_string()))

@@ -1,15 +1,13 @@
-//! Global hotkeys for the overlay, also while Deadlock is in front: one folds the overlay in
-//! and out, one frees the mouse cursor (see `overlay`). Windows delivers them through
+//! Global hotkeys, also while Deadlock is in front: so far one, which folds the overlay in and
+//! out. Windows delivers them through
 //! `RegisterHotKey` to a thread of ours; nothing reads or hooks the keyboard, and the game gets
 //! no input from Deadlock Stats. A registered key combination does not reach the game.
 
 use serde::Serialize;
 
 pub const OVERLAY_TOGGLE: u32 = 1;
-pub const CURSOR: u32 = 2;
 
 pub const DEFAULT_OVERLAY_TOGGLE: &str = "Ctrl+Shift+O";
-pub const DEFAULT_CURSOR: &str = "Ctrl+Shift+M";
 
 const MOD_ALT: u32 = 0x1;
 const MOD_CONTROL: u32 = 0x2;
@@ -246,6 +244,6 @@ mod tests {
         assert!(parse("Ctrl+Shift").is_err());
         assert!(parse("Ctrl+O+P").is_err());
         assert!(parse("Ctrl+Space").is_err());
-        assert!(parse(DEFAULT_OVERLAY_TOGGLE).is_ok() && parse(DEFAULT_CURSOR).is_ok());
+        assert!(parse(DEFAULT_OVERLAY_TOGGLE).is_ok());
     }
 }

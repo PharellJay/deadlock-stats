@@ -62,7 +62,7 @@ A short setup takes you through everything. You can run it again from Settings.
 3. **Build loader (optional).** A small mod that loads your build in the shop and reads both teams from the game's HUD as the match starts. Restart Deadlock once after installing it.
 4. **Start with your computer (optional).**
 
-For the overlay, set Deadlock to borderless window mode. On Windows, `Ctrl+Shift+O` folds the overlay and `Ctrl+Shift+M` frees the mouse so you can click it. You can change both in Settings.
+For the overlay, set Deadlock to borderless window mode. On Windows, `Ctrl+Shift+O` folds the overlay in and out. You can change the hotkey in Settings.
 
 ## Privacy
 
