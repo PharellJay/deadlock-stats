@@ -1,12 +1,15 @@
 name: CI
 
-# Checks on every push and pull request: types, tests and a full compile on Windows and
+# Checks on every push and pull request: types, tests, Clippy and a full compile on Windows and
 # Linux, so the Linux build cannot quietly break while development happens on Windows.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,6 +40,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
@@ -46,4 +51,5 @@ jobs:
       - run: pnpm test:web
       # The Rust side embeds the built page, so it has to exist before cargo runs.
       - run: pnpm build
+      - run: pnpm lint:rust
       - run: pnpm test:rust

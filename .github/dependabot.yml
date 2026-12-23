@@ -1,0 +1,38 @@
+# Monthly pull requests for new versions, small updates bundled into one per ecosystem.
+# Fixes for known vulnerabilities do not wait for this schedule.
+#
+# Tauri's npm packages and crates have to share their minor version, and CI does not run
+# `tauri build`: when one side moves to a new Tauri minor, update the other one with it.
+version: 2
+updates:
+  - package-ecosystem: npm # also reads pnpm-lock.yaml
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      cargo-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
