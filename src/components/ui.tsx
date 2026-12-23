@@ -123,13 +123,16 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   );
 }
 
-/** The app mark: a watching eye whose iris is a bar chart. */
+/** The app mark: a watching eye on a gold tile, its iris a bar chart. Same drawing as src-tauri/icons/source. */
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
     <svg className="logo-mark" viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
-      <path d="M2.5 16C6.5 9 11 6.5 16 6.5S25.5 9 29.5 16C25.5 23 21 25.5 16 25.5S6.5 23 2.5 16z" fill="var(--gold)" />
-      <circle cx="16" cy="16" r="6.8" fill="var(--gold-ink)" />
-      <path d="M13.2 18.5v-2M16 18.5v-5M18.8 18.5v-3.5" stroke="var(--gold)" strokeWidth="2" strokeLinecap="round" />
+      <rect width="32" height="32" rx="7" fill="var(--gold)" />
+      <g transform="translate(1.92 1.92) scale(0.88)">
+        <path d="M2.5 16C6.5 9 11 6.5 16 6.5S25.5 9 29.5 16C25.5 23 21 25.5 16 25.5S6.5 23 2.5 16z" fill="var(--gold-ink)" />
+        <circle cx="16" cy="16" r="6.8" fill="var(--gold)" />
+        <path d="M13.2 18.5v-2M16 18.5v-5M18.8 18.5v-3.5" stroke="var(--gold-ink)" strokeWidth="2" strokeLinecap="round" />
+      </g>
     </svg>
   );
 }
