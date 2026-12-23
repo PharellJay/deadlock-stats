@@ -508,7 +508,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                           {m.source === "pending" ? (
                             <>
                               <HeroIcon hero={h} />
-                              <span className="strong">{h?.name ?? "?"}</span>
+                              <span className="strong">{h?.name ?? "Unknown hero"}</span>
                             </>
                           ) : (
                             <button
@@ -526,7 +526,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                       </td>
                       <td>
                         <span className={`result ${m.won == null ? "open" : m.won ? "win" : "loss"}`}>
-                          {m.won == null ? "Processing" : m.won ? "Win" : "Loss"}
+                          {m.won == null ? (Date.now() / 1000 - (m.endedAt ?? m.startTime) > DAY_S ? "No data" : "Processing") : m.won ? "Win" : "Loss"}
                         </span>
                       </td>
                       <td className="n">{m.kills != null ? `${m.kills}/${m.deaths}/${m.assists}` : "–"}</td>
@@ -584,7 +584,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                         </td>
                         <td className="n">{s.matches_played}</td>
                         <td className="n">
-                          <WinRate rate={s.wins / s.matches_played} digits={1} />
+                          <WinRate rate={s.wins / s.matches_played} digits={1} games={s.matches_played} />
                         </td>
                         <td className="n">{kda(s)}</td>
                       </tr>
@@ -614,7 +614,7 @@ function PlayerProfile({ accountId, isOwn, onSelect }: { accountId: number; isOw
                       </span>
                       <span className="row nowrap small" style={{ gap: 8 }}>
                         <span className="muted num">{m.matches_played}×</span>
-                        <WinRate rate={m.wins / m.matches_played} />
+                        <WinRate rate={m.wins / m.matches_played} games={m.matches_played} />
                         <ProfileButton onClick={() => onSelect(m.mate_id)} />
                       </span>
                     </div>
@@ -678,6 +678,9 @@ function pendingText(pending: MatchRow[], reporting: boolean): string {
   }
   return `${these} from your console.log ${n === 1 ? "is" : "are"} still missing after ${hours < 24 ? `${Math.floor(hours)} h` : `${Math.floor(hours / 24)} d`}. Deadlock Stats keeps reporting ${n === 1 ? "it" : "them"}, but deadlock-api.com can only store a match once Valve hands out its data, and for some matches it never does.`;
 }
+
+/** After a day without data a match is no longer being processed: Valve rarely hands it out later. */
+const DAY_S = 24 * 60 * 60;
 
 function pendingTitle(m: MatchRow): string {
   const tries = m.reports ?? 0;

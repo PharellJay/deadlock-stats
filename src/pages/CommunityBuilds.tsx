@@ -47,8 +47,8 @@ export function CommunityBuildsPage({ highElo, heroId, onHero }: { highElo: bool
         title={highElo ? "High elo builds" : "Best builds"}
         subtitle={
           highElo
-            ? "Published builds that players from Phantom up had selected, ranked by win rate over the last 30 days."
-            : "Published builds that players had selected when the match started, all ranks, ranked by win rate over the last 14 days."
+            ? "Published builds that players from Phantom up had selected, ranked by win rate over the last 30 days. Few matches count less."
+            : "Published builds that players had selected when the match started, all ranks, ranked by win rate over the last 14 days. Few matches count less."
         }
       />
 

@@ -405,12 +405,12 @@ export type RecommendedBuild = {
 };
 
 export const BUILD_SECTIONS = [
-  { id: "lane", label: "Lane", hint: "0–10 min" },
-  { id: "mid", label: "Mid game", hint: "10–25 min" },
-  { id: "late", label: "Late game", hint: "25+ min" },
-  { id: "counter", label: "Counter", hint: "vs this team" },
-  { id: "ahead", label: "If ahead", hint: "spare souls" },
-  { id: "optional", label: "Optional", hint: "situational" },
+  { id: "lane", label: "Lane", short: "Lane", hint: "0–10 min" },
+  { id: "mid", label: "Mid game", short: "Mid", hint: "10–25 min" },
+  { id: "late", label: "Late game", short: "Late", hint: "25+ min" },
+  { id: "counter", label: "Counter", short: "Counter", hint: "vs this team" },
+  { id: "ahead", label: "If ahead", short: "Ahead", hint: "spare souls" },
+  { id: "optional", label: "Optional", short: "Extra", hint: "situational" },
 ] as const;
 
 /**

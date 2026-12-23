@@ -28,7 +28,7 @@ use crate::log::hitches::{HitchTally, PerfNote, View};
 use foreground::Front;
 
 const LABEL: &str = "overlay";
-const WIDTH: f64 = 400.0;
+const WIDTH: f64 = 440.0;
 /// How often the foreground window is checked during a match.
 const FOLLOW_EVERY: Duration = Duration::from_millis(300);
 /// Gap to the left screen edge, and how far down the screen the overlay starts, so it sits

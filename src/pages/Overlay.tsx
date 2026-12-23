@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useLayoutEffect, useRef, useState } from "react";
-import { CompactBuild } from "../components/RecommendedBuild";
+import { CompactBuild, CopyBuildButton } from "../components/RecommendedBuild";
 import { HeroIcon, Icon, LogoMark } from "../components/ui";
 import { useCurrentHero } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
@@ -9,7 +9,8 @@ import { useMatchTeams } from "../lib/enemies";
 import { expectedPlayers, isMatchPhase, settingsViewKey, useGameState, useLiveRoster, useSettingsView, useTauriEvent } from "../lib/live";
 import { RosterStatus, RosterView } from "./RosterView";
 
-const WIDTH = 400;
+/** Wide enough for both teams side by side, so the overlay stays low (same number in `overlay.rs`). */
+const WIDTH = 440;
 
 /**
  * Borderless always-on-top window over the game (borderless windowed mode only). It never
@@ -65,6 +66,7 @@ export function OverlayPage() {
         </span>
         <span className="row nowrap" style={{ gap: 2 }}>
           {foldKey && <kbd data-tauri-drag-region>{foldKey}</kbd>}
+          {inMatch && myHero && <CopyBuildButton heroId={myHero.id} enemyIds={enemies} filters={defaultFilters} iconOnly />}
           <button
             type="button"
             className="icon-btn"

@@ -19,11 +19,6 @@ export function signedPoints(delta: number, digits = 1): string {
   return `${delta >= 0 ? "+" : ""}${(delta * 100).toFixed(digits)}`;
 }
 
-/** The game's name for team 0 or 1. */
-export function teamName(team: number): string {
-  return team === 0 ? "Amber Hand" : "Sapphire Flame";
-}
-
 /** A whole count with thousands separators: `12345` → `12,345`. */
 export function count(n: number): string {
   return WHOLE.format(n);

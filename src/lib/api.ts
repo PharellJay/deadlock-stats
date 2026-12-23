@@ -96,6 +96,8 @@ export const itemSchema = z
     shopable: z.boolean().nullish(),
     /** Set on items that are bound to one of the hero's abilities when bought, like Quicksilver Reload. */
     imbue: z.string().nullish(),
+    /** Class names of the items this one is built from. */
+    component_items: z.array(z.string()).nullish(),
   })
   .loose();
 export type Item = z.infer<typeof itemSchema>;
@@ -369,6 +371,16 @@ export type LocalMatch = {
   endedAt: number;
   known: boolean;
   reports: number;
+};
+/** What the app recommended in a match (see `buildlog.rs`). */
+export type RecommendedBuildRecord = {
+  matchId: number;
+  heroId: number;
+  enemyIds: number[];
+  sections: { id: string; items: number[] }[];
+  accountId: number | null;
+  /** The build loader put it into the game. */
+  loaded: boolean;
 };
 export type Roster = {
   matchId: number;

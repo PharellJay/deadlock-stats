@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ApiCallError, apiGet, matchMetadataSchema, query, type Hero, type Item } from "../lib/api";
-import { useSteamProfiles } from "../lib/live";
+import { ApiCallError, apiGet, call, matchMetadataSchema, query, type Hero, type Item, type RecommendedBuildRecord } from "../lib/api";
+import { useGameState, useSteamProfiles } from "../lib/live";
 import { shopItemIndex, useItems } from "../lib/assets";
-import { compact, count, duration, teamName, timeAgo } from "../lib/format";
+import { BUILD_SECTIONS, PHASES } from "../lib/builds";
+import { followedBuild, followedCount } from "../lib/followedBuild";
+import { compact, count, duration, timeAgo } from "../lib/format";
 import {
   damageBySource,
   deaths,
@@ -17,6 +19,7 @@ import {
   type DetailPlayer,
   type LaneOutcome,
   type LeadPoint,
+  type Purchase,
 } from "../lib/matchDetail";
 import { AbilityIcon, ErrorNote, HeroIcon, Icon, ItemIcon, Panel, Skeleton } from "./ui";
 
@@ -46,6 +49,10 @@ export function MatchDetail({
     queryFn: () => apiGet(`/v1/matches/${matchId}/metadata${query({ disable_steam: "true" })}`, matchMetadataSchema),
     staleTime: Infinity,
   });
+  const recommended = useQuery({
+    queryKey: ["recommended-build", matchId],
+    queryFn: () => call<RecommendedBuildRecord | null>("recommended_build", { matchId }),
+  });
   const players = meta.data?.match_info.players ?? [];
   const names = useSteamProfiles(players.map((p) => p.account_id));
   const nameOf = new Map((names.data ?? []).map((p) => [p.account_id, p.personaname ?? null]));
@@ -55,6 +62,11 @@ export function MatchDetail({
 
   const lead = useMemo(() => soulsLead(players), [players]);
   const lanes = useMemo(() => laneResults(players), [players]);
+  // Everything is told from the side of the player whose profile this is.
+  const homeTeam = players.find((p) => p.account_id === highlight)?.team === 1 ? 1 : 0;
+  const isMe = useGameState()?.localAccountId === highlight;
+  const teamTitle = (team: number) => (team !== homeTeam ? "Enemy team" : isMe ? "Your team" : `${nameOf.get(highlight) ?? "This player"}'s team`);
+  const homeLead = useMemo(() => (homeTeam === 0 ? lead : lead.map((p) => ({ ...p, lead: -p.lead }))), [lead, homeTeam]);
   const label = (p: DetailPlayer) => nameOf.get(p.account_id) ?? heroById.get(p.hero_id)?.name ?? `Account ${p.account_id}`;
 
   /** Items held at the end, most expensive first; the scoreboard shows six of them. */
@@ -113,18 +125,18 @@ export function MatchDetail({
               {lead.length > 1 && (
                 <section>
                   <h3 className="label">Souls lead</h3>
-                  <SoulsLeadChart points={lead} />
+                  <SoulsLeadChart points={homeLead} homeTeam={homeTeam} homeName={teamTitle(homeTeam)} />
                 </section>
               )}
               {lanes.length > 0 && focus && (
                 <section>
                   <h3 className="label">
-                    Lanes at {duration(LANE_TIME_S)}, for {teamName(focus.team)}
+                    Lanes at {duration(LANE_TIME_S)}: {teamTitle(homeTeam)} on the left
                   </h3>
                   <div className="lane-list">
                     {lanes.map((l) => {
-                      const outcome = focus.team === 0 ? l.outcome : flipOutcome(l.outcome);
-                      const own = focus.team === 0 ? 0 : 1;
+                      const outcome = homeTeam === 0 ? l.outcome : flipOutcome(l.outcome);
+                      const own = homeTeam;
                       const other = own === 0 ? 1 : 0;
                       return (
                         <div key={l.lane} className={`lane-row${focus.assigned_lane === l.lane ? " mine" : ""}`}>
@@ -164,14 +176,15 @@ export function MatchDetail({
               itemById={itemById}
               itemByClass={itemByClass}
               matrix={info.damage_matrix}
+              recommended={recommended.data?.accountId === focus.account_id && recommended.data.heroId === focus.hero_id ? recommended.data : null}
             />
           )}
 
           <div className="grid-even">
-            {[0, 1].map((team) => (
+            {[homeTeam, 1 - homeTeam].map((team) => (
               <div key={team} className={`team team-t${team} scoreboard-team`}>
                 <div className="team-head">
-                  <h2>{teamName(team)}</h2>
+                  <h2>{teamTitle(team)}</h2>
                   <span className={`result ${info?.winning_team === team ? "win" : "loss"}`}>{info?.winning_team === team ? "Win" : "Loss"}</span>
                 </div>
                 {players
@@ -245,6 +258,7 @@ function PlayerFocus({
   itemById,
   itemByClass,
   matrix,
+  recommended,
 }: {
   player: DetailPlayer;
   players: DetailPlayer[];
@@ -254,6 +268,7 @@ function PlayerFocus({
   itemById: Map<number, Item>;
   itemByClass: Map<string, Item>;
   matrix: DamageMatrix | null | undefined;
+  recommended: RecommendedBuildRecord | null;
 }) {
   const sum = playerSummary(player, durationS);
   const bought = purchases(player, (id) => itemById.has(id));
@@ -294,6 +309,7 @@ function PlayerFocus({
           </div>
         </div>
       )}
+      {recommended && <FollowedBuild record={recommended} bought={bought} durationS={durationS} itemById={itemById} itemByClass={itemByClass} />}
       <DamageSources matrix={matrix} player={player} players={players} itemByClass={itemByClass} />
       <div>
         <h4 className="label">Deaths</h4>
@@ -314,6 +330,74 @@ function PlayerFocus({
         )}
       </div>
     </section>
+  );
+}
+
+/** The build recommended in this match, with the items that were bought. */
+function FollowedBuild({
+  record,
+  bought,
+  durationS,
+  itemById,
+  itemByClass,
+}: {
+  record: RecommendedBuildRecord;
+  bought: Purchase[];
+  durationS: number;
+  itemById: Map<number, Item>;
+  itemByClass: Map<string, Item>;
+}) {
+  const componentsOf = (id: number) =>
+    (itemById.get(id)?.component_items ?? []).map((name) => itemByClass.get(name.toLowerCase())?.id).filter((x): x is number => x != null);
+  const startOf = (id: string) => PHASES.find((p) => p.id === id)?.min ?? 0;
+  const sections = followedBuild(record.sections, bought, durationS, componentsOf, startOf).filter((s) => s.items.length > 0);
+  const core = followedCount(sections, ["lane", "mid", "late"]);
+  const counters = followedCount(sections, ["counter"]);
+  return (
+    <div>
+      <h4 className="label">Recommended build</h4>
+      <p className="small muted followed-sum">
+        <span>
+          <strong className="num">
+            {core.bought} of {core.total}
+          </strong>{" "}
+          core items bought
+        </span>
+        {counters.total > 0 && (
+          <span>
+            <strong className="num">
+              {counters.bought} of {counters.total}
+            </strong>{" "}
+            counter items bought
+          </span>
+        )}
+        <span>{record.loaded ? "Loaded into the game" : "Not loaded by the build loader"}</span>
+      </p>
+      <div className="followed-build">
+        {sections.map((s) => (
+          <div key={s.id}>
+            <span className="small muted">
+              {BUILD_SECTIONS.find((b) => b.id === s.id)?.label ?? s.id}{" "}
+              <span className="num">{s.reached ? `${s.bought}/${s.items.length}` : "not reached"}</span>
+            </span>
+            <div className="purchase-row">
+              {s.items.map((i) => {
+                const upgrade = i.within != null ? itemById.get(i.within)?.name : null;
+                return (
+                  <div key={i.itemId} className={`purchase${i.time == null ? " missed" : ""}`} title={upgrade ? `Bought as part of ${upgrade}` : undefined}>
+                    <ItemIcon item={itemById.get(i.itemId)} size={28} />
+                    <span className="num">{i.time == null ? "–" : duration(i.time)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="small muted" style={{ margin: "8px 0 0" }}>
+        Times are when you bought the item, or something built from it.
+      </p>
+    </div>
   );
 }
 
@@ -398,8 +482,8 @@ const W = 520;
 const H = 150;
 const PAD = { left: 44, right: 8, top: 10, bottom: 18 };
 
-/** Team 0's souls lead over the match: above the line Amber Hand leads, below Sapphire Flame. */
-function SoulsLeadChart({ points }: { points: LeadPoint[] }) {
+/** The home team's souls lead over the match: above the line it leads, below the enemy team. */
+function SoulsLeadChart({ points, homeTeam, homeName }: { points: LeadPoint[]; homeTeam: number; homeName: string }) {
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
   const [active, setActive] = useState<number | null>(null);
@@ -436,7 +520,7 @@ function SoulsLeadChart({ points }: { points: LeadPoint[] }) {
 
   const last = points[points.length - 1]!;
   const shown = active != null ? points[active]! : null;
-  const leader = (lead: number) => (lead === 0 ? "Even" : `${teamName(lead > 0 ? 0 : 1)} +${compact(Math.abs(lead))}`);
+  const leader = (lead: number) => (lead === 0 ? "Even" : `${lead > 0 ? homeName : "Enemy team"} +${compact(Math.abs(lead))}`);
 
   return (
     <div className="chart">
@@ -472,13 +556,13 @@ function SoulsLeadChart({ points }: { points: LeadPoint[] }) {
             </text>
           </g>
         ))}
-        <path className="lead-area t0" d={geo.area} clipPath={`url(#${id}-up)`} />
-        <path className="lead-area t1" d={geo.area} clipPath={`url(#${id}-down)`} />
-        <text className="chart-tick lead-team t0" x={PAD.left + 6} y={PAD.top + 10}>
-          {teamName(0)} ahead
+        <path className={`lead-area t${homeTeam}`} d={geo.area} clipPath={`url(#${id}-up)`} />
+        <path className={`lead-area t${1 - homeTeam}`} d={geo.area} clipPath={`url(#${id}-down)`} />
+        <text className={`chart-tick lead-team t${homeTeam}`} x={PAD.left + 6} y={PAD.top + 10}>
+          {homeName} ahead
         </text>
-        <text className="chart-tick lead-team t1" x={PAD.left + 6} y={H - PAD.bottom - 5}>
-          {teamName(1)} ahead
+        <text className={`chart-tick lead-team t${1 - homeTeam}`} x={PAD.left + 6} y={H - PAD.bottom - 5}>
+          Enemy team ahead
         </text>
         <path className="chart-line" d={geo.line} />
         {shown && <line className="chart-cross" x1={geo.x(shown.time)} x2={geo.x(shown.time)} y1={PAD.top} y2={H - PAD.bottom} />}

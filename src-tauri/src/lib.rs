@@ -1,6 +1,7 @@
 pub mod api;
 pub mod autoload;
 pub mod autostart;
+pub mod buildlog;
 pub mod buildmod;
 pub mod hotkeys;
 pub mod clipboard;
@@ -22,6 +23,7 @@ use autoload::AutoLoad;
 use buildmod::{ModState, ModStatus};
 use log::state::GameState;
 use log::watcher::EndedMatch;
+use buildlog::{BuildLog, RecommendedBuild};
 use matches::{LocalMatch, LocalMatches};
 use roster::{LiveRoster, RosterService};
 use serde::Serialize;
@@ -52,6 +54,7 @@ pub struct AppState {
     api: Arc<ApiClient>,
     roster: Arc<RosterService>,
     local_matches: Arc<LocalMatches>,
+    build_log: Arc<BuildLog>,
     report_matches: Arc<AtomicBool>,
     last_force_refetch: Mutex<Option<Instant>>,
     last_profile_refresh: Mutex<Option<Instant>>,
@@ -98,6 +101,12 @@ async fn refresh_live_roster(state: State<'_, AppState>) -> Result<(), ()> {
 #[tauri::command]
 async fn local_matches(state: State<'_, AppState>) -> Result<Vec<LocalMatch>, ()> {
     Ok(state.local_matches.list().await)
+}
+
+/// The build recommended in a match of the user's, if the app was running then (`buildlog`).
+#[tauri::command]
+fn recommended_build(state: State<'_, AppState>, match_id: u64) -> Option<RecommendedBuild> {
+    state.build_log.get(match_id)
 }
 
 #[derive(Serialize)]
@@ -388,17 +397,21 @@ async fn add_condebug(state: State<'_, AppState>, close_game: bool) -> Result<la
         .map_err(|e| e.to_string())?
 }
 
-/// The live build for the build loader mod. Kept only while the mod is installed; it goes on
-/// the clipboard when the mod asks for it (see `autoload`).
+/// The live build: `text` for the build loader mod, kept only while the mod is installed (it goes
+/// on the clipboard when the mod asks for it, see `autoload`), and `build` for the match details
+/// afterwards, with or without the mod.
 #[tauri::command]
-async fn offer_live_build(state: State<'_, AppState>, text: String, enemies: Option<usize>) -> Result<bool, String> {
+async fn offer_live_build(state: State<'_, AppState>, text: String, build: RecommendedBuild) -> Result<bool, String> {
+    let account_id = state.game_state.read().await.local_account_id;
+    let enemies = build.enemy_ids.len();
+    state.build_log.recommend(RecommendedBuild { account_id, loaded: false, ..build });
     let installed = matches!(state.build_mod.lock().expect("lock").state, ModState::Installed | ModState::Outdated);
     if !installed {
         crate::log_line(format_args!("[autoload] build not kept: the build loader mod is not installed"));
         return Ok(false);
     }
     check_clipboard_text(&text)?;
-    state.autoload.offer(text, enemies.unwrap_or(0));
+    state.autoload.offer(text, enemies);
     Ok(true)
 }
 
@@ -470,6 +483,7 @@ pub fn run() {
             let api = Arc::new(ApiClient::from_env().with_match_cache(config_dir.join("matches")));
             let roster = Arc::new(RosterService::default());
             let local_matches = Arc::new(LocalMatches::load(&config_dir));
+            let build_log = Arc::new(BuildLog::load(&config_dir));
             let report_matches = Arc::new(AtomicBool::new(stored.report_matches()));
 
             let auto_overlay = Arc::new(overlay::AutoOverlay::new(stored.auto_overlay(), config_dir.clone(), stored.overlay_position));
@@ -491,6 +505,7 @@ pub fn run() {
             let team_game = game_path.clone();
             let line_roster = roster.clone();
             let match_store = local_matches.clone();
+            let line_builds = build_log.clone();
             tauri::async_runtime::spawn(log::watcher::run(
                 game_path.clone(),
                 game_state.clone(),
@@ -525,6 +540,9 @@ pub fn run() {
                 },
                 move |line: &str| {
                     line_roster.on_mod_line(line);
+                    if line.contains("[DeadlockStats] done ok") {
+                        line_builds.loaded();
+                    }
                     let game = team_game.try_read().ok().and_then(|p| p.clone());
                     if let Some(team) = line_autoload.on_mod_line(line, game.as_deref()) {
                         let _ = team_handle.emit("mod-team", team);
@@ -554,6 +572,7 @@ pub fn run() {
                 api,
                 roster,
                 local_matches,
+                build_log,
                 report_matches,
                 last_force_refetch: Mutex::new(None),
                 last_profile_refresh: Mutex::new(None),
@@ -578,6 +597,7 @@ pub fn run() {
             add_condebug,
             refresh_live_roster,
             local_matches,
+            recommended_build,
             refresh_profile,
             open_steam_profile,
             open_github,

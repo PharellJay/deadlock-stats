@@ -137,8 +137,12 @@ export function GameFolderPanel(props: PanelProps) {
         </form>
         {view && (
           <dl className="kv">
-            <dt>Detected</dt>
-            <dd>{view.detectedGamePath ?? "not found"}</dd>
+            {view.detectedGamePath !== view.effectiveGamePath && (
+              <>
+                <dt>Detected</dt>
+                <dd>{view.detectedGamePath ?? "not found"}</dd>
+              </>
+            )}
             <dt>In use</dt>
             <dd>{view.effectiveGamePath ?? "–"}</dd>
             <dt>console.log</dt>

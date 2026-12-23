@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { Hero } from "../lib/api";
 import { shopItemIndex, useHeroById, useItems } from "../lib/assets";
 import { buildCode, type GameBuild, type GameBuildCategory } from "../lib/buildCode";
@@ -202,7 +202,7 @@ export function useGameBuildCode(heroId: number, enemyIds: number[], filters: Fi
     () => (ready ? buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order, imbue.targets)) : null),
     [ready, build, hero, enemyIds, heroById, abilities.order, imbue.targets],
   );
-  return { code, countersPending };
+  return { build, code, countersPending };
 }
 
 /** Copies the build in the format of the game's own "paste build" button. */
@@ -210,14 +210,13 @@ export function CopyBuildButton({
   heroId,
   enemyIds,
   filters,
-  primary = true,
-  tiny = false,
+  iconOnly = false,
 }: {
   heroId: number;
   enemyIds: number[];
   filters: Filters;
-  primary?: boolean;
-  tiny?: boolean;
+  /** For the overlay's title bar. */
+  iconOnly?: boolean;
 }) {
   const { code, countersPending } = useGameBuildCode(heroId, enemyIds, filters);
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
@@ -228,24 +227,18 @@ export function CopyBuildButton({
     setState(ok ? "copied" : "failed");
     window.setTimeout(() => setState("idle"), 3000);
   };
+  const icon = state === "copied" ? "check" : state === "failed" ? "alert" : "copy";
+  const hint = countersPending ? "Counter items are still loading" : "Copies the build for the Paste button in Deadlock's build editor";
+  if (iconOnly)
+    return (
+      <button className="icon-btn" type="button" disabled={!ready} onClick={copy} title={hint} aria-label="Copy build">
+        <Icon name={icon} size={14} />
+      </button>
+    );
   return (
-    <button
-      className={`btn${primary ? " primary" : ""}${tiny ? " tiny" : " lg copy-main"}${state === "copied" && primary ? " done" : ""}`}
-      type="button"
-      disabled={!ready}
-      onClick={copy}
-      title={countersPending ? "Counter items are still loading" : "Copies the build for the Paste button in Deadlock's build editor"}
-    >
-      <Icon name={state === "copied" ? "check" : state === "failed" ? "alert" : "copy"} size={tiny ? 13 : 16} />
-      {state === "copied"
-        ? tiny
-          ? "Copied"
-          : "Copied, paste it in the build editor"
-        : state === "failed"
-          ? "Copy failed, try again"
-          : tiny
-            ? "Copy build"
-            : "Copy build for Deadlock"}
+    <button className={`btn primary lg copy-main${state === "copied" ? " done" : ""}`} type="button" disabled={!ready} onClick={copy} title={hint}>
+      <Icon name={icon} size={16} />
+      {state === "copied" ? "Copied, paste it in the build editor" : state === "failed" ? "Copy failed, try again" : "Copy build for Deadlock"}
     </button>
   );
 }
@@ -452,38 +445,37 @@ function stepTitle(s: AbilityOrder["steps"][number], fromStats: boolean) {
   return parts.filter(Boolean).join(" · ");
 }
 
-/** Item rows for the overlay, same build as the Live page. */
+/** The overlay's build, same as on the Live page: the three phases on the left, what depends on the match on the right. */
 export function CompactBuild({ heroId, enemyIds, filters }: { heroId: number; enemyIds: number[]; filters: Filters }) {
   const { build, isPending } = useRecommendedBuild(heroId, enemyIds, filters);
   const { order } = useAbilityOrder(heroId, filters);
   if (isPending || !build) return <span className="muted small">Loading build …</span>;
+  const row = (id: (typeof BUILD_SECTIONS)[number]["id"]) =>
+    build[id].length > 0 && (
+      <div key={id} className="compact-row">
+        <span className="muted">{BUILD_SECTIONS.find((s) => s.id === id)?.short}</span>
+        {build[id].map((e) => (
+          <ItemIcon key={e.item.id} item={e.item} size={22} />
+        ))}
+      </div>
+    );
   return (
     <div className="compact-build">
-      <div className="row between nowrap">
-        <span className="label">Build</span>
-        <CopyBuildButton heroId={heroId} enemyIds={enemyIds} filters={filters} primary={false} tiny />
-      </div>
-      {BUILD_SECTIONS.filter((s) => s.id !== "optional").map((s) =>
-        build[s.id].length ? (
-          <div key={s.id} className="row nowrap" style={{ gap: 4 }}>
-            <span className="label">{s.label}</span>
-            {build[s.id].map((e) => (
-              <ItemIcon key={e.item.id} item={e.item} size={28} />
+      <div>{(["lane", "mid", "late"] as const).map(row)}</div>
+      <div>
+        {(["counter", "ahead"] as const).map(row)}
+        {order && (
+          <div className="compact-row">
+            <span className="muted">Skills</span>
+            {order.maxOrder.map((a, i) => (
+              <Fragment key={a.id}>
+                {i > 0 && "›"}
+                <AbilityIcon ability={a} size={22} />
+              </Fragment>
             ))}
           </div>
-        ) : null,
-      )}
-      {order && (
-        <div className="row nowrap" style={{ gap: 4 }}>
-          <span className="label">Skills</span>
-          {order.maxOrder.map((a, i) => (
-            <span key={a.id} className="inline" style={{ gap: 4 }}>
-              {i > 0 && <span className="muted small">›</span>}
-              <AbilityIcon ability={a} size={26} />
-            </span>
-          ))}
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

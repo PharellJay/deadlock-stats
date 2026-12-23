@@ -76,24 +76,28 @@ export function MatchupsPage({
       <Panel>
         <div className="picker">
           <div className="picker-head">
-            <button
-              type="button"
-              className={`picker-target enemy${gridOpen && mode === "enemy" ? " active" : ""}`}
-              aria-expanded={gridOpen && mode === "enemy"}
-              onClick={() => choose("enemy")}
-            >
-              Enemies <span className="num muted">{enemyIds.length}/{MAX_ENEMIES}</span>
-            </button>
-            <HeroSlots ids={enemyIds} max={MAX_ENEMIES} heroById={heroById} onRemove={(id) => setEnemyIds((l) => l.filter((x) => x !== id))} />
-            <button
-              type="button"
-              className={`picker-target ally${gridOpen && mode === "ally" ? " active" : ""}`}
-              aria-expanded={gridOpen && mode === "ally"}
-              onClick={() => choose("ally")}
-            >
-              Your team <span className="num muted">{allyIds.length}/{MAX_ALLIES}</span>
-            </button>
-            <HeroSlots ids={allyIds} max={MAX_ALLIES} heroById={heroById} onRemove={(id) => setAllyIds((l) => l.filter((x) => x !== id))} />
+            <div className="picker-side">
+              <button
+                type="button"
+                className={`picker-target enemy${gridOpen && mode === "enemy" ? " active" : ""}`}
+                aria-expanded={gridOpen && mode === "enemy"}
+                onClick={() => choose("enemy")}
+              >
+                Enemies <span className="num muted">{enemyIds.length}/{MAX_ENEMIES}</span>
+              </button>
+              <HeroSlots ids={enemyIds} max={MAX_ENEMIES} heroById={heroById} onRemove={(id) => setEnemyIds((l) => l.filter((x) => x !== id))} />
+            </div>
+            <div className="picker-side">
+              <button
+                type="button"
+                className={`picker-target ally${gridOpen && mode === "ally" ? " active" : ""}`}
+                aria-expanded={gridOpen && mode === "ally"}
+                onClick={() => choose("ally")}
+              >
+                Your team <span className="num muted">{allyIds.length}/{MAX_ALLIES}</span>
+              </button>
+              <HeroSlots ids={allyIds} max={MAX_ALLIES} heroById={heroById} onRemove={(id) => setAllyIds((l) => l.filter((x) => x !== id))} />
+            </div>
             {(enemyIds.length > 0 || allyIds.length > 0) && (
               <button
                 type="button"

@@ -277,7 +277,7 @@ The palette is a warm charcoal ledger lit by one pale gold. A small set of seman
 - **Bright Lamplight** (gold-hover): The hover fill of the primary button only.
 
 ### Secondary
-- **Amber Hand** (amber) and **Sapphire Flame** (sapphire): The two in-game teams. They appear as the 10 px rounded swatch before a team heading and as the faint left-to-right wash across the team head (12% alpha, fading out by 70%).
+- **Amber Hand** (amber) and **Sapphire Flame** (sapphire): The colours of the game's two teams. The app calls the teams "Your team" and "Enemy team", never by these names. They appear as the 10 px rounded swatch before a team heading and as the faint left-to-right wash across the team head (12% alpha, fading out by 70%).
 - **Lane colours** (lane-yellow, lane-green, lane-blue, lane-purple): The four lanes as the game draws them on the minimap. They appear only as the 8 px dot before a lane name in the match overview. Game facts, not brand colours.
 
 ### Tertiary
@@ -303,7 +303,7 @@ The palette is a warm charcoal ledger lit by one pale gold. A small set of seman
 
 **The Too Close To Call Rule.** A win rate within 1 point of 50% and a delta within half a point stay Cream. Where another number already carries the decision (build item rows, the enemy ledger, tier board stats, Meta matchup lists, the "Expected" column in Matchups), the win rate is never coloured at all.
 
-**The Team Colours Stay Home Rule.** Amber Hand and Sapphire Flame appear only in team heads. They are never used for an accent, a tier or a state.
+**The Team Colours Stay Home Rule.** Amber Hand and Sapphire Flame appear only in team heads and on the two sides of the souls lead chart. They are never used for an accent, a tier or a state.
 
 ## Typography
 
@@ -316,7 +316,7 @@ The palette is a warm charcoal ledger lit by one pale gold. A small set of seman
 ### Hierarchy
 - **Display** (Big Shoulders 750, 34px, 1.05, 0.01em): The hero name in the Live hero header. The profile name uses it at 30px.
 - **Headline** (Big Shoulders 750, 32px, 1.1, 0.01em): Page titles and the setup title, with a muted 12.5px subtitle capped at 75ch. Dialog heads use 24px/750; setup step heads 24px/700.
-- **Title** (Big Shoulders 700, 20px, 0.01em): Card heads and team heads. The overlay's team heads use it at 16px.
+- **Title** (Big Shoulders 700, 20px, 0.01em): Card heads and team heads. The overlay's team heads use it at 15px.
 - **Figure** (Big Shoulders 750, 36px, 1): The win rate in an enemy ledger column. The hero name under it is 21px/700.
 - **Stat** (Big Shoulders 700, 30px, 1.1, tabular): Profile tile values. Roster stat values use 21px/700 at 1.15. Tier letters are 32px/800 in their tier colour.
 - **Brand** (Big Shoulders 750, 23px, 0.02em): The "Deadlock Stats" word in the sidebar.
@@ -340,7 +340,7 @@ Spacing is tight inside groups and wider between them: 2 to 6px inside an item r
 
 Long lists skip off-screen work: tier rows use `content-visibility: auto` (70px intrinsic size), and every game image loads with `loading="lazy"` and `decoding="async"`.
 
-The overlay is a separate 400px-wide window. It sizes its height to its content (capped at 1000px), never scrolls and never takes focus. It has a 1px strong-hairline frame, a draggable spine-black title bar (4px vertical padding) and an 8 to 10px body with 8px gaps.
+The overlay is a separate 440px-wide window, kept low: it covers as little of the game's height as possible. It sizes its height to its content (capped at 1000px), never scrolls and never takes focus. It has a 1px strong-hairline frame, a draggable spine-black title bar (4px vertical padding) and a 5 to 10px body with 5px gaps.
 
 ## Elevation & Depth
 
@@ -374,7 +374,7 @@ Buttons feel solid and quiet: medium height, bold labels and an icon on the left
 - **Icon button:** 26 × 24, transparent, Dust. Turns gold when its toggle is on (the overlay's always-on-top pin).
 
 ### Copy Build (signature)
-The primary large button, at least 330px wide. When pressed, it confirms in place without moving. The copy icon becomes a check, the label becomes "Copied, paste it in the build editor", and the fill turns Win Green with dark green ink for 3 seconds. On failure the icon becomes an alert and the label reads "Copy failed, try again". In the overlay it appears as a tiny default button that reads "Copy build", then "Copied".
+The primary large button, at least 330px wide. When pressed, it confirms in place without moving. The copy icon becomes a check, the label becomes "Copied, paste it in the build editor", and the fill turns Win Green with dark green ink for 3 seconds. On failure the icon becomes an alert and the label reads "Copy failed, try again". In the overlay it is an icon button in the title bar.
 
 ### Use In Game
 Below the build. With the build loader installed it is one status line (the green live dot and "The build loader is installed: in a match it loads this build on its own.") with the paste steps folded into a "Load it by hand" disclosure. Without it, the numbered paste steps show, followed by a muted pointer to the loader in Settings.
@@ -427,8 +427,10 @@ Headers are labels (11px, 600, uppercase, Dust, no wrap) above a hairline. Cells
 - **Skeleton:** stacked Panel Raised bars with a 6px radius and staggered widths, with `aria-busy`. The group pulses its opacity to 45% (0.9s ease-in-out, six alternating runs, about five seconds) and then holds still. It runs only in the main window and only when the user has not asked for reduced motion.
 - **Empty:** Dust paragraph text that says what is missing and how to change it.
 
+**The Few Games Rule.** A single player's win rate over fewer than 10 games is grey, never red or green.
+
 ### Overlay
-The compact twin of the Live page: team heads become 16px display titles over a single hairline with no wash or card, player rows become a five-column compact grid (30px hero, 24px rank, name, win rate, KDA), and the build becomes rows of 28px item tiles behind 68px labels.
+The compact twin of the Live page: the teams stand side by side, team heads become 15px display titles over a single hairline with no wash or card, and every player gets one 25px line (22px hero, 20px rank, name, games on the hero, win rate; the rest is in the tooltip). The build becomes two columns of 22px item tiles behind 42px labels: the phases on the left, counters, spare souls and skills on the right.
 
 **The Still Overlay Rule.** Nothing in the overlay animates or scrolls. Transitions and animations are forced off for every descendant. It must never cost the game a frame or the player's attention.
 
@@ -452,7 +454,7 @@ The compact twin of the Live page: team heads become 16px display titles over a 
 ### Don't:
 - **Don't** animate, transition or scroll anything in the overlay window.
 - **Don't** let green, red, amber, sapphire or a lane colour carry meaning without a number, a sign or a word.
-- **Don't** use Amber Hand or Sapphire Flame anywhere but team heads, and never for tiers.
+- **Don't** use Amber Hand or Sapphire Flame anywhere but team heads and the souls lead chart, and never for tiers.
 - **Don't** use gold as decoration or as a section colour. It means action, selection, focus or "you".
 - **Don't** set labels, buttons, body text, notes or table cells in Big Shoulders, and don't add a third face. Cascadia Mono is for inline code only.
 - **Don't** place an uppercase label above a heading as a kicker. Labels name a group of items or a row, never a heading.

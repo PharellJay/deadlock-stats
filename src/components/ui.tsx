@@ -79,7 +79,7 @@ export function RankBadge({ ranks, badge, size = 26, label }: { ranks: Rank[] | 
   return (
     <span className="inline" title={text}>
       {src && <img className="rank-icon" style={{ width: size, height: size }} src={src} alt="" decoding="async" />}
-      {label && <span>{text}</span>}
+      {label && <span className={src ? "" : "muted"}>{text}</span>}
     </span>
   );
 }
@@ -266,6 +266,9 @@ export function CopyIdButton({ id, label }: { id: number; label?: string }) {
   );
 }
 
+/** One player's win rate over fewer games is mostly luck. */
+export const FEW_GAMES = 10;
+
 /** Within a point of 50% a win rate says nothing either way, so it stays uncoloured. */
 const NEUTRAL_RATE = 0.01;
 /** Deltas below half a point are noise. */
@@ -276,12 +279,13 @@ export function toneOf(value: number, neutral: number): "" | "good" | "bad" {
 }
 
 /**
- * A win rate. `tone={false}` keeps it uncoloured where another number carries the decision,
+ * A win rate. With `games` it is greyed out while they are too few to mean much. `tone={false}` keeps it uncoloured where another number carries the decision,
  * such as the points above an item's usual win rate.
  */
-export function WinRate({ rate, digits = 0, tone = true }: { rate: number | null | undefined; digits?: number; tone?: boolean }) {
+export function WinRate({ rate, digits = 0, tone = true, games }: { rate: number | null | undefined; digits?: number; tone?: boolean; games?: number }) {
   if (rate == null || Number.isNaN(rate)) return <span className="muted">–</span>;
-  return <span className={`num ${tone ? toneOf(rate - 0.5, NEUTRAL_RATE) : ""}`}>{(rate * 100).toFixed(digits)}%</span>;
+  const color = games != null && games < FEW_GAMES ? "muted" : tone ? toneOf(rate - 0.5, NEUTRAL_RATE) : "";
+  return <span className={`num ${color}`}>{(rate * 100).toFixed(digits)}%</span>;
 }
 
 /** Sample size next to a rate, so a number never shows without its weight. */

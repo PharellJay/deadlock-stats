@@ -50,14 +50,14 @@ function MatchupStrip({ heroId, enemyIds, allyIds, filters, heroById, size = 30 
     <div key={m.heroId} className="matchup" title={`${heroById.get(m.heroId)?.name ?? ""}: ${m.matches} matches`}>
       <HeroIcon hero={heroById.get(m.heroId)} size={size} />
       <WinRate rate={m.winRate} />
-      <Sample n={m.matches} />
+      {matchups.isPending ? <span className="sample">…</span> : <Sample n={m.matches} />}
     </div>
   );
   return (
     <div className="matchups">
       {enemyIds.length > 0 && (
         <div className="matchup-group">
-          <span className="label">Your win rate vs</span>
+          <span className="label">{heroById.get(heroId)?.name ?? "Hero"} win rate vs</span>
           <div className="matchup-list">{matchups.vs.map(cell)}</div>
         </div>
       )}

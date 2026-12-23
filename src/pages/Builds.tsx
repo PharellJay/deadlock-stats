@@ -80,24 +80,28 @@ export function BuildsPage({ preset, heroId, onHero }: { preset: BuildPreset | n
               {hero ? <HeroIcon hero={hero} size={30} /> : <span className="slot" style={{ width: 30, height: 30 }} />}
               {hero ? hero.name : "Your hero"}
             </button>
-            <button
-              type="button"
-              className={`picker-target enemy${showGrid && mode === "enemy" ? " active" : ""}`}
-              aria-expanded={showGrid && mode === "enemy"}
-              onClick={() => choose("enemy")}
-            >
-              Enemies <span className="num muted">{enemyIds.length}/{MAX_TEAM}</span>
-            </button>
-            <HeroSlots ids={enemyIds} max={MAX_TEAM} heroById={heroById} onRemove={(id) => setEnemyIds((l) => l.filter((x) => x !== id))} />
-            <button
-              type="button"
-              className={`picker-target ally${showGrid && mode === "ally" ? " active" : ""}`}
-              aria-expanded={showGrid && mode === "ally"}
-              onClick={() => choose("ally")}
-            >
-              Your team <span className="num muted">{allyIds.length}/{MAX_TEAM - 1}</span>
-            </button>
-            <HeroSlots ids={allyIds} max={MAX_TEAM - 1} heroById={heroById} onRemove={(id) => setAllyIds((l) => l.filter((x) => x !== id))} />
+            <div className="picker-side">
+              <button
+                type="button"
+                className={`picker-target enemy${showGrid && mode === "enemy" ? " active" : ""}`}
+                aria-expanded={showGrid && mode === "enemy"}
+                onClick={() => choose("enemy")}
+              >
+                Enemies <span className="num muted">{enemyIds.length}/{MAX_TEAM}</span>
+              </button>
+              <HeroSlots ids={enemyIds} max={MAX_TEAM} heroById={heroById} onRemove={(id) => setEnemyIds((l) => l.filter((x) => x !== id))} />
+            </div>
+            <div className="picker-side">
+              <button
+                type="button"
+                className={`picker-target ally${showGrid && mode === "ally" ? " active" : ""}`}
+                aria-expanded={showGrid && mode === "ally"}
+                onClick={() => choose("ally")}
+              >
+                Your team <span className="num muted">{allyIds.length}/{MAX_TEAM - 1}</span>
+              </button>
+              <HeroSlots ids={allyIds} max={MAX_TEAM - 1} heroById={heroById} onRemove={(id) => setAllyIds((l) => l.filter((x) => x !== id))} />
+            </div>
             {(enemyIds.length > 0 || allyIds.length > 0) && (
               <button
                 type="button"

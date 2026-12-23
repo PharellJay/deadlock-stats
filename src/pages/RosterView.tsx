@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import { HeroIcon, HeroPortrait, Icon, ProfileButton, RankBadge, SteamButton, WinRate } from "../components/ui";
+import { FEW_GAMES, HeroIcon, HeroPortrait, Icon, ProfileButton, RankBadge, SteamButton, WinRate } from "../components/ui";
 import { call, type GameState, type LiveRoster, type PlayerHeroStats, type RosterPlayer } from "../lib/api";
 import { rankLabel, useHeroById, useRanks } from "../lib/assets";
-import { errorText, kda, teamName, wilsonLower } from "../lib/format";
+import { errorText, kda, wilsonLower } from "../lib/format";
 import { useHistoryWith, useRosterStats } from "../lib/live";
 import { rosterTeams } from "../lib/roster";
 
@@ -34,7 +34,7 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
   if (allFromGame) text = live?.error ? "All players read from the game. Heroes are missing: the live broadcast did not start." : "All players read from the game. Their heroes follow with the live broadcast.";
   else if (live?.loading) text = count ? `Only ${count} of ${expected} players known, still loading …` : "Loading players from the live broadcast …";
   else if (live?.error && !count) text = `Players not available${live.nextRetryS != null ? " yet" : ""}: ${errorText(live.error)}`;
-  else if (live && live.attempts > 0 && live.nextRetryS == null) text = `${count ? `Only ${count} of ${expected} players known.` : "No players from the live broadcast."} Deadlock Stats stopped after ${live.attempts} tries.`;
+  else if (live && live.attempts > 0 && live.nextRetryS == null) text = `${count ? `Only ${count} of ${expected} players known.` : "No players from the live broadcast."} Deadlock Stats stopped after ${live.attempts} ${live.attempts === 1 ? "try" : "tries"}.`;
   else if (count && live?.roster?.source === "Hud") text = `Only ${count} of ${expected} players read from the game so far.`;
   else if (count) text = `Only ${count} of ${expected} players known. The broadcast starts with a delay.`;
   else text = "Waiting for the live broadcast …";
@@ -107,9 +107,6 @@ function threat(p: PlayerView): number {
   return s && s.matches_played > 0 ? wilsonLower(s.wins, s.matches_played) : 0.45;
 }
 
-/** Games on a hero below which a player counts as new on it. */
-const NEW_ON_HERO = 10;
-
 /**
  * The enemy team at a glance, most dangerous first: one ruled column per enemy with their
  * hero, rank and win rate on that hero. The answer to "who do I watch out for" in one look.
@@ -140,14 +137,14 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
               <HeroPortrait hero={hero} height={64} />
               <span className="ledger-hero">{hero?.name ?? "Unknown hero"}</span>
               <span className="ledger-player ellipsis">{p.name ?? "Unknown player"}</span>
-              <span className="ledger-wr">{p.onHero ? <WinRate rate={p.onHero.wins / games} tone={false} /> : <span className="muted">–</span>}</span>
+              <span className="ledger-wr">{p.onHero ? <WinRate rate={p.onHero.wins / games} tone={false} games={games} /> : <span className="muted">–</span>}</span>
               <span className="stat-label num">{games ? `${games} ${games === 1 ? "game" : "games"} on hero` : p.newOnHero ? "first game on hero" : "on hero"}</span>
               <span className="ledger-rank-badge">
                 <RankBadge ranks={rankAssets.data} badge={p.badge} size={20} label />
               </span>
               <span className="ledger-tags">
                 {strong && <span className="tag danger">Strong on hero</span>}
-                {(p.newOnHero || (games > 0 && games < NEW_ON_HERO)) && <span className="tag">New on hero</span>}
+                {(p.newOnHero || (games > 0 && games < FEW_GAMES)) && <span className="tag">New on hero</span>}
                 {mainHero && (
                   <span className="tag" title={`Plays ${mainHero.name} most`}>
                     main <HeroIcon hero={mainHero} size={14} />
@@ -184,9 +181,10 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
   const teamAverage = (team: PlayerView[]) => {
     const badges = team.map((p) => p.badge).filter((b): b is number => b != null && b > 0);
     const avgBadge = badges.length ? Math.round(badges.reduce((a, b) => a + b, 0) / badges.length) : null;
-    const onHero = team.map((p) => p.onHero).filter((s): s is PlayerHeroStats => !!s && s.matches_played > 0);
-    const wr = onHero.length ? onHero.reduce((a, s) => a + s.wins / s.matches_played, 0) / onHero.length : null;
-    return { avgBadge, wr };
+    // Every game counts once, so two lost games of a newcomer do not drag the whole team down.
+    const games = team.reduce((a, p) => a + (p.onHero?.matches_played ?? 0), 0);
+    const wins = team.reduce((a, p) => a + (p.onHero?.wins ?? 0), 0);
+    return { avgBadge, wr: games ? wins / games : null, games };
   };
 
   const known = (p: PlayerView) => {
@@ -229,7 +227,7 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
           <span className="stat-label">{rankLabel(rankAssets.data, p.badge)}</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{p.onHero ? <WinRate rate={p.onHero.wins / p.onHero.matches_played} /> : <span className="muted">{p.newOnHero ? "new" : "–"}</span>}</span>
+          <span className="stat-value">{p.onHero ? <WinRate rate={p.onHero.wins / p.onHero.matches_played} games={p.onHero.matches_played} /> : <span className="muted">{p.newOnHero ? "new" : "–"}</span>}</span>
           <span className="stat-label">{p.onHero ? `${p.onHero.matches_played} on hero` : "on hero"}</span>
         </div>
         <div className="stat">
@@ -237,7 +235,7 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
           <span className="stat-label">KDA</span>
         </div>
         <div className="stat total">
-          <span className="stat-value">{p.total.matches ? <WinRate rate={p.total.wins / p.total.matches} /> : "–"}</span>
+          <span className="stat-value">{p.total.matches ? <WinRate rate={p.total.wins / p.total.matches} games={p.total.matches} /> : "–"}</span>
           <span className="stat-label">{p.total.matches ? `${p.total.matches} total` : "total"}</span>
         </div>
         <div className="player-actions">
@@ -248,22 +246,37 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
     );
   };
 
+  /** One line per player for the overlay; what does not fit is in the tooltip. */
+  const anyRank = views.some((p) => p.badge);
   const compactRow = (p: PlayerView) => {
     const hero = heroById.get(p.heroId);
-    const isMe = p.accountId === own;
+    const name = p.name ?? `Account ${p.accountId}`;
+    const games = p.onHero?.matches_played ?? 0;
+    const facts = [
+      `${name}, ${hero?.name ?? "unknown hero"}`,
+      p.onHero ? `${games} ${games === 1 ? "game" : "games"} on this hero, KDA ${kda(p.onHero, 1)}` : p.newOnHero ? "First game on this hero" : null,
+      p.withMe && `${p.withMe.matches}× with you`,
+      p.againstMe && `${p.againstMe.matches}× against you`,
+    ];
     return (
-      <div key={p.accountId} className={`player-compact${isMe ? " me" : ""}`}>
-        <HeroIcon hero={hero} size={30} />
-        <RankBadge ranks={rankAssets.data} badge={p.badge} size={24} />
-        <div style={{ minWidth: 0 }}>
-          <div className="name">{p.name ?? `Account ${p.accountId}`}</div>
-          <div className="small muted ellipsis">
-            {p.onHero ? `${p.onHero.matches_played}× ${hero?.name ?? "hero"}` : p.newOnHero ? `new on ${hero?.name ?? "hero"}` : (hero?.name ?? "Unknown hero")}
-            {(p.withMe || p.againstMe) && " · met before"}
-          </div>
-        </div>
-        <span className="small">{p.onHero ? <WinRate rate={p.onHero.wins / p.onHero.matches_played} /> : ""}</span>
-        <span className="num small muted" title="KDA on this hero">{p.onHero ? kda(p.onHero, 1) : ""}</span>
+      <div key={p.accountId} className={`player-compact${p.accountId === own ? " me" : ""}`} title={facts.filter(Boolean).join("\n")}>
+        <HeroIcon hero={hero} size={22} />
+        {anyRank && (
+          <span className="compact-rank">
+            <RankBadge ranks={rankAssets.data} badge={p.badge} size={20} />
+          </span>
+        )}
+        <span className="name">{name}</span>
+        {p.onHero ? (
+          <>
+            <span className="num muted">{games}×</span>
+            <span className="compact-rate">
+              <WinRate rate={p.onHero.wins / games} games={games} />
+            </span>
+          </>
+        ) : (
+          p.newOnHero && <span className="muted">new</span>
+        )}
       </div>
     );
   };
@@ -275,19 +288,19 @@ export function RosterView({ game, live, onOpenProfile, compact, foldOwn }: Prop
       {teams.map((team) => {
         const members = views.filter((p) => p.team === team);
         const avg = teamAverage(members);
-        const side = teamName(team);
-        const title = myTeam == null ? side : team === myTeam ? "Your team" : "Enemies";
+        const title = myTeam == null ? `Team ${team + 1}` : team === myTeam ? "Your team" : "Enemy team";
         const head = (
           <>
-            <h2>
-              {title}
-              {myTeam != null && !compact && <span className="muted small" style={{ fontWeight: 500 }}>{side}</span>}
-            </h2>
+            <h2>{title}</h2>
             <span className="team-avg">
-              avg <RankBadge ranks={rankAssets.data} badge={avg.avgBadge} size={compact ? 18 : 22} label={!compact} />
-              {avg.wr != null && (
+              {avg.avgBadge != null && (
                 <>
-                  · hero win rate <WinRate rate={avg.wr} />
+                  avg <RankBadge ranks={rankAssets.data} badge={avg.avgBadge} size={compact ? 18 : 22} label={!compact} />
+                </>
+              )}
+              {!compact && avg.wr != null && (
+                <>
+                  {avg.avgBadge != null && "·"} on their heroes <WinRate rate={avg.wr} games={avg.games} />
                 </>
               )}
             </span>
