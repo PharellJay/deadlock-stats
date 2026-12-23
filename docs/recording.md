@@ -46,7 +46,7 @@ Test PC: RX 6600 XT, i5-11400F, 32 GB RAM, Windows 10 (19045), 1920 × 1080 at 1
 | Overlay | `WDA_EXCLUDEFROMCAPTURE` | Keeps our overlay out of the video, from Windows 10 2004. Could be a setting. |
 | Clips | Cut at keyframes, no re-encoding | Almost instant, accurate to 1 or 2 seconds. Any number per recording. |
 
-A match of 35 minutes takes about 3 GB at 12 Mbit/s and 5 GB at 20 Mbit/s. A storage limit should delete the oldest recordings and keep clips.
+A match of 35 minutes takes about 3 GB at 12 Mbit/s and 5 GB at 20 Mbit/s. Automatic deletion keeps the folder from growing, see below.
 
 Known prototype bug: at 60 FPS it wrote twice the bitrate that was set (40 instead of 20 Mbit/s). At 30 FPS it was right.
 
@@ -68,15 +68,34 @@ Recording needs the `windows` crate, Microsoft's official Rust package, which is
 
 The review view shows the markers on the timeline and as a list with filters by type. A click jumps to the moment.
 
+## Automatic deletion
+
+Decided on 2026-12-23: old recordings can be deleted automatically, by number or by age.
+
+| Setting | Effect | Example |
+| --- | --- | --- |
+| Keep the last X recordings | The oldest go once there are more than X | 20 recordings, about 60 GB at 12 Mbit/s |
+| Delete after X days | A recording goes X days after its match | 14 days |
+
+Proposed details, not decided yet:
+
+- Each rule is turned on by itself. With both on, a recording goes as soon as one of them applies. The storage limit is a third rule of the same kind.
+- Off until the user turns it on. Before a rule first applies, or a smaller X does, the app says how many recordings it would delete and how much space that frees, and asks.
+- Clips are never deleted automatically, and a recording can be marked "Keep". Kept recordings do not count towards X.
+- Only recordings the app made itself are deleted. Videos from OBS, ShadowPlay or others that were opened in the review page are never touched, even in the same folder.
+- It runs when the app starts and after a recording is finished, never during a match, and skips a recording that is open in the review page.
+- Files are deleted for good, not moved to the recycle bin, because there they would still take up the space. The settings say so.
+- The list shows when a recording will be deleted. A recording's markers go with it; clips keep theirs.
+
 ## Settings
 
-Recording on or off, resolution, FPS, bitrate, game sound, microphone, marker types, marker hotkey, folder, storage limit, overlay in the video.
+Recording on or off, resolution, FPS, bitrate, game sound, microphone, marker types, marker hotkey, folder, automatic deletion (after X recordings, after X days, storage limit), overlay in the video.
 
 ## Order of work
 
 1. **Review page for existing videos.** The user opens an MP4 from OBS, ShadowPlay or AMD Adrenalin, and the app adds markers, list, filters and hotkey markers. No recording cost from the app. Open: matching the video to the match by the file's timestamp, with shifting the markers by hand as a fallback.
-2. **Recording.** Picture, sound and settings, then the measurement in Deadlock.
-3. **Clips**, storage limit and the setup step.
+2. **Recording.** Picture, sound, settings and automatic deletion, then the measurement in Deadlock.
+3. **Clips** and the setup step.
 
 ## Open questions
 
