@@ -136,7 +136,7 @@ Folge: Wege 3 und 4 bringen Builds nur zum nächsten Spielstart ins Spiel und si
 
 ## App-Updater
 
-- `tauri-plugin-updater` liest `https://github.com/PharellJay/deadlock-stats/releases/latest/download/latest.json`. Das geht nur, weil das Repo öffentlich ist; Entwürfe zählen nicht, erst ein veröffentlichtes Release.
+- `tauri-plugin-updater` liest `https://github.com/deadlock-stats/deadlock-stats/releases/latest/download/latest.json`. Das geht nur, weil das Repo öffentlich ist; Entwürfe zählen nicht, erst ein veröffentlichtes Release.
 - Jede Update-Datei ist mit dem Schlüssel des Projekts signiert (minisign). Der öffentliche Teil steht in `tauri.conf.json` unter `plugins.updater.pubkey`, der private nur als Repo-Secret `TAURI_SIGNING_PRIVATE_KEY` und lokal in `.local/` (nicht versioniert). Geht er verloren, können installierte Versionen keine Updates mehr annehmen; dann hilft nur ein neuer Installer von Hand.
 - Signiert wird nur im Release-Workflow: `--config src-tauri/tauri.release.conf.json` schaltet `createUpdaterArtifacts` ein, `includeUpdaterJson` legt `latest.json` dazu. Lokale Builds brauchen deshalb keinen Schlüssel.
 - `src/lib/updater.ts`: prüft 10 s nach dem Start und dann alle 6 Stunden (nicht im Dev-Build). Gefunden wird nur angezeigt: ein Knopf unten in der Seitenleiste und das Panel „Updates“ in den Einstellungen. Installieren ist immer ein Klick; danach startet `tauri-plugin-process` die App neu. Der NSIS-Installer läuft dabei `passive` (Fortschritt, keine Fragen).

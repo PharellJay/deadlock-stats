@@ -2,13 +2,13 @@
 
 ## Reporting a vulnerability
 
-Please do not open a public issue. Use [Report a vulnerability](https://github.com/PharellJay/deadlock-stats/security/advisories/new) instead: only the maintainers see it. Say which version you use, what an attacker could do and how to reproduce it.
+Please do not open a public issue. Use [Report a vulnerability](https://github.com/deadlock-stats/deadlock-stats/security/advisories/new) instead: only the maintainers see it. Say which version you use, what an attacker could do and how to reproduce it.
 
 Leave out your deadlock-api.com key, and other players' names and account IDs. Steam's `localconfig.vdf` contains login tickets, so never attach it.
 
 ## Supported versions
 
-Only the latest [release](https://github.com/PharellJay/deadlock-stats/releases) gets fixes. The app offers it under Settings, Updates.
+Only the latest [release](https://github.com/deadlock-stats/deadlock-stats/releases) gets fixes. The app offers it under Settings, Updates.
 
 ## What matters most
 

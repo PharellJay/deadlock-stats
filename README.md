@@ -8,11 +8,11 @@
 
 A free, open source companion app for Deadlock on Windows and Linux.
 
-[![CI](https://github.com/PharellJay/deadlock-stats/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PharellJay/deadlock-stats/actions/workflows/ci.yml)
+[![CI](https://github.com/deadlock-stats/deadlock-stats/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/deadlock-stats/deadlock-stats/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-d9c58c)](LICENSE)
 ![Platforms: Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-d9c58c)
 
-[Download](https://github.com/PharellJay/deadlock-stats/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/PharellJay/deadlock-stats/issues/new) · [Contribute](CONTRIBUTING.md)
+[Download](https://github.com/deadlock-stats/deadlock-stats/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/deadlock-stats/deadlock-stats/issues/new) · [Contribute](CONTRIBUTING.md)
 
 <img src="docs/images/builds.webp" alt="Build explorer: a build for Rat King against six enemy heroes, split into Lane, Mid game, Late game, Counter and If ahead" width="900">
 
@@ -42,7 +42,7 @@ Most pages filter by rank and time range, and show how many matches a number res
 
 ## Install
 
-Download the file for your system from the [releases page](https://github.com/PharellJay/deadlock-stats/releases):
+Download the file for your system from the [releases page](https://github.com/deadlock-stats/deadlock-stats/releases):
 
 | System | File |
 | --- | --- |

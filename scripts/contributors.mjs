@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
-const REPO = "PharellJay/deadlock-stats";
+const REPO = "deadlock-stats/deadlock-stats";
 const teamSource = readFileSync(new URL("../src/lib/team.ts", import.meta.url), "utf8");
 const core = new Set([...teamSource.matchAll(/login: "([^"]+)"/g)].map((m) => m[1].toLowerCase()));
 

@@ -40,7 +40,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDkxMTZCRDE4QkRGOEU2QjAKUldTdzV2aTlHTDBXa1ZwZmczb0twcDlVL2N3ZTVUYi85MUh1aXRGbXRNU1hBclczQU5hVWZsdnIK",
-      "endpoints": ["https://github.com/PharellJay/deadlock-stats/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/deadlock-stats/deadlock-stats/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
   }

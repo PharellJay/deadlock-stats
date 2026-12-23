@@ -4,7 +4,7 @@ Bug reports, ideas and pull requests are welcome. This file covers building, tes
 
 ## Reporting a bug
 
-Open an [issue](https://github.com/PharellJay/deadlock-stats/issues) with what you did, what you expected and what happened, plus your app version (bottom of the sidebar) and operating system.
+Open an [issue](https://github.com/deadlock-stats/deadlock-stats/issues) with what you did, what you expected and what happened, plus your app version (bottom of the sidebar) and operating system.
 
 The app's own log helps most: `logs/deadlock-stats.log` in `%APPDATA%\dev.local.deadlock-companion` on Windows or `~/.config/dev.local.deadlock-companion` on Linux. It can contain match IDs and account IDs, so read it before you attach it to a public issue.
 
