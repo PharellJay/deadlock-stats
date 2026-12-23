@@ -11,6 +11,7 @@
 - **Players straight from the game:** the build loader (v16) reads the account ids and heroes of both teams from the game's own HUD as the match starts, so the player list no longer depends on Valve starting the live broadcast (it failed for about one match in four in our measurement). The broadcast is only asked when something is missing. Player names are compared inside the game to match heroes to accounts, and never logged.
 - **Overlay hotkey in view:** the overlay shows its hotkey in the title bar next to the fold button, folded or not.
 - **Less data over the network:** answers from deadlock-api.com now arrive compressed. The heaviest one, a hero's ability order loaded at every match start, shrinks from about 4 MB to 0.6 MB.
+- **Long frames in the log file:** when Deadlock reports a frame that took far too long, the app notes it with whether the overlay was visible, and sums it up after the match.
 - **A log file with times:** the app writes what it does (for example every attempt to load the player list) with the time to `logs/deadlock-stats.log` in its own folder, so a failure in a match can be looked at afterwards. The build loader's own notes (its version, failed loads) go there too, because Deadlock empties its console.log every time it starts. It never leaves your computer.
 - **Overall, Ranked, Normal or Street Brawl:** the profile filters matches, tiles, form, heroes and teammates by game mode with one click. Overall puts everything together.
 - **Rank points:** under your rank the profile shows the points to the next subrank, about how many wins that is, and how many placement matches and protected losses are left. Eternus has no points; its subranks go by percentile.
@@ -64,6 +65,7 @@
 
 ### Fixed
 
+- **Normal matches shown as Street Brawl or bot matches:** the app guessed the mode from how many players had connected when you did. It now goes by the players in the game's HUD, which needs the build loader; without it the mode stays open until deadlock-api.com has the match, unless the log already counts more than eight players.
 - **The player list from the game is used at once:** while the app waited for Valve's live broadcast (up to 80 seconds), it did not look at the list the build loader had already read. It now takes that list right away and then drops the request for the broadcast. A list that arrives before the app knows the match or your account is kept instead of lost, a rematch with the same players is recognised, and an error of one source no longer stops the next one.
 - **Players whose hero is not known yet** were marked "New on hero", counted as known enemies and used for counter items. They now simply show without a hero until it is known.
 - **Steam in another folder:** Deadlock Stats asks Windows where Steam is installed, so Deadlock is found outside of Program Files too.

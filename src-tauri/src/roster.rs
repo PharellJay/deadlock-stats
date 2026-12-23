@@ -239,9 +239,8 @@ impl RosterService {
     }
 }
 
-/// Complete for the mode known now. While players load in, the log can count few enough
-/// of them to look like Street Brawl (8 players); a roster of 8 is not complete once the
-/// match turns out to have 12.
+/// Complete for the mode known now. While players load in, eight of them look like Street
+/// Brawl; a roster of 8 is not complete once the match turns out to have 12.
 fn is_complete(roster: &Roster, expected_players: usize) -> bool {
     roster.complete && roster.players.len() >= expected_players
 }

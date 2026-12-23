@@ -18,11 +18,11 @@ const MAP_TO_MODE: &[(&str, MatchMode)] = &[
 
 const MAX_PARTY_SIZE: u32 = 6;
 // A Street Brawl lobby holds 8 players, so anything above that is a 6v6 lobby.
-const STREET_BRAWL_MAX_PLAYERS: u32 = 8;
-const STREET_BRAWL_MIN_PLAYERS: u32 = 5;
-// Matchmade dedicated servers always report one bot ("Players: 7 (1 bots)"), so only
-// more than that means the match is actually played against bots.
-const MATCHMADE_SERVER_BOTS: u32 = 1;
+const STREET_BRAWL_PLAYERS: u32 = 8;
+// Dedicated servers report a bot or two of their own ("Players: 7 (1 bots)", two in a party's
+// hideout), so only about a team of them means the match is played against bots.
+const MIN_BOT_TEAM: u32 = 4;
+const TEAM_SIZE: u32 = 6;
 
 // EGameState from client.dll: Invalid, Init, WaitingForPlayersToJoin, HeroSelection,
 // MatchIntro, WaitForMapToLoad, PreGameWait, GameInProgress, PostGame,
@@ -449,22 +449,43 @@ impl LogParser {
     }
 
     fn apply_match_player_count(&mut self, state: &mut GameState, players: u32, bots: u32) {
-        // The count is a snapshot taken when we connect, while others may still be
-        // loading in, so only the highest count seen is meaningful.
+        // The count is a snapshot taken when we connect, while others may still be loading in:
+        // more than 8 players are a 6v6 match, fewer say nothing. Street Brawl only shows in
+        // the HUD, see `apply_hud_count`.
         self.match_peak_players = self.match_peak_players.max(players);
-        let peak = self.match_peak_players;
 
         match state.match_mode {
-            MatchMode::Unknown if bots > MATCHMADE_SERVER_BOTS => {
+            MatchMode::Unknown if bots >= MIN_BOT_TEAM && players <= TEAM_SIZE => {
                 state.match_mode = MatchMode::BotMatch;
             }
-            MatchMode::Unknown | MatchMode::StreetBrawl if peak > STREET_BRAWL_MAX_PLAYERS => {
+            MatchMode::Unknown if self.match_peak_players > STREET_BRAWL_PLAYERS => {
                 state.match_mode = MatchMode::Unranked;
             }
-            MatchMode::Unknown if peak >= STREET_BRAWL_MIN_PLAYERS => {
-                state.match_mode = MatchMode::StreetBrawl;
-            }
             _ => {}
+        }
+    }
+
+    /// The players the build loader mod counts in the game's HUD: `humans` with an account, of
+    /// `total` shown. It follows the match, so it corrects a mode guessed from the log.
+    pub fn apply_hud_count(&mut self, state: &mut GameState, humans: usize, total: usize) {
+        if !state.in_match()
+            || !matches!(
+                state.match_mode,
+                MatchMode::Unknown | MatchMode::Unranked | MatchMode::BotMatch | MatchMode::StreetBrawl
+            )
+        {
+            return;
+        }
+        let (humans, total) = (humans as u32, total as u32);
+        self.match_peak_players = self.match_peak_players.max(total);
+        // Bots have no account; against them at most one team is human.
+        if humans <= TEAM_SIZE {
+            return;
+        }
+        if self.match_peak_players > STREET_BRAWL_PLAYERS {
+            state.match_mode = MatchMode::Unranked;
+        } else if humans == STREET_BRAWL_PLAYERS {
+            state.match_mode = MatchMode::StreetBrawl;
         }
     }
 
@@ -598,14 +619,52 @@ mod tests {
     }
 
     #[test]
-    fn upgrades_early_street_brawl_guess_when_more_players_show_up() {
+    fn an_early_player_count_does_not_name_the_mode() {
         let mut parser = LogParser::new();
         let mut state = GameState::new();
         enter_hideout(&mut parser, &mut state, 1);
         start_online_match(&mut parser, &mut state, 7);
-        assert_eq!(state.match_mode, MatchMode::StreetBrawl);
+        assert_eq!(state.match_mode, MatchMode::Unknown);
+        assert_eq!(state.expected_players(), 12);
+
+        // The server's own bots do not make it a bot match.
+        feed(&mut parser, &mut state, &["[Client] Players: 4 (2 bots) / 31 humans"]);
+        assert_eq!(state.match_mode, MatchMode::Unknown);
 
         feed(&mut parser, &mut state, &["[Client] Players: 12 (0 bots) / 31 humans"]);
+        assert_eq!(state.match_mode, MatchMode::Unranked);
+    }
+
+    #[test]
+    fn the_hud_count_names_the_mode() {
+        let mut parser = LogParser::new();
+        let mut state = GameState::new();
+        // In the hideout the HUD's players say nothing about a match.
+        enter_hideout(&mut parser, &mut state, 1);
+        parser.apply_hud_count(&mut state, 8, 8);
+        assert_eq!(state.match_mode, MatchMode::Unknown);
+
+        start_online_match(&mut parser, &mut state, 5);
+        parser.apply_hud_count(&mut state, 8, 8);
+        assert_eq!(state.match_mode, MatchMode::StreetBrawl);
+        // Only eight of twelve were there yet; a player who leaves later changes nothing.
+        parser.apply_hud_count(&mut state, 12, 12);
+        assert_eq!(state.match_mode, MatchMode::Unranked);
+        parser.apply_hud_count(&mut state, 8, 8);
+        assert_eq!(state.match_mode, MatchMode::Unranked);
+    }
+
+    #[test]
+    fn bot_matches_stay_bot_matches() {
+        let mut parser = LogParser::new();
+        let mut state = GameState::new();
+        start_online_match(&mut parser, &mut state, 1);
+        feed(&mut parser, &mut state, &["[Client] Players: 6 (6 bots) / 31 humans"]);
+        assert_eq!(state.match_mode, MatchMode::BotMatch);
+        parser.apply_hud_count(&mut state, 6, 12);
+        assert_eq!(state.match_mode, MatchMode::BotMatch);
+        // Twelve accounts are twelve people, whatever the log said.
+        parser.apply_hud_count(&mut state, 12, 12);
         assert_eq!(state.match_mode, MatchMode::Unranked);
     }
 

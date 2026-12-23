@@ -3,6 +3,7 @@
 //! in bursts and file notifications on Windows are unreliable for a file another
 //! process holds open.
 
+use super::hitches::{PerfNote, PerfReader};
 use super::parser::LogParser;
 use super::state::{GamePhase, GameState, MatchMode};
 use std::fs::File;
@@ -36,8 +37,12 @@ pub struct LogFollower {
     partial: Vec<u8>,
     /// Lines of the build loader mod ("[DeadlockStats] ..."), waiting for `take_mod_lines`.
     mod_lines: Vec<String>,
+    perf: PerfReader,
+    /// The game's performance notes, waiting for `take_perf_notes`.
+    perf_notes: Vec<PerfNote>,
     /// False until the first poll. What that poll reads was written before Deadlock Stats started,
-    /// so its mod lines are old requests that nobody waits for anymore.
+    /// so its mod lines are old requests that nobody waits for anymore, and its performance
+    /// notes cannot be matched with the overlay.
     started: bool,
 }
 
@@ -49,6 +54,8 @@ impl LogFollower {
             offset: 0,
             partial: Vec::new(),
             mod_lines: Vec::new(),
+            perf: PerfReader::default(),
+            perf_notes: Vec::new(),
             started: false,
         }
     }
@@ -64,12 +71,18 @@ impl LogFollower {
         for line in String::from_utf8_lossy(&buffer).lines() {
             let line = line.trim();
             if line.contains(MOD_TAG) {
+                if let Some(hud) = crate::roster::parse_hud_line(line) {
+                    let before = self.state.match_mode;
+                    self.parser.apply_hud_count(&mut self.state, hud.players.len(), hud.total);
+                    changed |= self.state.match_mode != before;
+                }
                 self.mod_lines.push(line.to_string());
             } else if line.contains(OLD_MOD_TAG) {
                 // A build loader installed before the rename, until it is replaced.
                 self.mod_lines.push(line.replacen(OLD_MOD_TAG, MOD_TAG, 1));
             } else if !line.is_empty() {
                 changed |= self.parser.process_line(line, &mut self.state);
+                self.perf_notes.extend(self.perf.read(line));
             }
         }
         changed
@@ -119,6 +132,7 @@ impl LogFollower {
         self.feed(&bytes);
         if replay {
             self.mod_lines.clear();
+            self.perf_notes.clear();
         }
 
         // The parser only leaves NotRunning on specific lines; fresh output means the
@@ -131,6 +145,10 @@ impl LogFollower {
 
     pub fn take_mod_lines(&mut self) -> Vec<String> {
         std::mem::take(&mut self.mod_lines)
+    }
+
+    pub fn take_perf_notes(&mut self) -> Vec<PerfNote> {
+        std::mem::take(&mut self.perf_notes)
     }
 
     pub fn take_ended(&mut self) -> Option<super::parser::EndedMatchInfo> {
@@ -183,6 +201,7 @@ pub async fn run(
     on_change: impl Fn(&GameState) + Send + 'static,
     on_match_end: impl Fn(EndedMatch) + Send + 'static,
     on_mod_line: impl Fn(&str) + Send + 'static,
+    on_perf_note: impl Fn(PerfNote) + Send + 'static,
 ) {
     let mut follower = LogFollower::new();
     let mut current_path: Option<PathBuf> = None;
@@ -200,7 +219,10 @@ pub async fn run(
         }
 
         if let Some(path) = &current_path {
-            match follower.poll(path) {
+            let polled = follower.poll(path);
+            // Before the state change: a match's last notes still belong to it.
+            follower.take_perf_notes().into_iter().for_each(&on_perf_note);
+            match polled {
                 Ok(true) => {
                     *shared_state.write().await = follower.state.clone();
                     on_change(&follower.state);

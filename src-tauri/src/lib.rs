@@ -476,6 +476,7 @@ pub fn run() {
             let keys = hotkeys::Hotkeys::default();
             let hotkey_status = register_hotkeys(app.handle(), &keys, auto_overlay.clone(), &stored);
             let state_overlay = auto_overlay.clone();
+            let perf_overlay = auto_overlay.clone();
             let autoload = Arc::new(AutoLoad::default());
             autoload.set_auto(stored.auto_load());
             let build_mod = Arc::new(std::sync::Mutex::new(buildmod::status(
@@ -529,6 +530,7 @@ pub fn run() {
                         let _ = team_handle.emit("mod-team", team);
                     }
                 },
+                move |note| perf_overlay.on_perf_note(note),
             ));
 
             let reporter_handle = app.handle().clone();

@@ -21,9 +21,10 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
+use crate::log::hitches::{HitchTally, PerfNote, View};
 use foreground::Front;
 
 const LABEL: &str = "overlay";
@@ -84,6 +85,8 @@ pub struct AutoOverlay {
     position: Arc<Mutex<Option<(f64, f64)>>>,
     /// Counts moves, so only the last one of a drag is saved.
     moves: Arc<AtomicU64>,
+    /// The game's long frames in this match, with and without the overlay.
+    hitches: Mutex<HitchTally>,
 }
 
 impl AutoOverlay {
@@ -164,6 +167,29 @@ impl AutoOverlay {
         matches!(foreground::front(), None | Some(Front::Game))
     }
 
+    /// What the player has on screen; None outside a match.
+    fn view(&self) -> Option<View> {
+        if !self.in_match.load(Ordering::Relaxed) {
+            return None;
+        }
+        Some(match foreground::front() {
+            None | Some(Front::Game) if self.shown.load(Ordering::Relaxed) => View::WithOverlay,
+            None | Some(Front::Game) => View::WithoutOverlay,
+            Some(_) => View::OtherWindow,
+        })
+    }
+
+    /// Keeps the game's performance notes in the log file, with what was on screen.
+    pub fn on_perf_note(&self, note: PerfNote) {
+        match note {
+            PerfNote::Hitch { ms, part, part_ms } => {
+                let line = self.hitches.lock().unwrap_or_else(|e| e.into_inner()).add_hitch(ms, &part, part_ms, self.view());
+                crate::log_line(format_args!("[game] {line}"));
+            }
+            PerfNote::Fps(fps) => crate::log_line(format_args!("[game] FPS {fps}")),
+        }
+    }
+
     fn apply(&self, app: &AppHandle) {
         let _gate = self.gate.lock().unwrap_or_else(|e| e.into_inner());
         let show = self.should_show();
@@ -203,6 +229,12 @@ impl AutoOverlay {
             crate::log_line(format_args!("[overlay] off after the match"));
             self.apply(app);
         }
+        if !in_match
+            && was_in_match
+            && let Some(summary) = self.hitches.lock().unwrap_or_else(|e| e.into_inner()).finish()
+        {
+            crate::log_line(format_args!("[game] {summary}"));
+        }
     }
 
     /// The fold hotkey: folds a visible overlay in or out; opens it when it is closed.
@@ -218,8 +250,14 @@ impl AutoOverlay {
 
     /// Runs for the whole session: during a match, follows the window in front.
     pub async fn follow(self: Arc<Self>, app: AppHandle) {
+        let mut last = Instant::now();
         loop {
             tokio::time::sleep(FOLLOW_EVERY).await;
+            let elapsed = last.elapsed();
+            last = Instant::now();
+            if let Some(view) = self.view() {
+                self.hitches.lock().unwrap_or_else(|e| e.into_inner()).add_time(view, elapsed);
+            }
             if self.open.load(Ordering::Relaxed) && app.get_webview_window(LABEL).is_none() {
                 // Closed with its own button: not wanted again until the next match.
                 self.open.store(false, Ordering::Relaxed);
