@@ -4,9 +4,10 @@
 
 # Deadlock Stats
 
-**Know who you are up against, and what to buy against them.**
+**Get better at Deadlock. No ads, no account, no tracking.**
 
-A free, open source companion app for Deadlock on Windows and Linux.
+See who you are up against, get a build made for this match, and find out what to work on next.<br>
+A free, open source companion app for Windows and Linux.
 
 [![CI](https://github.com/deadlock-stats/deadlock-stats/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/deadlock-stats/deadlock-stats/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-d9c58c)](LICENSE)
