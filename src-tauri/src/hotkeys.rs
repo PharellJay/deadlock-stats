@@ -217,7 +217,7 @@ mod imp {
 
     /// Global hotkeys are Windows only for now.
     #[derive(Default)]
-    pub struct Hotkeys;
+    pub struct Hotkeys {}
 
     impl Hotkeys {
         pub fn set(&self, bindings: &[(u32, String)], _on_press: impl Fn(u32) + Send + 'static) -> Vec<HotkeyStatus> {
