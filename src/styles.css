@@ -221,6 +221,18 @@ main > * + .note { margin-top: 16px; }
 .search .icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
 .search .input { flex: 1; padding-left: 34px; }
 .select.tiny { height: 28px; padding: 0 8px; font-size: var(--fs-sm); }
+/* The list is drawn in the page: as a window of its own it stays invisible on Windows (see lib/tooltip.ts). */
+@supports (appearance: base-select) {
+  .select, .select::picker(select) { appearance: base-select; }
+  .select { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 116px; white-space: nowrap; }
+  .select::picker-icon { content: ""; width: 7px; height: 7px; margin: -4px 2px 0 0; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .select::picker(select) { margin-top: 4px; padding: 4px; max-height: 352px; overflow-y: auto; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); box-shadow: var(--shadow); color: var(--text); }
+  .select option { min-height: 28px; padding: 0 9px; border-radius: var(--r-sm); }
+  .select option::checkmark { display: none; }
+  .select option:hover, .select option:focus-visible { background: var(--panel-3); outline: none; }
+  .select option:checked { background: var(--gold-soft); color: var(--gold); }
+}
+.tooltip { position: fixed; inset: auto; margin: 0; max-width: min(320px, calc(100vw - 12px)); padding: 6px 9px; background: var(--panel-3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: var(--shadow); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; white-space: pre-line; pointer-events: none; }
 .field { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); }
 .filters { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .hotkey-row { display: flex; gap: 10px; align-items: center; }

@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ApiCallError } from "./lib/api";
+import { installTooltips } from "./lib/tooltip";
 import "./styles.css";
 
 const queryClient = new QueryClient({
@@ -20,6 +21,8 @@ const queryClient = new QueryClient({
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
+
+installTooltips();
 
 createRoot(root).render(
   <StrictMode>
