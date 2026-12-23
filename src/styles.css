@@ -283,6 +283,39 @@ tr.clickable { cursor: pointer; }
 .lane-heroes { display: inline-flex; gap: 2px; }
 .lane-outcome { text-align: center; font-size: var(--fs-sm); font-weight: 600; line-height: 1.25; white-space: nowrap; }
 .lane-outcome .num { display: block; }
+/* Map replay: the map, what happened beside it, the controls below both. */
+.replay { display: grid; grid-template-columns: minmax(0, 460px) minmax(230px, 1fr); gap: 12px 20px; }
+.replay-map { position: relative; aspect-ratio: 1; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); overflow: hidden; }
+/* The game draws its minimap nearly black. */
+.replay-map img { width: 100%; height: 100%; filter: brightness(4.5); }
+.replay-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The list takes the map's height and scrolls inside it. */
+.replay-side { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; contain: size; }
+.replay-score { display: flex; align-items: center; gap: 10px; max-width: 100%; }
+.replay-score strong { font-size: var(--fs-lg); white-space: nowrap; }
+.replay-team { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replay-team::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--amber); }
+.replay-team.t1::before { background: var(--sapphire); }
+.replay-side .tabs { max-width: 100%; }
+.replay-player { display: inline-block; max-width: 90px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.replay-events { position: relative; flex: 1; align-self: stretch; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.replay-event { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); cursor: pointer; }
+.replay-event:hover { background: var(--panel-2); }
+.replay-event:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.replay-event.now { background: var(--panel-3); }
+.replay-event > :first-child { width: 38px; flex: none; }
+.replay-event > :last-child:not(:first-child) { margin-left: auto; }
+.replay-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+@media (max-width: 1100px) { .replay-side .tab { padding: 4px 7px; } .replay-player { max-width: 52px; } }
+.replay-hint { grid-column: 1 / -1; margin: 0; }
+.replay-play { width: 40px; padding: 0; }
+.replay-clock { min-width: 88px; white-space: nowrap; }
+.replay-seek { flex: 1; min-width: 0; }
+.replay-seek input { display: block; width: 100%; margin: 0; }
+/* Half the slider's thumb on each side, so a mark stands where the thumb will. */
+.replay-marks { display: block; width: calc(100% - 16px); height: 12px; margin: 0 8px; }
+.replay-marks line { stroke: var(--amber); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.replay-marks .t1 { stroke: var(--sapphire); }
 .player-focus { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .player-focus-head { display: flex; align-items: center; gap: 8px; }
 .player-focus-head h3 { margin: 0; font-size: var(--fs-lg); }

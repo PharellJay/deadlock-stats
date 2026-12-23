@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ApiCallError, apiGet, call, matchMetadataSchema, query, type Hero, type Item, type RecommendedBuildRecord } from "../lib/api";
 import { useGameState, useSteamProfiles } from "../lib/live";
 import { shopItemIndex, useItems } from "../lib/assets";
@@ -21,11 +21,12 @@ import {
   type LeadPoint,
   type Purchase,
 } from "../lib/matchDetail";
+import { MapReplay } from "./MapReplay";
 import { AbilityIcon, ErrorNote, HeroIcon, Icon, ItemIcon, Panel, Skeleton } from "./ui";
 
 /**
- * One match: the souls lead over time, how each lane went, one player's numbers, purchases and
- * deaths, and the scoreboard. Everything comes from a single metadata request.
+ * One match: the souls lead over time, how each lane went, the replay on the map, one player's
+ * numbers, purchases and deaths, and the scoreboard. Everything comes from a single metadata request.
  */
 export function MatchDetail({
   matchId,
@@ -53,7 +54,7 @@ export function MatchDetail({
     queryKey: ["recommended-build", matchId],
     queryFn: () => call<RecommendedBuildRecord | null>("recommended_build", { matchId }),
   });
-  const players = meta.data?.match_info.players ?? [];
+  const players = useMemo(() => meta.data?.match_info.players ?? [], [meta.data]);
   const names = useSteamProfiles(players.map((p) => p.account_id));
   const nameOf = new Map((names.data ?? []).map((p) => [p.account_id, p.personaname ?? null]));
   const info = meta.data?.match_info;
@@ -65,7 +66,8 @@ export function MatchDetail({
   // Everything is told from the side of the player whose profile this is.
   const homeTeam = players.find((p) => p.account_id === highlight)?.team === 1 ? 1 : 0;
   const isMe = useGameState()?.localAccountId === highlight;
-  const teamTitle = (team: number) => (team !== homeTeam ? "Enemy team" : isMe ? "Your team" : `${nameOf.get(highlight) ?? "This player"}'s team`);
+  const homeTitle = isMe ? "Your team" : `${nameOf.get(highlight) ?? "This player"}'s team`;
+  const teamTitle = useCallback((team: number) => (team === homeTeam ? homeTitle : "Enemy team"), [homeTeam, homeTitle]);
   const homeLead = useMemo(() => (homeTeam === 0 ? lead : lead.map((p) => ({ ...p, lead: -p.lead }))), [lead, homeTeam]);
   const label = (p: DetailPlayer) => nameOf.get(p.account_id) ?? heroById.get(p.hero_id)?.name ?? `Account ${p.account_id}`;
 
@@ -164,6 +166,19 @@ export function MatchDetail({
                 </section>
               )}
             </div>
+          )}
+
+          {info && (
+            <MapReplay
+              key={matchId}
+              match={info}
+              players={players}
+              heroById={heroById}
+              homeTeam={homeTeam}
+              teamTitle={teamTitle}
+              focusSlot={focus?.player_slot}
+              focusName={focus ? label(focus) : "Player"}
+            />
           )}
 
           {focus && info && (

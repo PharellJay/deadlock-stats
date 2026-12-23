@@ -1,14 +1,14 @@
 //! A finished match never changes, so its metadata (`/v1/matches/{id}/metadata`) is kept on disk
 //! in Deadlock Stats' own folder and asked for only once. Only the parts the app shows are kept: the
-//! full answer is about 1.5 MB, the kept part about a quarter of that. The newest `KEEP` matches
+//! full answer is about 1.5 MB, the kept part about a third of that. The newest `KEEP` matches
 //! stay; older files are deleted.
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
 const KEEP: usize = 60;
 
-const MATCH_FIELDS: &[&str] = &["match_id", "start_time", "duration_s", "winning_team", "game_mode", "match_mode", "damage_matrix"];
+const MATCH_FIELDS: &[&str] = &["match_id", "start_time", "duration_s", "winning_team", "game_mode", "match_mode", "damage_matrix", "objectives", "mid_boss"];
 const PLAYER_FIELDS: &[&str] = &[
     "account_id",
     "hero_id",
@@ -28,6 +28,11 @@ const PLAYER_FIELDS: &[&str] = &[
 ];
 const SNAPSHOT_FIELDS: &[&str] = &["time_stamp_s", "net_worth", "player_damage", "player_damage_taken", "player_healing", "shots_hit", "shots_missed"];
 
+/// Half the side of the square the minimap shows, in game units (`radius` of `/v1/assets/map`).
+const MAP_RADIUS: f64 = 10752.0;
+/// Positions are kept as steps from 0 to this along the map's side, about 21 game units each.
+const MAP_STEPS: f64 = 1023.0;
+
 /// The match id of a `/v1/matches/{id}/metadata` path (any query), else None.
 pub fn match_id_of(path: &str) -> Option<u64> {
     let path = path.split('?').next()?;
@@ -37,6 +42,40 @@ pub fn match_id_of(path: &str) -> Option<u64> {
 
 fn pick(object: &Map<String, Value>, fields: &[&str]) -> Map<String, Value> {
     fields.iter().filter_map(|f| object.get(*f).map(|v| ((*f).to_string(), v.clone()))).collect()
+}
+
+/// `match_paths` for the map replay: one point per second and player on the minimap's square,
+/// x to the right and y down, -1 where the player is dead (the API gives the corner 0,0 then).
+/// Null when the match has no usable positions.
+fn replay(info: &Map<String, Value>) -> Value {
+    let number = |object: &Value, key: &str| object.get(key).and_then(Value::as_f64);
+    let Some(paths) = info.get("match_paths").filter(|p| number(p, "interval_s") == Some(1.0)) else {
+        return Value::Null;
+    };
+    let axis = |path: &Value, name: &str, side: f64| -> Option<Vec<i64>> {
+        let (min, max) = (number(path, &format!("{name}_min"))?, number(path, &format!("{name}_max"))?);
+        let resolution = number(paths, &format!("{name}_resolution")).filter(|r| *r > 0.0)?;
+        let step = |raw: f64| {
+            let at = side * (min + (max - min) * raw / resolution);
+            (((at + MAP_RADIUS) / (2.0 * MAP_RADIUS)).clamp(0.0, 1.0) * MAP_STEPS).round() as i64
+        };
+        path.get(format!("{name}_pos"))?.as_array()?.iter().map(|raw| raw.as_f64().map(step)).collect()
+    };
+    let track = |path: &Value| -> Option<Value> {
+        let (mut x, mut y) = (axis(path, "x", 1.0)?, axis(path, "y", -1.0)?);
+        let raw = |key: &str| path.get(key).and_then(Value::as_array);
+        for (i, (rx, ry)) in raw("x_pos")?.iter().zip(raw("y_pos")?).enumerate() {
+            if rx.as_f64() == Some(0.0) && ry.as_f64() == Some(0.0) {
+                (x[i], y[i]) = (-1, -1);
+            }
+        }
+        Some(json!({ "player_slot": path.get("player_slot")?.as_i64()?, "x": x, "y": y }))
+    };
+    let players: Vec<Value> = paths.get("paths").and_then(Value::as_array).into_iter().flatten().filter_map(track).collect();
+    if players.is_empty() {
+        return Value::Null;
+    }
+    json!({ "radius": MAP_RADIUS, "steps": MAP_STEPS, "players": players })
 }
 
 /// The metadata with only the fields the app reads.
@@ -63,6 +102,7 @@ pub fn trim(body: &Value) -> Value {
         })
         .unwrap_or_default();
     kept.insert("players".into(), Value::Array(players));
+    kept.insert("replay".into(), replay(info));
     let mut out = Map::new();
     out.insert("match_info".into(), Value::Object(kept));
     Value::Object(out)
@@ -72,9 +112,11 @@ fn file(dir: &Path, id: u64) -> PathBuf {
     dir.join(format!("{id}.json"))
 }
 
+/// None also for a file from before the map replay, so its match is asked for once more.
 pub fn load(dir: &Path, id: u64) -> Option<Value> {
     let bytes = std::fs::read(file(dir, id)).ok()?;
-    serde_json::from_slice(&bytes).ok()
+    let body: Value = serde_json::from_slice(&bytes).ok()?;
+    body.pointer("/match_info/replay").is_some().then_some(body)
 }
 
 /// Writes the trimmed metadata and deletes the oldest files beyond `KEEP`.
@@ -105,7 +147,6 @@ pub fn store(dir: &Path, id: u64, trimmed: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn match_ids() {
@@ -118,12 +159,13 @@ mod tests {
     #[test]
     fn keeps_only_what_the_app_reads() {
         let body = json!({"match_info": {
-            "match_id": 1, "duration_s": 1800, "match_paths": [1, 2, 3], "damage_matrix": {"x": 1},
+            "match_id": 1, "duration_s": 1800, "match_paths": {"interval_s": 2}, "damage_matrix": {"x": 1},
             "players": [{"account_id": 5, "pings": [1], "stats": [{"time_stamp_s": 180, "net_worth": 900, "gold_player": 4}]}]
         }});
         let trimmed = trim(&body);
         let info = &trimmed["match_info"];
         assert!(info.get("match_paths").is_none());
+        assert!(info["replay"].is_null());
         assert_eq!(info["damage_matrix"]["x"], 1);
         assert_eq!(info["players"][0]["account_id"], 5);
         assert!(info["players"][0].get("pings").is_none());
@@ -131,14 +173,28 @@ mod tests {
     }
 
     #[test]
+    fn positions_on_the_minimap() {
+        let body = json!({"match_info": {"players": [], "match_paths": {
+            "interval_s": 1, "x_resolution": 100, "y_resolution": 100,
+            "paths": [{"player_slot": 4, "x_min": -10752.0, "x_max": 10752.0, "y_min": -10752.0, "y_max": 0.0,
+                "x_pos": [50, 100, 0, 0], "y_pos": [100, 0, 0, 100], "health": [100, 100, 0, 100]}]
+        }}});
+        // World y points up, the picture's down; 0,0 is a dead player, not the corner.
+        let expected = json!({"player_slot": 4, "x": [512, 1023, -1, 0], "y": [512, 1023, -1, 512]});
+        assert_eq!(trim(&body)["match_info"]["replay"]["players"][0], expected);
+    }
+
+    #[test]
     fn stores_and_prunes() {
         let dir = std::env::temp_dir().join(format!("statlock-matchcache-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for id in 0..(KEEP as u64 + 3) {
-            store(&dir, id, &json!({"match_info": {"match_id": id}}));
+            store(&dir, id, &json!({"match_info": {"match_id": id, "replay": null}}));
         }
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), KEEP);
         store(&dir, 7, &json!({"match_info": {"match_id": 7}}));
+        assert!(load(&dir, 7).is_none(), "stored before the map replay");
+        store(&dir, 7, &json!({"match_info": {"match_id": 7, "replay": null}}));
         assert_eq!(load(&dir, 7).unwrap()["match_info"]["match_id"], 7);
         let _ = std::fs::remove_dir_all(&dir);
     }

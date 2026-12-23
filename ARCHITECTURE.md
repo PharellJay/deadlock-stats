@@ -31,7 +31,7 @@ Alle HTTP-Anfragen laufen über Rust (`api.rs`; `github.rs` für die öffentlich
 | `src-tauri/src/log/watcher.rs` | Liest angehängte Bytes, puffert halbe Zeilen und erkennt einen neu geschriebenen Log (Spielstart) daran, dass die Datei kleiner wird. |
 | `src-tauri/src/api.rs` | GET nur auf `/v1/…`, Cache im Speicher je Pfad, höchstens 4 ungecachte Anfragen gleichzeitig, bei 429/503/504 Sperre bis `Retry-After`. Optionaler Key aus `DEADLOCK_API_KEY` als Header `X-API-KEY`. |
 | `src-tauri/src/logfile.rs` | Eigene Logdatei `logs/deadlock-stats.log` im Konfigurationsordner der App: jede Zeile von `log_line` mit UTC-Zeit, damit sich ein Fehler im echten Match (etwa eine leere Spielerliste) hinterher nachlesen lässt. Bleibt auf dem Rechner; über 5 MB wird sie beim Start zu `.old.log`. |
-| `src-tauri/src/matchcache.rs` | Metadaten fertiger Matches (`/v1/matches/{id}/metadata`) ändern sich nie: `api.rs` legt sie gekürzt (nur die Felder, die die App liest, etwa ein Viertel von 1,5 MB) unter `<config>/matches/<id>.json` ab und liest sie von dort, statt erneut zu fragen. Die neuesten 60 bleiben. |
+| `src-tauri/src/matchcache.rs` | Metadaten fertiger Matches (`/v1/matches/{id}/metadata`) ändern sich nie: `api.rs` legt sie gekürzt (nur die Felder, die die App liest, etwa ein Drittel von 1,5 MB) unter `<config>/matches/<id>.json` ab und liest sie von dort, statt erneut zu fragen. Die neuesten 60 bleiben. Aus `match_paths` wird `replay`: je Spieler ein Punkt pro Sekunde in 1024 Stufen auf dem Quadrat der Minimap, -1 während er tot ist (rund 200 KB je Match). Dateien ohne `replay` werden neu geholt. `src/lib/replay.ts` richtet die Spuren aus: Manche Spieler haben bis zu zwei Minuten zu viele Punkte, dann dienen die Tode (Uhrzeit bekannt, in der Spur eine Lücke) als Fixpunkte. |
 | `src-tauri/src/gameinfo.rs` | Prüft, ob `game/citadel/gameinfo.gi` die Zeile `Game citadel/addons` in `SearchPaths` hat, und fügt sie auf Klick ein (siehe „Build ins Spiel bringen“, Punkt 5). |
 | `src-tauri/src/roster.rs` | Mitspielerliste eines Matches (siehe unten). Ein Hintergrund-Task folgt dem Spielstatus, versucht es bei unvollständiger Liste bis zu 15-mal (15–60 s Abstand), liest auch während einer laufenden Anfrage jede Sekunde die HUD-Zeile des Mods und schickt das Ergebnis an alle Fenster. |
 | `src-tauri/src/buildlog.rs` | Der im Match empfohlene Build (Item-IDs je Abschnitt, Gegner, ob ihn der Build-Lader ins Spiel gebracht hat) in `recommended_builds.json`, die letzten 100 Matches. `offer_live_build` legt ihn an, auch ohne Mod; „done ok“ vom Mod markiert ihn als geladen, danach ersetzt ihn nur ein erneut geladener. `followedBuild.ts` vergleicht ihn in den Match-Details mit den Käufen; Teile eines Items zählen als gekauft, weil ein direkt gekauftes Upgrade keinen Eintrag für sie hinterlässt. |
@@ -54,6 +54,7 @@ Geprüft gegen `https://api.deadlock-api.com/openapi.json` (Stand 15.12.2026).
 | Endpunkt | Wofür | Limit laut Doku | Cache in der App |
 |---|---|---|---|
 | `/v1/assets/heroes`, `/items`, `/ranks` | Namen, Bilder, Ränge | – | 24 h |
+| `/v1/assets/map` | Minimap und Plätze der Objectives für das Map-Replay | – | 24 h |
 | `/v1/analytics/hero-stats` | Tierliste | ClickHouse-Budget (geteilt) | 1 h (Server cacht auch 1 h) |
 | `/v1/analytics/item-stats?hero_id=&min_bought_at_s=&max_bought_at_s=` | Items je Spielphase (3 Anfragen je Held) | ClickHouse-Budget | 1 h |
 | `/v1/analytics/item-stats` und `…?bucket=hero` | Seite Meta › Items: alle Items über alle Helden, und eine Anfrage mit allen Items je Held für die Detailspalte (`include_item_ids` filtert nur Matches, nicht die Antwort) | ClickHouse-Budget | 1 h |
@@ -63,7 +64,7 @@ Geprüft gegen `https://api.deadlock-api.com/openapi.json` (Stand 15.12.2026).
 | `/v1/analytics/ability-order-tree?hero_id=&min_matches=100` | Skill-Reihenfolge: Punkt für Punkt die häufigste Wahl; eine seltenere nur mit mindestens 30 % der Spiele und klar höherer Wilson-Untergrenze an derselben Stelle | ClickHouse-Budget | 1 h |
 | `/v1/analytics/item-stats?hero_id=&bucket=imbued_ability` | Auf welche Fähigkeit Imbue-Items wie Quicksilver Reload gelegt werden (häufigstes Ziel, kommt auch in den kopierten Build) | ClickHouse-Budget | 1 h |
 | `/v1/players/{id}/mate-stats`, `/enemy-stats` | „X× mit dir / gegen dich“, häufigste Mitspieler | ClickHouse-Budget | 10 min |
-| `/v1/matches/{id}/metadata?disable_steam=true` | Scoreboard eines Matches | – | 10 min |
+| `/v1/matches/{id}/metadata?disable_steam=true` | Details und Map-Replay eines Matches | – | 10 min |
 | `/v1/matches/metadata?match_ids=` | Eigene Matches melden (unbekannte landen in der Warteschlange) und frische Ergebnisse vor der Historie | ClickHouse-Budget (2,7×) | 10 min |
 | `/v1/players/{id}/match-history?force_refetch=true` | „Refresh“ im Profil, höchstens 1× pro Stunde, sonst normal neu geladen | **1/h pro IP, 10/h global** | ersetzt den Historien-Cache |
 | `/v1/players/steam?account_ids=&refresh=true` | „Refresh“ im Profil: Steam-Name und Avatar neu von Steam, höchstens alle 5 min | **3/min, 15/h pro IP** | ersetzt den Profil-Cache |

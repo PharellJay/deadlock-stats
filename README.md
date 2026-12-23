@@ -27,7 +27,7 @@ A free, open source companion app for Deadlock on Windows and Linux.
 - **A build for this match:** items for lane, mid game and late game, counters against the enemy team, and the skill order.
 - **Straight into the game:** copy the build and paste it in the shop, or let the optional build loader load it for you.
 - **Overlay:** both teams and your build on top of the game. It opens when a match starts and hides when you leave Deadlock.
-- **Profiles:** rank progress, form, match history, heroes, teammates, and how you compare with players of your rank.
+- **Profiles:** rank progress, form, match history with a map replay of each regular match, heroes, teammates, and how you compare with players of your rank.
 - **Builds:** explore any hero against any team, or browse the published builds that win most, also from high ranks only.
 - **Meta:** tier lists for heroes and items, plus a matchup finder that ranks every hero against the enemy team you pick.
 

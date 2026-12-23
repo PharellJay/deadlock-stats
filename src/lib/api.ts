@@ -80,6 +80,14 @@ export const heroSchema = z.object({
 });
 export type Hero = z.infer<typeof heroSchema>;
 
+/** `GET /v1/assets/map`: the minimap picture and where the objectives stand on it. */
+export const mapSchema = z
+  .object({
+    images: z.object({ minimap: z.string() }).loose(),
+    objective_positions: z.record(z.string(), z.object({ left_relative: num, top_relative: num }).loose()),
+  })
+  .loose();
+
 export const itemSchema = z
   .object({
     id: num,
@@ -215,7 +223,21 @@ const metaSnapshotSchema = z
     shots_missed: optNum,
   })
   .loose();
-const metaDeathSchema = z.object({ game_time_s: num, killer_player_slot: optNum, time_to_kill_s: optNum }).loose();
+const metaDeathSchema = z
+  .object({
+    game_time_s: num,
+    killer_player_slot: optNum,
+    time_to_kill_s: optNum,
+    death_duration_s: optNum,
+    death_pos: z.object({ x: num, y: num }).loose().nullish(),
+  })
+  .loose();
+/** Positions for the map replay, made compact by `matchcache.rs`. */
+const replaySchema = z.object({
+  radius: num,
+  steps: num,
+  players: z.array(z.object({ player_slot: num, x: z.array(num), y: z.array(num) })),
+});
 export const matchMetadataSchema = z
   .object({
     match_info: z
@@ -224,6 +246,10 @@ export const matchMetadataSchema = z
         start_time: num,
         duration_s: num,
         winning_team: num,
+        game_mode: optNum,
+        replay: replaySchema.nullish(),
+        objectives: z.array(z.object({ team: num, team_objective_id: num, destroyed_time_s: optNum }).loose()).nullish(),
+        mid_boss: z.array(z.object({ team_killed: optNum, destroyed_time_s: num }).loose()).nullish(),
         /** Who dealt how much damage to whom, by source; read by `damageBySource`. */
         damage_matrix: z.custom<DamageMatrix>((v) => v == null || typeof v === "object").nullish(),
         players: z.array(

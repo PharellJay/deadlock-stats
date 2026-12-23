@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
-import { apiGet, heroSchema, itemSchema, rankSchema, type Hero, type Item, type Rank } from "./api";
+import { apiGet, heroSchema, itemSchema, mapSchema, rankSchema, type Hero, type Item, type Rank } from "./api";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -32,6 +32,14 @@ export function useRanks() {
   return useQuery({
     queryKey: ["assets", "ranks"],
     queryFn: () => apiGet("/v1/assets/ranks", z.array(rankSchema)),
+    staleTime: DAY,
+  });
+}
+
+export function useMap() {
+  return useQuery({
+    queryKey: ["assets", "map"],
+    queryFn: () => apiGet("/v1/assets/map", mapSchema),
     staleTime: DAY,
   });
 }

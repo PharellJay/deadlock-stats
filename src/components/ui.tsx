@@ -96,6 +96,8 @@ const ICONS = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   overlay: "M3 5h18v14H3zM13 11h6v6h-6z",
+  play: "M8 5v14l11-7z",
+  pause: "M9 5v14M15 5v14",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4",
   refresh: "M20 11a8 8 0 0 0-14.7-4.3L4 8M4 4v4h4M4 13a8 8 0 0 0 14.7 4.3L20 16M20 20v-4h-4",
   close: "M6 6l12 12M18 6L6 18",

@@ -303,7 +303,7 @@ The palette is a warm charcoal ledger lit by one pale gold. A small set of seman
 
 **The Too Close To Call Rule.** A win rate within 1 point of 50% and a delta within half a point stay Cream. Where another number already carries the decision (build item rows, the enemy ledger, tier board stats, Meta matchup lists, the "Expected" column in Matchups), the win rate is never coloured at all.
 
-**The Team Colours Stay Home Rule.** Amber Hand and Sapphire Flame appear only in team heads and on the two sides of the souls lead chart. They are never used for an accent, a tier or a state.
+**The Team Colours Stay Home Rule.** Amber Hand and Sapphire Flame appear only in team heads, on the two sides of the souls lead chart and in the map replay (rings, trails, objectives, marks), where the team's name stands beside the map with its dot. They are never used for an accent, a tier or a state.
 
 ## Typography
 
