@@ -64,7 +64,7 @@ const ring = (share: number) => path(AXES.map((_, i) => corner(i, share)));
 const shape = (s: Strengths) => AXES.flatMap((a, i) => (s[a.id] ? [corner(i, s[a.id]!.score / 100)] : []));
 
 /** `results`: `now` are the wins and `before` the losses. Without `onPick` it is a picture only. */
-function Radar({ now, before, results, active, onPick }: { now: Strengths; before: Strengths | null; results?: boolean; active?: AxisId; onPick?: (id: AxisId) => void }) {
+export function Radar({ now, before, results, active, onPick }: { now: Strengths; before: Strengths | null; results?: boolean; active?: AxisId; onPick?: (id: AxisId) => void }) {
   const summary = AXES.map(
     (a) => `${a.label} ${now[a.id]?.score ?? "unknown"}${before?.[a.id] ? `, ${results ? "in losses" : "before"} ${before[a.id]!.score}` : ""}`,
   ).join("; ");

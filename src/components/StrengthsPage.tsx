@@ -4,6 +4,7 @@ import { MIN_SCORED } from "../lib/strengths";
 import type { ReadingsState } from "../lib/strengthsData";
 import { HeroStrengths } from "./HeroStrengths";
 import { PhaseTable } from "./PhaseTable";
+import { RankGaps } from "./RankGaps";
 import { SoulsCurve } from "./SoulsCurve";
 import { RankSelect, StrengthsPanel, SUMMARY_MATCHES, WindowTabs, type WindowSize } from "./StrengthsPanel";
 import { StrengthsSummary } from "./StrengthsSummary";
@@ -51,16 +52,18 @@ type Props = {
   state: ReadingsState;
   own: ReadingsState;
   ownTier: number | null;
+  /** The matches against the next rank up; in the top rank against that one. */
+  next: ReadingsState;
+  nextTier: number | null;
   size: WindowSize;
   onSize: (n: WindowSize) => void;
   tier: number | null;
   onTier: (tier: number | null) => void;
   rankReady: boolean;
   ranks: Rank[] | undefined;
-  onDeaths: () => void;
 };
 
-export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier, size, onSize, tier, onTier, rankReady, ranks, onDeaths }: Props) {
+export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier, next, nextTier, size, onSize, tier, onTier, rankReady, ranks }: Props) {
   const rankName = rankNameOf(ranks, tier);
   const summary = tab === "summary";
   return (
@@ -82,7 +85,10 @@ export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier
       </div>
       {notReady(summary ? own : state, mode) ??
         (summary ? (
-          <StrengthsSummary readings={own.readings.slice(0, SUMMARY_MATCHES)} rankName={rankNameOf(ranks, ownTier)} onDeaths={onDeaths} />
+          <div className="summary">
+            <StrengthsSummary readings={own.readings.slice(0, SUMMARY_MATCHES)} rankName={rankNameOf(ranks, ownTier)} />
+            {nextTier != null && <RankGaps state={next} title={nextTier === ownTier ? "To the rank's average" : "Next rank"} rankName={rankNameOf(ranks, nextTier)} />}
+          </div>
         ) : tab === "compare" ? (
           <StrengthsPanel state={state} size={size} onSize={onSize} rankName={rankName} />
         ) : (

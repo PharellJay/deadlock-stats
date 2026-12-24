@@ -313,12 +313,20 @@ function scoredNumbers(readings: MatchReadings[]): NumberScore[] {
 
 /**
  * How far a player is from another rank, number by number: `readings` are their matches read against
- * that rank. The biggest gap comes first; `reached` counts the numbers at or above its middle.
+ * that rank. A gap lies below the rank's middle and behind its average, the biggest comes first;
+ * `reached` counts all others.
  */
 export function rankGaps(readings: MatchReadings[]): { gaps: NumberScore[]; reached: number; total: number } {
   const all = scoredNumbers(readings);
-  const gaps = all.filter((g) => g.average < 50).sort((a, b) => a.average - b.average);
+  const behind = (g: NumberScore) => (NUMBERS[g.id].lowerIsBetter ? g.value > g.usual : g.value < g.usual);
+  const gaps = all.filter((g) => g.average < 50 && behind(g)).sort((a, b) => a.average - b.average);
   return { gaps, reached: all.length - gaps.length, total: all.length };
+}
+
+/** The filled part of a gap's bar, 0..1. Where less is better the bar runs past the usual instead of falling short of it. */
+export function gapShare(value: number, usual: number): number {
+  const top = Math.max(value, usual);
+  return top > 0 ? Math.max(0, Math.min(value, usual)) / top : 1;
 }
 
 export type Trend = "up" | "down" | "same";

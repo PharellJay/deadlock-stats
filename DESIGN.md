@@ -420,6 +420,7 @@ Explanations live in `<details class="why">` instead of paragraphs: "How to read
 - **Death map:** The minimap with a half-transparent Loss Red dot per death, so clusters read darker. Only the death under the pointer is Lamplight Gold, with a small tooltip.
 - **Recording moments:** One colour each on the timeline and in the list: Lamplight Gold for your own marks, Win Green for kills, Loss Red for deaths, Ash for assists, Cream (square dot) for objectives. The list always names the moment, so colour is never alone.
 - **Score line:** One number as a 12px dot on a 6px track from weak to strong, with a Dust tick at the middle of the rank and the score in Big Shoulders at the end. Win Green from 70, Loss Red up to 30, Cream between. Strengths stand left, weaknesses right, under the words "Good at" and "Work on".
+- **Gap bar:** A 10px bar per number on the way to the next rank. Lamplight Gold is the player, Loss Red what is missing, or too much where less is better. The whole bar is the larger of the two values; both stand above it as "you / usual".
 - **Score cell:** The same score in a table, always with its word: Strong, Average or Weak.
 - **Souls curve:** The player is a Lamplight Gold line with dots, the rank a dashed Dust line. The difference stands below each minute in Win Green or Loss Red with its sign.
 - **Player grade:** One letter in 40px Big Shoulders in the tier colour, with "vs" and the rank below it in Dust. It stands left of the rank in the profile header and opens Strengths.

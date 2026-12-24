@@ -1,7 +1,7 @@
 // Run with: pnpm test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atAGlance, AXES, gradeOf, matchReview, NUMBERS, normalShare, numberSummary, overallGrade, percentileIn, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
+import { atAGlance, AXES, gapShare, gradeOf, matchReview, NUMBERS, normalShare, numberSummary, overallGrade, percentileIn, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
 
 const spread = (p1, p50, p99) => {
   const at = (p) => (p <= 50 ? p1 + ((p50 - p1) * (p - 1)) / 49 : p50 + ((p99 - p50) * (p - 50)) / 49);
@@ -138,8 +138,16 @@ test("the gaps to a rank list what lies below its middle, the biggest first", ()
   const { gaps, reached, total } = rankGaps(readings);
   assert.deepEqual(gaps.map((g) => g.id).slice(0, 2), ["accuracy", "deaths"]);
   assert.ok(gaps.every((g) => g.average < 50 && g.id !== "takedowns"));
+  assert.ok(gaps.every((g) => (NUMBERS[g.id].lowerIsBetter ? g.value > g.usual : g.value < g.usual)));
   assert.equal(reached + gaps.length, total);
   assert.deepEqual(rankGaps(readings.slice(0, 3)), { gaps: [], reached: 0, total: 0 });
+});
+
+test("a gap's bar is filled up to the player, or up to the usual where less is better", () => {
+  assert.equal(gapShare(9, 12), 0.75);
+  assert.equal(gapShare(8, 6), 0.75);
+  assert.equal(gapShare(0, 6), 0);
+  assert.equal(gapShare(0, 0), 1);
 });
 
 const list = (n, change = {}) => Array.from({ length: n }, () => readMatch({ ...typical, ...change }, bench));

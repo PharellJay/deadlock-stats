@@ -656,8 +656,12 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 /* The side column stays beside the matches at every window size, so a long match list never pushes it away. */
 .grid-2.profile-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
 .profile-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-/* Ends with the match list, unless that list was opened to its full length. */
-.profile-side.even > :last-child { flex: 1 0 auto; }
+/* Matches and the side column each end where their content does. */
+.profile-grid { align-items: start; }
+.more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 9px 0; margin-bottom: -6px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--r-card) var(--r-card); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.more:hover { background: var(--panel-2); color: var(--text); }
+.more .icon { transform: rotate(90deg); }
+.more.open .icon { transform: rotate(-90deg); }
 @media (max-width: 1100px) {
   .grid-2.profile-grid { grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
   .profile-grid .match-table :is(th, td):is(:nth-child(4), :nth-child(5)) { display: none; }
@@ -869,6 +873,41 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 /* Good beside bad: the strengths summary and the match review. */
 .two-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 36px; }
 .two-sides h3 { margin: 0 0 10px; font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+.summary { display: flex; flex-direction: column; gap: 16px; }
+.summary-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; align-items: center; }
+.summary-top .strengths-small { height: clamp(205px, 100vh - 520px, 260px); margin: 0; }
+/* The way to the next rank: gold is the player, red what is missing (or too much, where less is better). */
+.gap-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 32px; }
+.gap-bar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.gap-bar { display: flex; gap: 2px; height: 10px; margin-top: 6px; }
+.gap-bar .you { border-radius: 3px 0 0 3px; }
+.gap-bar .missing { flex: 1; min-width: 3px; border-radius: 0 3px 3px 0; }
+.gap-bar .you, .gap-legend .you { background: var(--gold); }
+.gap-bar .missing, .gap-legend .missing { background: var(--bad); }
+.gap-legend { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
+@media (max-width: 1100px) { .gap-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gap-bars > :nth-child(n + 5) { display: none; } .summary-top, .summary .two-sides { column-gap: 22px; } }
+/* The summary is one glance: in a low window it gets tighter instead of longer. */
+@media (max-height: 770px) {
+  main:has(.summary) { padding-bottom: 12px; }
+  main .stack:has(> .summary), .summary { gap: 10px; }
+  .summary .score-line-foot > span { display: none; }
+  .summary .score-line-foot { min-height: 0; }
+  .summary .score-line + .score-line { margin-top: 14px; }
+  .summary .gap-bars { row-gap: 9px; }
+  .summary .gap-bar { margin-top: 3px; }
+  .summary .radar-label text { font-size: 15px; }
+  .summary .radar-label .radar-score { font-size: 21px; }
+}
+@media (max-height: 680px) {
+  main:has(.summary) { padding-bottom: 6px; }
+  main .stack:has(> .summary), .summary { gap: 8px; }
+  .summary .card-head { padding: 9px 0 5px; }
+  .summary .card-body { padding: 9px 16px 10px; }
+  .summary-top .strengths-small { height: 178px; }
+  .summary .radar-label text { font-size: 17px; }
+  .summary .gap-bars { row-gap: 7px; }
+}
+.gap-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .score-line + .score-line { margin-top: 18px; }
 .score-line-head, .score-line-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .score-line-foot { align-items: center; min-height: 26px; }

@@ -49,7 +49,6 @@ import { PlayerTags } from "../components/PlayerTags";
 import { RankSelect, StrengthsCard, type WindowSize } from "../components/StrengthsPanel";
 import type { DeathPhase } from "../lib/deaths";
 import { HeroStrengthsTab, rankNameOf, StrengthsPage, type StrengthsTab } from "../components/StrengthsPage";
-import { NextRank } from "../components/NextRank";
 import { RankHistory } from "../components/RankHistory";
 import { DeathsPanel } from "../components/DeathsPanel";
 import { MatchDetail } from "../components/MatchDetail";
@@ -67,8 +66,8 @@ function parseAccountId(text: string): number | null {
 }
 
 /** The profile's pages in the sidebar. */
-export type ProfileSection = "overview" | "strengths" | "heroes" | "deaths" | "next";
-const TITLES: Record<ProfileSection, string> = { overview: "Profile", strengths: "Strengths", heroes: "Heroes", deaths: "Deaths", next: "Next rank" };
+export type ProfileSection = "overview" | "strengths" | "heroes" | "deaths";
+const TITLES: Record<ProfileSection, string> = { overview: "Profile", strengths: "Strengths", heroes: "Heroes", deaths: "Deaths" };
 
 type Props = {
   accountId: number | null;
@@ -193,8 +192,8 @@ const TAG_MATCHES = 20;
 /** The form strip and the tiles look at this many matches. */
 const RECENT_MATCHES = 30;
 
-/** The overview starts with as many matches as stand beside the side column; one click shows more. */
-const FIRST_MATCHES = 23;
+/** The overview starts with these many matches; one click shows more. */
+const FIRST_MATCHES = 20;
 const MORE_MATCHES = 50;
 
 function fromHistory(m: MatchHistoryEntry): MatchRow {
@@ -354,12 +353,11 @@ function PlayerProfile({
   const [heroesTab, setHeroesTab] = useState<"stats" | "strengths">("stats");
   const [deathPhase, setDeathPhase] = useState<DeathPhase | "all">("all");
   const reviewed = openMatch ? own.readings[own.matches.findIndex((m) => m.matchId === openMatch.id)] : undefined;
-  const nextRankOpen = section === "next";
+  const nextRankOpen = section === "strengths" && strengthsTab === "summary";
   // The next rank up from the own one, without one from the rank of the opponents.
   const guessed = useLevelFromOpponents(nextRankOpen && rankKnown && ownTier == null ? accountId : null);
   const level = ownTier ?? guessed;
-  const [pickedNext, setPickedNext] = useState<number | null>(null);
-  const nextTier = pickedNext ?? (level == null ? null : Math.min(TOP_TIER, level + 1));
+  const nextTier = level == null ? null : Math.min(TOP_TIER, level + 1);
   const nextRank = useReadings(accountId, modeFilter, nextTier, nextRankOpen && rankKnown && nextTier != null);
   const tags = useMemo(() => {
     const last = own.readings.slice(0, TAG_MATCHES);
@@ -457,19 +455,15 @@ function PlayerProfile({
             state={compared}
             own={own}
             ownTier={ownTier}
+            next={nextRank}
+            nextTier={nextTier}
             size={size}
             onSize={setSize}
             tier={shownTier}
             onTier={setPickedTier}
             rankReady={rankKnown || pickedTier !== undefined}
             ranks={ranks.data}
-            onDeaths={() => {
-              setDeathPhase("lane");
-              onSection("deaths");
-            }}
           />
-        ) : section === "next" ? (
-          <NextRank state={nextRank} brawl={mode === "brawl"} size={size} onSize={setSize} tier={nextTier} onTier={setPickedNext} ranks={ranks.data} />
         ) : section === "deaths" ? (
           <DeathsPanel
             accountId={accountId}
@@ -626,13 +620,6 @@ function PlayerProfile({
       <div className="grid-2 profile-grid">
         <Panel
           title="Matches"
-          aside={
-            listable.length > FIRST_MATCHES && (
-              <button className="btn ghost tiny" type="button" onClick={() => setAllMatches((a) => !a)}>
-                {allMatches ? "Show less" : `Show ${listable.length}`}
-              </button>
-            )
-          }
           flush
         >
           {isOwn && pending.length > 0 && (
@@ -649,9 +636,15 @@ function PlayerProfile({
           ) : (
             <MatchTable rows={listed} heroById={heroById} onOpen={showMatch} />
           )}
+          {listable.length > FIRST_MATCHES && (
+            <button className={`more${allMatches ? " open" : ""}`} type="button" aria-expanded={allMatches} onClick={() => setAllMatches((a) => !a)}>
+              {allMatches ? "Show less" : `Show ${listable.length}`}
+              <Icon name="chevron" size={15} />
+            </button>
+          )}
         </Panel>
 
-        <div className={allMatches ? "profile-side" : "profile-side even"}>
+        <div className="profile-side">
           {mode !== "brawl" && <StrengthsCard state={own} onDetails={() => onSection("strengths")} />}
           {topMates.length > 0 && (
             <Panel title="Teammates" flush>
