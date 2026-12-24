@@ -184,12 +184,18 @@ export function ProfilePage({ accountId, section, onSection, onSelect, ownAccoun
 /** Eternus, the highest rank tier. */
 const TOP_TIER = 11;
 
+/** Beside twelve heroes this many matches on one of them end at about the same height. */
+const HERO_MATCHES = 10;
+
 /** Style tags look at this many matches: enough to be more than luck, few enough to be about now. */
 const TAG_MATCHES = 20;
 
-/** The overview starts with these many matches, "Show more" adds the rest of the form strip's. */
-const FIRST_MATCHES = 20;
+/** The form strip and the tiles look at this many matches. */
 const RECENT_MATCHES = 30;
+
+/** The overview starts with as many matches as stand beside the side column; one click shows more. */
+const FIRST_MATCHES = 23;
+const MORE_MATCHES = 50;
 
 function fromHistory(m: MatchHistoryEntry): MatchRow {
   return {
@@ -326,7 +332,8 @@ function PlayerProfile({
 
   const modeRows = useMemo(() => rows.filter((r) => inMode(r.mode, mode)), [rows, mode]);
   const recent = modeRows.slice(0, RECENT_MATCHES);
-  const listed = allMatches ? recent : recent.slice(0, FIRST_MATCHES);
+  const listable = modeRows.slice(0, MORE_MATCHES);
+  const listed = allMatches ? listable : listable.slice(0, FIRST_MATCHES);
   const playSessions = useMemo(() => sessions(modeRows), [modeRows]);
   const slots = useMemo(() => sessionSlots(playSessions), [playSessions]);
   const session = currentSession(playSessions, Date.now() / 1000);
@@ -383,7 +390,7 @@ function PlayerProfile({
   const often = byMatches.filter((h) => h.matches_played >= 3);
   const topHeroes = (often.length ? often : byMatches).slice(0, 12);
   const focusStats = topHeroes.find((s) => s.hero_id === pickedHero) ?? topHeroes[0];
-  const focusRows = modeRows.filter((r) => r.heroId === focusStats?.hero_id).slice(0, 6);
+  const focusRows = modeRows.filter((r) => r.heroId === focusStats?.hero_id).slice(0, HERO_MATCHES);
   const topMates = (mates.data ?? []).filter((m) => m.matches_played >= 3).sort((a, b) => b.matches_played - a.matches_played).slice(0, 5);
 
   const mateProfiles = useSteamProfiles(topMates.map((m) => m.mate_id));
@@ -620,9 +627,9 @@ function PlayerProfile({
         <Panel
           title="Matches"
           aside={
-            recent.length > FIRST_MATCHES && (
+            listable.length > FIRST_MATCHES && (
               <button className="btn ghost tiny" type="button" onClick={() => setAllMatches((a) => !a)}>
-                {allMatches ? "Show less" : `Show ${recent.length}`}
+                {allMatches ? "Show less" : `Show ${listable.length}`}
               </button>
             )
           }
@@ -644,7 +651,7 @@ function PlayerProfile({
           )}
         </Panel>
 
-        <div className="profile-side">
+        <div className={allMatches ? "profile-side" : "profile-side even"}>
           {mode !== "brawl" && <StrengthsCard state={own} onDetails={() => onSection("strengths")} />}
           {topMates.length > 0 && (
             <Panel title="Teammates" flush>

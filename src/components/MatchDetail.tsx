@@ -30,7 +30,7 @@ import { AbilityIcon, ErrorNote, HeroIcon, Icon, ItemIcon, Panel, Skeleton } fro
  * One match: the souls lead over time, how each lane went, the replay on the map, one player's
  * numbers, purchases and deaths, and the scoreboard. Everything comes from a single metadata request.
  */
-type Tab = "review" | "match" | "replay" | "player";
+type Tab = "review" | "match" | "replay" | "players";
 
 export function MatchDetail({
   matchId,
@@ -140,7 +140,7 @@ export function MatchDetail({
                 ...(review ? [["review", isMe ? "Your review" : "Review"] as const] : []),
                 ["match", "Match"],
                 ["replay", "Map replay"],
-                ["player", focus ? (heroById.get(focus.hero_id)?.name ?? "Player") : "Player"],
+                ["players", "Players"],
               ] as const
             ).map(([id, text]) => (
               <button key={id} type="button" role="tab" className="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
@@ -222,7 +222,7 @@ export function MatchDetail({
             />
           )}
 
-          {tab === "player" && (
+          {tab === "players" && (
             <div className="row" style={{ gap: 6 }}>
               {[homeTeam, 1 - homeTeam].flatMap((team) =>
                 players
@@ -242,7 +242,7 @@ export function MatchDetail({
               )}
             </div>
           )}
-          {tab === "player" && focus && info && (
+          {tab === "players" && focus && info && (
             <PlayerFocus
               player={focus}
               players={players}
@@ -277,7 +277,7 @@ export function MatchDetail({
                         title={`Show ${label(p)}'s match`}
                         onClick={() => {
                           setFocusId(p.account_id);
-                          setTab("player");
+                          setTab("players");
                         }}
                       >
                         <HeroIcon hero={heroById.get(p.hero_id)} size={32} />

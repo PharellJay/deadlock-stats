@@ -65,6 +65,7 @@
 ### Changed
 
 - **Live between matches:** the page rests until your next match, instead of repeating your last matches and the strongest heroes from Profile and Meta.
+- **Back to your profile:** a second click on the open profile page in the sidebar leads from another player back to you.
 - **Less scrolling, less text:** Profile now has the pages Overview (with a small strengths chart and the players you play with most), Strengths, Heroes, Deaths and Next rank, Settings has General and Game. The build card has tabs for the build, counters, skill order, all items and published builds, and an opened match has tabs for the match, the map replay and a player. Explanations are gone or in tooltips.
 - **Load button only when you need it:** the "Load Deadlock Stats build" button in the shop shows only while automatic loading is off. Changing the setting updates the build loader; the game shows it from its next start.
 - **Matches load once:** a finished match's details are kept on disk (the newest 60, about 400 KB each), so opening it again, even after a restart, needs no request.

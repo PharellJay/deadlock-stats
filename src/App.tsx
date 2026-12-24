@@ -217,6 +217,11 @@ function MainWindow() {
     if (id === "profile") setProfileAccount(null);
     setPage(id);
   };
+  const openSub = (id: PageId) => {
+    // Another player stays on screen from page to page; a second click on the open page leads back to the own profile.
+    if (id === page && profileSections[id]) setProfileAccount(null);
+    setPage(id);
+  };
   const openBuilds = (preset: BuildPreset) => {
     setBuildPreset(preset);
     setBuildHero(preset.heroId);
@@ -265,7 +270,7 @@ function MainWindow() {
                 {unfolded === p.id && (
                   <div className="nav-sub">
                     {p.children.map((c) => (
-                      <button key={c.id} type="button" className="nav sub" data-page={c.id} aria-current={page === c.id ? "page" : undefined} onClick={() => setPage(c.id)}>
+                      <button key={c.id} type="button" className="nav sub" data-page={c.id} aria-current={page === c.id ? "page" : undefined} onClick={() => openSub(c.id)}>
                         {c.label}
                       </button>
                     ))}
