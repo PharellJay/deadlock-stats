@@ -141,15 +141,6 @@ function InsightText({ insight: i, heroById }: { insight: Insight; heroById: Map
           <span>{i.won ? "wins in a row" : "losses in a row. Time for a break?"}</span>
         </>
       );
-    case "form":
-      return (
-        <>
-          <span className={`insight-mark ${i.recent > i.overall ? "good" : "bad"}`}>{pct(i.recent)}</span>
-          <span>
-            won of the last {i.n}, usually {pct(i.overall)}
-          </span>
-        </>
-      );
     case "comfort": {
       const hero = heroById.get(i.heroId);
       return (

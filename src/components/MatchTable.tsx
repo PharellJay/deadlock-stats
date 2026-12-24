@@ -1,6 +1,7 @@
 import type { Hero } from "../lib/api";
 import { duration, timeAgo } from "../lib/format";
 import type { MatchModeKind } from "../lib/profileStats";
+import type { MatchGrade } from "../lib/strengths";
 import { HeroIcon } from "./ui";
 
 /** One line of the match list, from the API history or from the local log. */
@@ -31,16 +32,35 @@ function pendingTitle(m: MatchRow): string {
 }
 
 /** A player's matches, newest first; a click opens one. Without `heroById` they are all on one hero, named above the table. */
-export function MatchTable({ rows, heroById, onOpen }: { rows: MatchRow[]; heroById?: Map<number, Hero>; onOpen: (matchId: number) => void }) {
+export function MatchTable({
+  rows,
+  heroById,
+  grades: all,
+  rankName,
+  onOpen,
+}: {
+  rows: MatchRow[];
+  heroById?: Map<number, Hero>;
+  /** By match id, against the rank `rankName`; the column is left out where no listed match has one. */
+  grades?: Map<number, MatchGrade>;
+  rankName: string;
+  onOpen: (matchId: number) => void;
+}) {
+  const grades = all && rows.some((m) => all.has(m.matchId)) ? all : undefined;
   return (
     <table className="table-tight match-table">
       <thead>
         <tr>
+          <th className="outcome" aria-label="Result" />
           {heroById && <th>Hero</th>}
-          <th>Result</th>
+          {grades && (
+            <th className="n" title={`All six strengths in this match, against ${rankName}`}>
+              Grade
+            </th>
+          )}
           <th className="n">K/D/A</th>
-          <th className="n">Souls</th>
-          <th className="n">Length</th>
+          <th className="n souls">Souls</th>
+          <th className="n length">Length</th>
           <th className="n">When</th>
         </tr>
       </thead>
@@ -48,11 +68,10 @@ export function MatchTable({ rows, heroById, onOpen }: { rows: MatchRow[]; heroB
         {rows.map((m) => {
           const h = m.heroId != null ? heroById?.get(m.heroId) : undefined;
           const pending = m.source === "pending";
-          const result = (
-            <span className={`result ${m.won == null ? "open" : m.won ? "win" : "loss"}`}>
-              {m.won == null ? (Date.now() / 1000 - (m.endedAt ?? m.startTime) > DAY_S ? "No data" : "Processing") : m.won ? "Win" : "Loss"}
-            </span>
-          );
+          const outcome = m.won == null ? "open" : m.won ? "win" : "loss";
+          const resultName = m.won == null ? "No result" : m.won ? "Win" : "Loss";
+          const result = <span className="outcome-bar" role="img" aria-label={resultName} />;
+          const grade = grades?.get(m.matchId);
           /** What opens the match from the keyboard: the first cell of the row. */
           const first = (content: React.ReactNode) =>
             pending ? (
@@ -69,6 +88,7 @@ export function MatchTable({ rows, heroById, onOpen }: { rows: MatchRow[]; heroB
               onClick={() => !pending && onOpen(m.matchId)}
               title={pending ? pendingTitle(m) : "Show details"}
             >
+              <td className={`outcome ${outcome}`} title={resultName}>{heroById ? result : first(result)}</td>
               {heroById && (
                 <td>
                   {first(
@@ -79,10 +99,26 @@ export function MatchTable({ rows, heroById, onOpen }: { rows: MatchRow[]; heroB
                   )}
                 </td>
               )}
-              <td>{heroById ? result : first(result)}</td>
-              <td className="n">{m.kills != null ? `${m.kills}/${m.deaths}/${m.assists}` : "–"}</td>
-              <td className="n">{m.netWorth != null ? `${(m.netWorth / 1000).toFixed(1)}k` : "–"}</td>
-              <td className="n">{m.durationS ? duration(m.durationS) : "–"}</td>
+              {grades && (
+                <td className="n">
+                  {grade ? (
+                    <span className={`match-grade tier-${grade.grade[0]}`} title={`Better than ${grade.score} of 100 matches in ${rankName}`}>
+                      {grade.grade.replace("-", "\u2212")}
+                    </span>
+                  ) : (
+                    <span className="muted">–</span>
+                  )}
+                </td>
+              )}
+              <td className="n">
+                {m.kills != null ? (
+                  `${m.kills}/${m.deaths}/${m.assists}`
+                ) : (
+                  <span className="muted">{Date.now() / 1000 - (m.endedAt ?? m.startTime) > DAY_S ? "No data" : "Processing"}</span>
+                )}
+              </td>
+              <td className="n souls">{m.netWorth != null ? `${(m.netWorth / 1000).toFixed(1)}k` : "–"}</td>
+              <td className="n length">{m.durationS ? duration(m.durationS) : "–"}</td>
               <td className="n muted">{timeAgo(m.startTime)}</td>
             </tr>
           );

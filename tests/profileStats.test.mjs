@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   currentSession,
+  form,
   inMode,
   insights,
   modeOfHistory,
@@ -89,9 +90,32 @@ test("notes: losing run, form, comfort hero and trap", () => {
     { heroId: 4, matches: 5, wins: 5 },
   ];
   const notes = insights(recent, heroes, []);
-  assert.deepEqual(notes.map((n) => n.kind), ["streak", "form", "comfort", "trap"]);
+  assert.deepEqual(notes.map((n) => n.kind), ["streak", "comfort", "trap"]);
   assert.equal(notes.find((n) => n.kind === "comfort").heroId, 2);
   assert.equal(notes.find((n) => n.kind === "trap").heroId, 3);
   // A winning run is the streak tile's job, not a note.
   assert.ok(!insights([m(3, true), m(2, true), m(1, true)], [], []).some((n) => n.kind === "streak"));
+});
+
+test("the recent matches beside the own ones before them", () => {
+  const match = (won, kills, netWorth) => ({ won, kills, deaths: 5, assists: 5, netWorth, durationS: 1800 });
+  const list = (n, wins, kills, netWorth) => Array.from({ length: n }, (_, i) => match(i % 10 < wins, kills + (i % 3), netWorth + (i % 5) * 300));
+  const better = form(list(30, 5, 9, 45000), list(100, 5, 4, 36000));
+  assert.equal(better.winRate.diff, 0);
+  assert.equal(better.winRate.real, false);
+  assert.ok(better.kda.real && better.kda.diff > 0.9);
+  assert.ok(better.souls.real && Math.round(better.souls.diff) === 300);
+  // Six of ten instead of five is well within luck.
+  const lucky = form(list(30, 6, 4, 36000), list(100, 5, 4, 36000));
+  assert.ok(lucky.winRate.diff > 0 && !lucky.winRate.real);
+  // Too few matches before: only the value. Without any match nothing.
+  assert.deepEqual(form(list(30, 5, 4, 36000), list(5, 5, 4, 36000)).winRate, { value: 0.5, before: null, diff: null, real: false });
+  assert.equal(form([], []).kda, null);
+  // Matches of another kind count as won or lost, but not for the numbers.
+  const mixed = form([...list(20, 5, 4, 36000), ...list(10, 5, 30, 90000).map((x) => ({ ...x, brawl: true }))], list(100, 5, 4, 36000), (x) => !x.brawl);
+  assert.equal(mixed.winRate.value, 0.5);
+  assert.ok(!mixed.kda.real && !mixed.souls.real);
+  // A match still waiting for data does not count.
+  const open = { won: null, kills: null, deaths: null, assists: null, netWorth: null, durationS: null };
+  assert.equal(form([open, ...list(30, 5, 4, 36000)], []).winRate.value, 0.5);
 });

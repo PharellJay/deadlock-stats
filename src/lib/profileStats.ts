@@ -197,7 +197,6 @@ export type HeroRecord = { heroId: number; matches: number; wins: number };
 
 export type Insight =
   | { kind: "streak"; won: boolean; n: number }
-  | { kind: "form"; recent: number; overall: number; n: number }
   | { kind: "comfort"; heroId: number; rate: number; matches: number; overall: number }
   | { kind: "trap"; heroId: number; rate: number; matches: number; overall: number }
   | { kind: "session"; after: number; before: number; later: number };
@@ -206,8 +205,7 @@ export type Insight =
 export const MIN_HERO_MATCHES = 15;
 
 /**
- * Up to four notes worth a glance, strongest first: three or more losses in a row, recent form
- * clearly off the usual, the hero that wins most and the often played hero that loses most
+ * Up to four notes worth a glance, strongest first: three or more losses in a row, the hero that wins most and the often played hero that loses most
  * (against the player's own win rate), and a drop over a session.
  */
 export function insights(matches: PlayedMatch[], heroes: HeroRecord[], slots: SessionSlot[]): Insight[] {
@@ -222,11 +220,6 @@ export function insights(matches: PlayedMatch[], heroes: HeroRecord[], slots: Se
   }
   const totalMatches = heroes.reduce((a, h) => a + h.matches, 0);
   const overall = totalMatches ? heroes.reduce((a, h) => a + h.wins, 0) / totalMatches : null;
-  const recent = decided.slice(0, 20);
-  if (overall != null && recent.length >= 10) {
-    const rate = recent.filter((m) => m.won).length / recent.length;
-    if (Math.abs(rate - overall) >= 0.1) out.push({ kind: "form", recent: rate, overall, n: recent.length });
-  }
   if (overall != null) {
     const played = heroes.filter((h) => h.matches >= MIN_HERO_MATCHES).map((h) => ({ ...h, rate: h.wins / h.matches }));
     const comfort = played.filter((h) => h.rate >= overall + 0.04).sort((a, b) => b.rate - a.rate)[0];
@@ -239,4 +232,51 @@ export function insights(matches: PlayedMatch[], heroes: HeroRecord[], slots: Se
   const drop = sessionDrop(slots);
   if (drop) out.push({ kind: "session", ...drop });
   return out.slice(0, 4);
+}
+
+export type FormMatch = { won: boolean | null; kills: number | null; deaths: number | null; assists: number | null; netWorth: number | null; durationS: number | null };
+/** `real` means luck alone would reach the difference in fewer than one of ten cases. */
+export type FormValue = { value: number; before: { value: number; matches: number } | null; diff: number | null; real: boolean };
+export type Form = Record<"winRate" | "kda" | "souls", FormValue | null>;
+
+/** Fewer matches than this before the recent ones are nothing to compare with. */
+export const MIN_BEFORE = 20;
+/** And fewer recent ones say nothing about a change. */
+const MIN_RECENT = 8;
+
+const meanOf = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+const varianceOf = (list: number[], mean: number) => (list.length > 1 ? list.reduce((a, b) => a + (b - mean) ** 2, 0) / (list.length - 1) : 0);
+
+/**
+ * The recent matches beside the player's own ones before them: win rate, KDA and souls per minute.
+ * `counts` picks the matches for the last two, which mean something else in Street Brawl.
+ */
+export function form<T extends FormMatch>(recent: T[], earlier: T[], counts: (m: T) => boolean = () => true): Form {
+  const ratio = (list: T[]) => {
+    const total = (key: "kills" | "deaths" | "assists") => list.reduce((a, m) => a + (m[key] ?? 0), 0);
+    return (total("kills") + total("assists")) / Math.max(1, total("deaths"));
+  };
+  const played = (m: T) => m.kills != null && counts(m);
+  const compare = (perMatch: (m: T) => number | null, average?: (list: T[]) => number): FormValue | null => {
+    const read = (list: T[]) => {
+      const used = list.filter((m) => perMatch(m) != null);
+      return { used, values: used.map((m) => perMatch(m) ?? 0) };
+    };
+    const now = read(recent);
+    const old = read(earlier);
+    if (now.used.length === 0) return null;
+    const value = average ? average(now.used) : meanOf(now.values);
+    if (old.used.length < MIN_BEFORE) return { value, before: null, diff: null, real: false };
+    const before = average ? average(old.used) : meanOf(old.values);
+    const [a, b] = [meanOf(now.values), meanOf(old.values)];
+    const luck = Math.sqrt(varianceOf(now.values, a) / now.values.length + varianceOf(old.values, b) / old.values.length);
+    const z = luck > 0 ? (a - b) / luck : 0;
+    const diff = value - before;
+    return { value, before: { value: before, matches: old.used.length }, diff, real: now.used.length >= MIN_RECENT && Math.abs(z) >= 1.64 && Math.sign(z) === Math.sign(diff) };
+  };
+  return {
+    winRate: compare((m) => (m.won == null ? null : m.won ? 1 : 0)),
+    kda: compare((m) => (played(m) ? ((m.kills ?? 0) + (m.assists ?? 0)) / Math.max(1, m.deaths ?? 0) : null), ratio),
+    souls: compare((m) => (m.netWorth != null && m.durationS && counts(m) ? m.netWorth / (m.durationS / 60) : null)),
+  };
 }

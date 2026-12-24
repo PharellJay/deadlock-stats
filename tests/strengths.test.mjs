@@ -1,7 +1,7 @@
 // Run with: pnpm test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atAGlance, AXES, gapShare, gradeOf, matchReview, NUMBERS, normalShare, numberSummary, overallGrade, percentileIn, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
+import { atAGlance, AXES, gapShare, gradeOf, matchGrade, matchReview, NUMBERS, normalShare, numberSummary, overallGrade, percentileIn, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
 
 const spread = (p1, p50, p99) => {
   const at = (p) => (p <= 50 ? p1 + ((p50 - p1) * (p - 1)) / 49 : p50 + ((p99 - p50) * (p - 50)) / 49);
@@ -169,6 +169,14 @@ test("a review shows the match's own numbers, not the ones brought to the usual 
   const deaths = bad.find((n) => n.id === "deaths");
   assert.equal(deaths.value, 24);
   assert.ok(Math.abs(deaths.usual - 12) < 0.01);
+});
+
+test("a single match has a grade of its own", () => {
+  const [usual, good, bad] = [{}, { netWorth: 52000, lastHits: 180, heroDamage: 42000, deaths: 2, kills: 14, objectiveDamage: 18000 }, { netWorth: 30000, lastHits: 70, heroDamage: 14000, deaths: 13, kills: 1 }].map((c) => matchGrade(list(1, c)[0]));
+  assert.match(usual.grade, /^[BC]/);
+  assert.match(good.grade, /^[SA]/);
+  assert.match(bad.grade, /^[CD]/);
+  assert.ok(good.score > usual.score && usual.score > bad.score);
 });
 
 test("heroes with too few matches are left out", () => {

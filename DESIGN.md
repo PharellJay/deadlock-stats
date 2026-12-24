@@ -389,6 +389,8 @@ The first card on Live during a match: "Enemies"; the order is explained in its 
 - **Badge:** a 20px pill, Panel High, Dust, 11px at 600. The live variant is green-tinted with a 6px dot in its own colour. Badges carry phase, mode and party size, and the Live count in the nav.
 - **Tag:** 20px tall with a 5px radius, Panel High, Dust, 11px at 500. The accent tag uses Gold Wash and gold text ("You", "% match"). The ok, missing and danger tags are green or red tinted.
 - **Result:** 22px tall with a 5px radius. Win and Loss use green or red tints, and the open state is Panel High.
+- **Match row bar:** In a match list the result is a 3px rounded bar at the start of the row: Win Green and 20px tall, Loss Red and 10px tall, so it never depends on the colour alone. A match without a result has a Dust bar.
+- **Match grade:** The letter in its tier colour, body font at weight 650, without a box, right after the hero.
 - **Tier:** a 26 × 24 chip with a 6px radius, its letter (12.5px/700) in the tier colour over a 16% fill of it.
 
 ### Tier Board

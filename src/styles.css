@@ -584,6 +584,7 @@ button.ledger-open:hover { background: var(--panel-2); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); }
 .tile-value { font-family: var(--font-display); font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.tile-change { margin-left: 8px; font-size: 17px; }
 .tile-label { font-size: var(--fs-sm); color: var(--muted); }
 .form-strip { display: flex; gap: 3px; align-items: center; }
 .form-dot { width: 12px; height: 18px; border-radius: var(--r-chip); background: var(--panel-3); }
@@ -653,6 +654,13 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 .result.win { background: #5ccb8b1f; color: var(--good); }
 .result.loss { background: #ef6b611f; color: var(--bad); }
 .result.open { background: var(--panel-3); color: var(--muted); }
+/* A match won or lost shows as a bar at the start of its row; a loss is shorter, so it reads without the colour. */
+.match-table tr > .outcome { width: 18px; padding: 0 0 0 8px; }
+.match-table td.outcome > .inline { width: 100%; }
+.outcome-bar { display: block; width: 3px; height: 20px; border-radius: 2px; background: var(--good); opacity: 0.85; }
+.outcome.loss .outcome-bar { height: 10px; background: var(--bad); }
+.outcome.open .outcome-bar { background: var(--faint); }
+.match-grade { background: none; font-weight: 650; }
 /* The side column stays beside the matches at every window size, so a long match list never pushes it away. */
 .grid-2.profile-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
 .profile-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -664,7 +672,7 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 .more.open .icon { transform: rotate(-90deg); }
 @media (max-width: 1100px) {
   .grid-2.profile-grid { grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
-  .profile-grid .match-table :is(th, td):is(:nth-child(4), :nth-child(5)) { display: none; }
+  .profile-grid .match-table :is(.souls, .length) { display: none; }
 }
 .closest-grid { display: flex; flex-direction: column; gap: 10px; }
 .scoreboard-team { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-card); min-width: 0; }

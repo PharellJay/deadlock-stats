@@ -282,12 +282,26 @@ export function gradeOf(score: number): Grade {
 
 /** One grade for a player's last matches, newest first; null with fewer than `MIN_SCORED`. */
 export function overallGrade(matches: MatchReadings[]): (Score & { grade: Grade }) | null {
-  const percentiles = matches.slice(0, GRADE_MATCHES).flatMap((m) => {
-    const axes = AXES.flatMap((axis) => axisPercentile(axis, m) ?? []);
-    return axes.length === AXES.length ? [mean(axes)] : [];
-  });
-  const score = scoreOf(OVERALL, percentiles);
+  const score = scoreOf(OVERALL, matches.slice(0, GRADE_MATCHES).flatMap((m) => overallPercentile(m) ?? []));
   return score && { ...score, grade: gradeOf(score.score) };
+}
+
+/** The mean of the six axes in one match; null when one of them is missing. */
+function overallPercentile(m: MatchReadings): number | null {
+  const axes = AXES.flatMap((axis) => axisPercentile(axis, m) ?? []);
+  return axes.length === AXES.length ? mean(axes) : null;
+}
+
+export type MatchGrade = { score: number; grade: Grade };
+
+/** The grade of a single match: `score` is how many of 100 matches at the rank were worse. */
+export function matchGrade(m: MatchReadings): MatchGrade | null {
+  const average = overallPercentile(m);
+  if (average == null) return null;
+  // Single matches scatter as widely as players differ and as one player varies, together.
+  const share = normalShare((average - 50) / Math.hypot(OVERALL.between, OVERALL.within));
+  const score = Math.min(99, Math.max(1, Math.round(100 * share)));
+  return { score, grade: gradeOf(score) };
 }
 
 export type NumberSummary = Score & { value: number; usual: number };

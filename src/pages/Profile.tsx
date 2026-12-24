@@ -30,6 +30,7 @@ import {
 import {
   MODES,
   currentSession,
+  form,
   inMode,
   insights,
   modeOfHistory,
@@ -37,12 +38,13 @@ import {
   rankProgress,
   sessionSlots,
   sessions,
+  type FormValue,
   type ModeId,
 } from "../lib/profileStats";
 import { InsightList, ModeTabs, RankPoints, SessionPanel, isEternus, useRankedSeason } from "../components/ProfileExtras";
 import { habitTags, styleTags } from "../lib/playerTags";
 import { rankHistory } from "../lib/rankHistory";
-import { NUMBERS, numberSummary, type NumberId } from "../lib/strengths";
+import { matchGrade, NUMBERS, numberSummary, type NumberId } from "../lib/strengths";
 import { useReadings } from "../lib/strengthsData";
 import { PlayerGrade } from "../components/PlayerGrade";
 import { PlayerTags } from "../components/PlayerTags";
@@ -191,6 +193,8 @@ const TAG_MATCHES = 20;
 
 /** The form strip and the tiles look at this many matches. */
 const RECENT_MATCHES = 30;
+/** The tiles compare them with this many of the player's matches before. */
+const BEFORE_MATCHES = 100;
 
 /** The overview starts with these many matches; one click shows more. */
 const FIRST_MATCHES = 20;
@@ -373,14 +377,21 @@ function PlayerProfile({
   const points = rankProgress(rank.data?.badge, rank.data?.last_match, season.data?.subrankPoints, season.data?.winGrant ?? 350);
   const rankPoints = useMemo(() => rankHistory(history.data ?? []), [history.data]);
   const decided = recent.filter((r) => r.won != null);
-  const scored = recent.filter((r) => r.kills != null);
-  const sum = (f: (r: MatchRow) => number) => scored.reduce((acc, r) => acc + f(r), 0);
   const wins = decided.filter((r) => r.won).length;
-  const avgKda = scored.length ? (sum((r) => (r.kills ?? 0) + (r.assists ?? 0)) / Math.max(1, sum((r) => r.deaths ?? 0))) : null;
-  const timed = scored.filter((r) => r.durationS && r.netWorth != null);
-  const soulsPerMin = timed.length
-    ? timed.reduce((acc, r) => acc + (r.netWorth ?? 0) / ((r.durationS ?? 1) / 60), 0) / timed.length
-    : null;
+  // Over all modes KDA and souls leave Street Brawl out: its short matches would move them more than the player does.
+  const shape = useMemo(
+    () => form(modeRows.slice(0, RECENT_MATCHES), modeRows.slice(RECENT_MATCHES, RECENT_MATCHES + BEFORE_MATCHES), (m) => mode === "brawl" || m.mode !== "brawl"),
+    [modeRows, mode],
+  );
+  const grades = useMemo(
+    () => new Map(own.readings.flatMap((r, i) => {
+      const grade = matchGrade(r);
+      const match = own.matches[i];
+      return grade && match ? [[match.matchId, grade] as const] : [];
+    })),
+    [own.readings, own.matches],
+  );
+  const gradeProps = { grades: mode === "brawl" ? undefined : grades, rankName: rankNameOf(ranks.data, ownTier) };
   const totalMatches = (heroStats.data ?? []).reduce((a, s) => a + s.matches_played, 0);
   const totalWins = (heroStats.data ?? []).reduce((a, s) => a + s.wins, 0);
   // A hero tried once or twice says nothing, unless there is nothing else.
@@ -542,7 +553,7 @@ function PlayerProfile({
                 {focusStats && (
                   <Panel title={heroById.get(focusStats.hero_id)?.name ?? "Hero"} aside={<span className="num">{count(focusStats.matches_played)} matches</span>} flush>
                     <HeroFocus stats={focusStats} />
-                    {focusRows.length > 0 && <MatchTable rows={focusRows} onOpen={showMatch} />}
+                    {focusRows.length > 0 && <MatchTable rows={focusRows} {...gradeProps} onOpen={showMatch} />}
                   </Panel>
                 )}
               </div>
@@ -593,7 +604,7 @@ function PlayerProfile({
         {decided.length > 0 && (
           <span className="row" style={{ gap: 10 }}>
             <span className="small num">
-              <span className="good">{wins}W</span> <span className="bad">{decided.length - wins}L</span>
+              <span className="muted">Last {decided.length}</span> <span className="good">{wins}W</span> <span className="bad">{decided.length - wins}L</span>
             </span>
             <span className="form-strip" role="img" aria-label={`Last ${decided.length} matches: ${wins} wins, ${decided.length - wins} losses, newest first`}>
               {recent.map((r) => (
@@ -605,9 +616,9 @@ function PlayerProfile({
       </div>
 
       <div className="tiles">
-        <Tile label={`Win rate, last ${decided.length}`} value={decided.length ? <WinRate rate={wins / decided.length} /> : "–"} />
-        <Tile label="KDA" value={avgKda != null ? avgKda.toFixed(2) : "–"} />
-        <Tile label="Souls / min" value={soulsPerMin != null ? count(Math.round(soulsPerMin)) : "–"} />
+        <FormTile label="Win rate" form={shape.winRate} show={(v) => `${Math.round(v * 100)}%`} change={(d) => String(Math.round(d * 100))} />
+        <FormTile label="KDA" form={shape.kda} show={(v) => v.toFixed(2)} change={(d) => d.toFixed(2)} />
+        <FormTile label="Souls / min" form={shape.souls} show={(v) => count(Math.round(v))} change={(d) => String(Math.round(d))} />
         <Tile
           label="Matches"
           value={totalMatches ? count(totalMatches) : "–"}
@@ -634,7 +645,7 @@ function PlayerProfile({
           ) : listed.length === 0 ? (
             <Empty>No stored matches.</Empty>
           ) : (
-            <MatchTable rows={listed} heroById={heroById} onOpen={showMatch} />
+            <MatchTable rows={listed} heroById={heroById} {...gradeProps} onOpen={showMatch} />
           )}
           {listable.length > FIRST_MATCHES && (
             <button className={`more${allMatches ? " open" : ""}`} type="button" aria-expanded={allMatches} onClick={() => setAllMatches((a) => !a)}>
@@ -716,6 +727,32 @@ function pendingText(pending: MatchRow[], reporting: boolean): string {
   const hours = (now - Math.min(...pending.map((m) => m.endedAt ?? now))) / 3600;
   if (!reporting) return `${matches} no data yet. Reporting is off in Settings, so it can take a day.`;
   return hours < 1 ? `${matches} no data yet, usually a few minutes.` : `${matches} no data yet. Valve does not hand out every match.`;
+}
+
+/** A number of the last matches with its change against the player's own matches before; grey where it could be luck. */
+function FormTile({ label, form: f, show, change }: { label: string; form: FormValue | null; show: (value: number) => string; change: (diff: number) => string }) {
+  if (!f) return <Tile label={label} value="–" />;
+  const { value, before, diff, real } = f;
+  const size = diff == null ? "" : change(Math.abs(diff));
+  return (
+    <Tile
+      label={label}
+      value={
+        <>
+          {show(value)}
+          {diff != null && Number(size) !== 0 && (
+            <span
+              className={`tile-change ${real ? (diff > 0 ? "good" : "bad") : "muted"}`}
+              title={before ? `${show(before.value)} in your ${before.matches} matches before${real ? "" : ". Could be luck"}` : undefined}
+            >
+              {diff > 0 ? "+" : "\u2212"}
+              {size}
+            </span>
+          )}
+        </>
+      }
+    />
+  );
 }
 
 function Tile({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
