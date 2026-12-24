@@ -206,10 +206,22 @@ fn open_github(login: String) -> Result<(), String> {
     open_url(&format!("https://github.com/{login}")).map_err(|e| e.to_string())
 }
 
-/// Opens the project's Discord server.
+/// Opens the project's Discord server or GitHub page. The page only names one of the two, so no
+/// caller-supplied URL is ever opened.
 #[tauri::command]
-fn open_discord() -> Result<(), String> {
-    open_url("https://discord.gg/Wf2VBpGdZR").map_err(|e| e.to_string())
+fn open_project_page(page: ProjectPage) -> Result<(), String> {
+    let url = match page {
+        ProjectPage::Discord => "https://discord.gg/Wf2VBpGdZR",
+        ProjectPage::Github => "https://github.com/deadlock-stats/deadlock-stats",
+    };
+    open_url(url).map_err(|e| e.to_string())
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ProjectPage {
+    Discord,
+    Github,
 }
 
 /// A public GitHub profile (name, avatar, bio) for the team dialog.
@@ -810,7 +822,7 @@ pub fn run() {
             refresh_profile,
             open_steam_profile,
             open_github,
-            open_discord,
+            open_project_page,
             github_user,
             copy_text,
             get_settings,

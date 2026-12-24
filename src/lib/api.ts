@@ -43,8 +43,8 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
   }
 }
 
-/** Opens the project's Discord server in the browser. */
-export const openDiscord = () => void call("open_discord").catch(() => {});
+/** Opens the project's Discord server or GitHub page in the browser. */
+export const openProjectPage = (page: "discord" | "github") => void call("open_project_page", { page }).catch(() => {});
 
 export function query(params: Record<string, string | number | undefined | null>): string {
   const parts = Object.entries(params)

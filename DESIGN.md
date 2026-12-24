@@ -430,7 +430,7 @@ Explanations live in `<details class="why">` instead of paragraphs: "How to read
 - **Tabs:** a Ledger Black strip with a hairline and 8px radius; tabs are 12.5px/600 Dust, the selected one Panel High with Cream text.
 
 ### Icons
-The icons are one authored set on a 24-unit grid, drawn as 1.8 stroke with round caps and joins in `currentColor`. They are 18px in the nav, 16px in buttons, 13 to 15px in tiny buttons, notes and search fields, and 14px in the overlay bar. There are no icon fonts and no emoji.
+The icons are one authored set on a 24-unit grid, drawn as 1.8 stroke with round caps and joins in `currentColor`. They are 18px in the nav, 16px in buttons, 13 to 15px in tiny buttons, notes and search fields, and 14px in the overlay bar. There are no icon fonts and no emoji. The Discord and GitHub logos are the exception: filled, 13px, Dust like their labels, without a box around them.
 
 ### Tables and Rows
 Headers are labels (11px, 600, uppercase, Dust, no wrap) above a hairline. Cells are 7px 10px with hairline separators. Clickable rows fill to Panel Raised on hover, and the selected row takes Gold Wash. Build items are a 32 to 36px item tile beside a 13px/600 name and an 11px stats line (win rate or delta, then sample, then buy time or "vs" hero icons). They fill to Panel Raised on hover. Your own player or scoreboard row carries an 8% gold wash, fading by 60%, and your name in gold. Match scoreboard rows show the player's six most expensive final items at 24px, then "+N" in small Dust.

@@ -2,9 +2,10 @@ import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 import { AutoLoadBuild } from "./components/AutoLoadBuild";
+import { ProjectLinks } from "./components/ProjectLinks";
 import { TitleBar } from "./components/TitleBar";
 import { Icon, LogoMark, type IconName } from "./components/ui";
-import { openDiscord, type GamePhase } from "./lib/api";
+import { type GamePhase } from "./lib/api";
 import { useCurrentHero } from "./lib/assets";
 import { useRecorderState } from "./lib/recordingData";
 import { useGameState, useLastHero, useSettingsQuery } from "./lib/live";
@@ -308,9 +309,7 @@ function MainWindow() {
             <button type="button" className="credit-link" onClick={() => setTeamOpen(true)}>
               Team and contributors
             </button>
-            <button type="button" className="credit-link" onClick={openDiscord}>
-              Discord
-            </button>
+            <ProjectLinks />
           </div>
           <p>Data from deadlock-api.com. Not affiliated with Valve.</p>
         </div>

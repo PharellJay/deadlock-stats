@@ -125,6 +125,11 @@ a { color: var(--gold); text-underline-offset: 3px; }
 .badge.live::before, .badge.rec::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 8px; }
 .update-btn { align-self: flex-start; }
+.project-links { display: flex; gap: 14px; }
+.sidebar .project-links { margin-top: 3px; }
+.project-link { all: unset; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: var(--fs-xs); line-height: 1.4; color: var(--muted); }
+.project-link:hover { color: var(--text); }
+.project-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: var(--r-chip); }
 .sidebar-foot p { margin: 0; font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
 .sidebar-foot .credit { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--faint); line-height: 1.4; }
 .credit-link { all: unset; cursor: pointer; color: var(--muted); }
