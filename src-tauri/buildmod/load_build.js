@@ -8,8 +8,9 @@
 // edit or create a build, Paste, Save, and logs "[DeadlockStats] done ok" or "done failed".
 // Deadlock Stats then puts the player's own clipboard back, a few seconds after it took it.
 // - One Deadlock Stats build per hero, like a rune page: the build whose name ends in "(Deadlock Stats)"
-//   is overwritten, extra ones are deleted. The game keeps the name when a build is overwritten,
-//   so one whose name says more than the hero (see isOutdated) is replaced by a new one.
+//   is overwritten. The game keeps the name when a build is overwritten, so one with an old name
+//   (see isOutdated) is renamed in the editor. The shop cannot delete a build: that event only
+//   works in the game's build browser (seen in the match of 2026-12-24).
 // - Automatic: once per match, as soon as the shop is open (checked every AUTO_TICK_S). It asks
 //   for the build and opens the build list at the same time. A try that gets no build is
 //   repeated after RETRY_S seconds. Not with the shop closed: creating a build opens the editor
@@ -29,7 +30,7 @@
 "use strict";
 
 var TAG = "[DeadlockStats]";
-var VERSION = "24";
+var VERSION = "25";
 var AUTO = true;                      // buildmod.rs packs false here when automatic loading is off
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -37,7 +38,6 @@ var WANT_WAIT_S = 5;                  // how long Deadlock Stats gets to put the
 var AUTO_WAIT_S = 30;                 // ... with the shop open, while Deadlock Stats still works out the counters
 var TEAM_LOG_S = 30;                  // the enemy list is logged when it changes, and again this often
 var BUSY_MS = 45000;
-var MAX_DELETES = 6;
 var start = $.GetContextPanel();
 
 function msg(s) { $.Msg(TAG + " " + s); }
@@ -131,6 +131,9 @@ function isOwnBuild(name) { return /\((Deadlock Stats|Statlock)\)\s*$/.test(name
 // Up to v23 the name said whom the build was against ("Venator vs any team (Statlock)"), and
 // kept saying so after it was overwritten with a build against another team.
 function isOutdated(name) { return /( vs (this|any) team \(Deadlock Stats\)|\(Statlock\))\s*$/.test(name || ""); }
+
+// "Venator vs any team (Statlock)" -> "Venator (Deadlock Stats)", as RecommendedBuild.tsx names it.
+function currentName(name) { return name.replace(/( vs (this|any) team)?\s*\([^()]*\)\s*$/, "") + " (Deadlock Stats)"; }
 
 // The game's own build for the hero ("Default Venator Build"), which the list never shows.
 function isDefault(name) { return /^Default\b.*\bBuild$/.test(name || ""); }
@@ -336,45 +339,24 @@ function pick(entry, next) {
     waitFor(function () { return selectedName() === entry.name; }, 1.5, next);
 }
 
-// Leaves exactly one Deadlock Stats build for this hero and selects it. next(true) when one is
-// selected, next(false) when there is none yet, next(null) when the list could not be used.
-function tidy(next, deletes, tries) {
-    deletes = deletes || 0;
-    tries = tries || 0;
+// Selects the Deadlock Stats build of this hero, one with a current name first. next(true) when one
+// is selected, next(false) when there is none yet, next(null) when it could not be selected.
+function selectOwn(next, again) {
     openList(function (list, opened) {
         // The first time the shop opens the game may still be filling the list. With the
         // game's default build selected an empty list is normal, so it is not tried again.
-        if (list.length === 0 && selectedName() && !isDefault(selectedName()) && tries < 1) {
+        if (list.length === 0 && selectedName() && !isDefault(selectedName()) && !again) {
             msg("build list empty while '" + selectedName() + "' is selected, trying again");
             closeList(opened);
-            $.Schedule(0.5, function () { tidy(next, deletes, tries + 1); });
+            $.Schedule(0.5, function () { selectOwn(next, true); });
             return;
         }
         var own = list.filter(function (e) { return isOwnBuild(e.name); });
+        var current = own.filter(function (e) { return !isOutdated(e.name); })[0];
         msg("builds: " + list.length + " [" + names(list) + "], Deadlock Stats: " + own.length);
+        if (isOwnBuild(selectedName()) && !current) { closeList(opened); next(true); return; }
         if (own.length === 0) { closeList(opened); next(false); return; }
-
-        if (own.length > 1 && deletes < MAX_DELETES) {
-            var extra = own[own.length - 1];
-            pick(extra, function (ok) {
-                // Deletes only a build that is shown as selected and is a Deadlock Stats build.
-                if (!ok || !isOwnBuild(selectedName())) {
-                    msg("could not select '" + extra.name + "' to delete it");
-                    closeList(opened);
-                    next(isOwnBuild(selectedName()) ? true : null);
-                    return;
-                }
-                fire("CitadelHudHeroBuildsDeleteSelectedBuild", child("SelectedBuildOuter"));
-                $.Schedule(0.6, function () {
-                    closeList(opened);
-                    $.Schedule(0.2, function () { tidy(next, deletes + 1, tries); });
-                });
-            });
-            return;
-        }
-
-        if (isOwnBuild(selectedName())) { closeList(opened); next(true); return; }
-        pick(own[0], function (ok) {
+        pick(current || own[0], function (ok) {
             closeList(opened);
             next(ok ? true : null);
         });
@@ -393,11 +375,26 @@ function discard(reason) {
     });
 }
 
-function save(reason) {
+function save(reason, next) {
     fire("CitadelHudHeroBuildsSaveEdits", child("PasteFromClipboardButton"));
     waitFor(function () { return !editing(); }, 2, function (closed) {
-        if (closed) { finish(true, reason); return; }
+        if (closed) { next(); return; }
         discard(reason + ", but save did not close the editor");
+    });
+}
+
+// Types the current name into the editor's name field.
+function rename(name, next) {
+    var entry = root().FindChildTraverse("BuildNameTextEntry");
+    if (!entry) { msg("no name field in the editor"); next(); return; }
+    var wanted = currentName(name);
+    msg("renaming '" + entry.text + "' to '" + wanted + "'");
+    entry.text = wanted;
+    function shown() { return selectedName() === wanted; }
+    waitFor(shown, 0.3, function (ok) {
+        if (ok) { next(); return; }
+        fire("TextEntryChanged", entry);
+        waitFor(shown, 0.3, next);
     });
 }
 
@@ -406,8 +403,22 @@ function pasteAndSave(existing) {
     waitFor(function () { return isOwnBuild(selectedName()); }, 1.0, function () {
         var name = selectedName();
         msg("after paste: '" + name + "' editing=" + editing());
-        if (isOwnBuild(name)) { save(existing ? "Deadlock Stats build updated" : "Deadlock Stats build created"); return; }
-        discard("clipboard held no Deadlock Stats build");
+        if (!isOwnBuild(name)) { discard("clipboard held no Deadlock Stats build"); return; }
+        if (!existing || !isOutdated(name)) {
+            var reason = existing ? "Deadlock Stats build updated" : "Deadlock Stats build created";
+            save(reason, function () { finish(true, reason); });
+            return;
+        }
+        rename(name, function () {
+            save("Deadlock Stats build renamed", function () {
+                waitFor(function () { return !isOutdated(selectedName()); }, 1.5, function (ok) {
+                    if (ok) { finish(true, "Deadlock Stats build renamed"); return; }
+                    // The build on the clipboard brings its own name into a new build.
+                    msg("the old name stayed, creating a new build");
+                    edit(false);
+                });
+            });
+        });
     });
 }
 
@@ -417,18 +428,6 @@ function edit(existing) {
     waitFor(editing, 3, function (ok) {
         if (!ok) { finish(false, "the editor did not open"); return; }
         pasteAndSave(existing);
-    });
-}
-
-// Deletes the selected Deadlock Stats build and creates a new one in its place. Only called once the
-// new build is on the clipboard. When the game does not delete it, it is overwritten after all.
-function replace() {
-    var old = selectedName();
-    msg("replacing '" + old + "'");
-    fire("CitadelHudHeroBuildsDeleteSelectedBuild", child("SelectedBuildOuter"));
-    waitFor(function () { return selectedName() !== old; }, 1.5, function () {
-        // The game rebuilds the shop after a build is deleted.
-        $.Schedule(0.2, function () { edit(isOwnBuild(selectedName())); });
     });
 }
 
@@ -446,7 +445,7 @@ function load(why, seconds) {
 
     // The build request and the build list run at the same time; edit once both are done.
     var got = null;
-    var own;                          // see tidy: true, false or null
+    var own;                          // see selectOwn: true, false or null
     var left = 2;
     function both() {
         if (--left > 0) return;
@@ -455,16 +454,15 @@ function load(why, seconds) {
         msg("build from " + got.source);
         if (editing()) { pasteAndSave(isOwnBuild(selectedName())); return; }
         if (own === null) { finish(false, "the Deadlock Stats build could not be selected"); return; }
-        if (own && isOutdated(selectedName())) { replace(); return; }
         edit(own);
     }
     requestBuild(why, seconds, function (ok, source) { got = { ok: ok, source: source }; both(); }, shopStays);
-    if (editing() || isOwnBuild(selectedName())) {
+    if (editing() || (isOwnBuild(selectedName()) && !isOutdated(selectedName()))) {
         // Already on the Deadlock Stats build: no need for the list.
         own = isOwnBuild(selectedName());
         both();
     } else {
-        tidy(function (state) { own = state; both(); });
+        selectOwn(function (state) { own = state; both(); });
     }
 }
 
