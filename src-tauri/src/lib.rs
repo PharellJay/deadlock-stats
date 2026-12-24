@@ -208,14 +208,14 @@ fn open_github(login: String) -> Result<(), String> {
     open_url(&format!("https://github.com/{login}")).map_err(|e| e.to_string())
 }
 
-/// Opens the project's website, Discord server or GitHub page. The page only names one of them, so no
+/// Opens the project's website, Discord server or GitHub organization. The page only names one of them, so no
 /// caller-supplied URL is ever opened.
 #[tauri::command]
 fn open_project_page(page: ProjectPage) -> Result<(), String> {
     let url = match page {
         ProjectPage::Website => "https://deadlockstats.app",
         ProjectPage::Discord => "https://discord.gg/Wf2VBpGdZR",
-        ProjectPage::Github => "https://github.com/deadlock-stats/deadlock-stats",
+        ProjectPage::Github => "https://github.com/deadlock-stats",
     };
     open_url(url).map_err(|e| e.to_string())
 }
