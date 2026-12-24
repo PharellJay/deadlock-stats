@@ -206,6 +206,12 @@ fn open_github(login: String) -> Result<(), String> {
     open_url(&format!("https://github.com/{login}")).map_err(|e| e.to_string())
 }
 
+/// Opens the project's Discord server.
+#[tauri::command]
+fn open_discord() -> Result<(), String> {
+    open_url("https://discord.gg/Wf2VBpGdZR").map_err(|e| e.to_string())
+}
+
 /// A public GitHub profile (name, avatar, bio) for the team dialog.
 #[tauri::command]
 async fn github_user(state: State<'_, AppState>, login: String) -> Result<github::GithubUser, String> {
@@ -804,6 +810,7 @@ pub fn run() {
             refresh_profile,
             open_steam_profile,
             open_github,
+            open_discord,
             github_user,
             copy_text,
             get_settings,

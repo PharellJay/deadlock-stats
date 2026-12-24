@@ -43,6 +43,9 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
   }
 }
 
+/** Opens the project's Discord server in the browser. */
+export const openDiscord = () => void call("open_discord").catch(() => {});
+
 export function query(params: Record<string, string | number | undefined | null>): string {
   const parts = Object.entries(params)
     .filter(([, value]) => value !== undefined && value !== null && value !== "")

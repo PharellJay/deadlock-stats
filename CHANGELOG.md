@@ -24,6 +24,7 @@
 - **Deaths:** a new page on the profile puts every death of your last 20 matches on the map, with your base always at the bottom. Filter by lane, mid and late game, point at a death to see who and when, and click it to open the map replay there. Beside it: deaths per match and by 9:00 against all ranks or any rank you pick, the time spent dead, and the heroes that kill you most.
 - **Wins and losses:** the Strengths chart can lay your wins over your losses, with the widest gap on top.
 - **Souls over the match:** a curve of your average souls at 3, 9, 15, 25 and 35 minutes against the usual of the rank, with the difference below each point.
+- **Discord:** the server is one click away, at the bottom of the sidebar.
 - **Player tags:** short tags say what stands out about a player: a win or losing streak, High KDA, One-trick, Dies early, Split pusher, Jungler and more. They show on every profile, for all players of the match on the Live page, and streaks in the overlay too ("4W", "3L"). Point at a tag to see the numbers behind it.
 - **API key in Settings:** paste a deadlock-api.com key in the app instead of setting an environment variable. The app checks it before saving and uses it right away. It stays on your PC.
 - **Did you follow the build?** After a match with the app open, its details show the build that was recommended, what you bought of it and when. It starts with matches played from this version on.

@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 
 import { AutoLoadBuild } from "./components/AutoLoadBuild";
 import { TitleBar } from "./components/TitleBar";
 import { Icon, LogoMark, type IconName } from "./components/ui";
-import { type GamePhase } from "./lib/api";
+import { openDiscord, type GamePhase } from "./lib/api";
 import { useCurrentHero } from "./lib/assets";
 import { useRecorderState } from "./lib/recordingData";
 import { useGameState, useLastHero, useSettingsQuery } from "./lib/live";
@@ -307,6 +307,9 @@ function MainWindow() {
             {version && <span className="num">Deadlock Stats v{version}</span>}
             <button type="button" className="credit-link" onClick={() => setTeamOpen(true)}>
               Team and contributors
+            </button>
+            <button type="button" className="credit-link" onClick={openDiscord}>
+              Discord
             </button>
           </div>
           <p>Data from deadlock-api.com. Not affiliated with Valve.</p>

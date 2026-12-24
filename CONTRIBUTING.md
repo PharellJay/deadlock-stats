@@ -2,6 +2,8 @@
 
 Bug reports, ideas and pull requests are welcome. This file covers building, testing and releasing Deadlock Stats, and the technical behavior behind the short version in the [README](README.md).
 
+Questions and ideas are easiest on [Discord](https://discord.gg/Wf2VBpGdZR).
+
 ## Reporting a bug
 
 Open an [issue](https://github.com/deadlock-stats/deadlock-stats/issues) with what you did, what you expected and what happened, plus your app version (bottom of the sidebar) and operating system.

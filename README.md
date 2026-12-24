@@ -13,7 +13,7 @@ A free, open source companion app for Windows and Linux.
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-d9c58c)](LICENSE)
 ![Platforms: Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-d9c58c)
 
-[Download](https://github.com/deadlock-stats/deadlock-stats/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/deadlock-stats/deadlock-stats/issues/new) · [Contribute](CONTRIBUTING.md)
+[Download](https://github.com/deadlock-stats/deadlock-stats/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/deadlock-stats/deadlock-stats/issues/new) · [Discord](https://discord.gg/Wf2VBpGdZR) · [Contribute](CONTRIBUTING.md)
 
 <img src="docs/images/builds.webp" alt="Build explorer: a build for Rat King against six enemy heroes, split into Lane, Mid game, Late game, Counter and If ahead" width="900">
 
@@ -92,6 +92,8 @@ It only changes game or Steam files when you ask it to:
 Deadlock Stats is a fan project. It is not affiliated with or endorsed by Valve.
 
 ## FAQ
+
+Anything missing here? Ask on [Discord](https://discord.gg/Wf2VBpGdZR).
 
 <details>
 <summary><strong>The Live page stays empty.</strong></summary>

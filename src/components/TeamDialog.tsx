@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { call } from "../lib/api";
+import { call, openDiscord } from "../lib/api";
 import { CONTRIBUTORS, CORE_TEAM, ROLE_LABEL, type CoreMember } from "../lib/team";
 import { Icon, LogoMark } from "./ui";
 
@@ -83,6 +83,9 @@ export function TeamDialog({ open, version, onClose }: { open: boolean; version:
           <h2 id="team-title">Deadlock Stats</h2>
           {version && <span className="small muted num">Version {version}</span>}
         </div>
+        <button className="btn" type="button" onClick={openDiscord}>
+          <Icon name="external" /> Discord
+        </button>
         <button className="icon-btn" type="button" aria-label="Close" onClick={onClose}>
           <Icon name="close" size={16} />
         </button>
