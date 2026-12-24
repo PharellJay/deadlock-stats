@@ -133,7 +133,7 @@ async fn refresh_profile(state: State<'_, AppState>, account_id: u32) -> Result<
         if let Some(at) = *last
             && at.elapsed() < PROFILE_REFRESH_EVERY
         {
-            let wait = PROFILE_REFRESH_EVERY - at.elapsed();
+            let wait = PROFILE_REFRESH_EVERY.saturating_sub(at.elapsed());
             return Err(ApiError {
                 status: Some(429),
                 message: format!("Refreshed a moment ago. Try again in {} min.", wait.as_secs().div_ceil(60)),
@@ -167,7 +167,7 @@ async fn refresh_profile(state: State<'_, AppState>, account_id: u32) -> Result<
     let wait = {
         let mut last = state.last_force_refetch.lock().await;
         match *last {
-            Some(at) if at.elapsed() < FORCE_REFETCH_EVERY => Some(FORCE_REFETCH_EVERY - at.elapsed()),
+            Some(at) if at.elapsed() < FORCE_REFETCH_EVERY => Some(FORCE_REFETCH_EVERY.saturating_sub(at.elapsed())),
             _ => {
                 *last = Some(Instant::now());
                 None
@@ -319,7 +319,7 @@ fn settings_view(state: &AppState) -> SettingsView {
         game_fullscreen,
         autostart: autostart::is_enabled(),
         setup_done: stored.setup_done,
-        hotkey_overlay: stored.hotkey_overlay.clone().unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_TOGGLE.into()),
+        hotkey_overlay: stored.hotkey_overlay.unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_TOGGLE.into()),
         hotkeys: state.hotkey_status.lock().expect("lock").clone(),
         recording: state.recorder.settings(),
         recording_folder: state.recorder.folder().display().to_string(),

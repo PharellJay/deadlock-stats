@@ -29,14 +29,16 @@ export function SoulsCurve({
   const curve = useSoulsCurve(tier, ready);
   const own = useMemo(() => ownCurve((matches.data ?? []).filter((m) => m.durationS >= MIN_MATCH_S).slice(0, size)), [matches.data, size]);
   const points = own.flatMap((p) => {
-    const usual = soulsAt(curve, p.timeS);
+    const usual = soulsAt(curve.data, p.timeS);
     return usual == null ? [] : [{ ...p, usual }];
   });
 
   let body: React.ReactNode;
   const last = points[points.length - 1];
-  if (matches.error) body = <ErrorNote error={matches.error} prefix="Souls could not be loaded. " />;
-  else if (matches.isPending || !curve.length) body = <Skeleton rows={4} height={36} />;
+  const error = matches.error ?? curve.error;
+  if (error) body = <ErrorNote error={error} prefix="Souls could not be loaded. " />;
+  else if (matches.isPending || curve.isPending) body = <Skeleton rows={4} height={36} />;
+  else if (!curve.data.length) body = <Empty>Too few matches at this rank.</Empty>;
   else if (!last || points.length < 2) body = <Empty>Needs 5 finished 6v6 matches.</Empty>;
   else {
     const top = Math.max(last.souls, last.usual);

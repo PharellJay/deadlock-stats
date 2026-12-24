@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { Hero, Rank } from "../lib/api";
 import { rankLabel } from "../lib/assets";
 import { timeAgo } from "../lib/format";
-import { stepRange, SUBRANKS, type RankPoint } from "../lib/rankHistory";
+import { stepBadge, stepRange, SUBRANKS, type RankPoint } from "../lib/rankHistory";
 
 const W = 320;
 const H = 150;
@@ -36,7 +36,6 @@ export function RankHistory({ points, ranks, heroById }: { points: RankPoint[]; 
     return { x, y, ticks, d };
   }, [points]);
 
-  const badgeOf = (step: number) => (Math.floor(step / SUBRANKS) + 1) * 10 + (step % SUBRANKS) + 1;
   // The profile renders this with two points or more.
   const first = points[0]!;
   const last = points[points.length - 1]!;
@@ -87,7 +86,7 @@ export function RankHistory({ points, ranks, heroById }: { points: RankPoint[]; 
             <g key={s}>
               <line className="chart-grid" x1={PAD.left} x2={W - PAD.right} y1={geo.y(s)} y2={geo.y(s)} />
               <text className="chart-tick" x={PAD.left - 6} y={geo.y(s) + 3.5} textAnchor="end">
-                {rankLabel(ranks, badgeOf(s))}
+                {rankLabel(ranks, stepBadge(s))}
               </text>
             </g>
           ))}

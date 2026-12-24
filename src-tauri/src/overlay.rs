@@ -7,8 +7,9 @@
 //! (title and class of the foreground window); Deadlock Stats does not touch the game process.
 //!
 //! The browser arguments in `tauri.conf.json` keep the WebView from handing its picture to the
-//! graphics card on its own (`--disable-direct-composition`). With that, Windows kept switching
-//! how it shows the game below the overlay, which froze the picture for 100 to 200 ms at a time.
+//! graphics card on its own (`--disable-direct-composition`). On some PCs the game's picture still
+//! freezes for 100 to 200 ms while a window is above it: Windows switches how it shows the game
+//! (multiplane overlay, MPO). Only turning MPO off in Windows ended that in tests.
 //!
 //! With the setting on, the overlay also opens by itself when a match starts and goes away
 //! when it ends, unless the player had opened it by hand: then it stays.
@@ -263,9 +264,10 @@ impl AutoOverlay {
         }
     }
 
-    /// The fold hotkey: folds a visible overlay in or out; opens it when it is closed.
+    /// The fold hotkey: folds a visible overlay in or out; opens it when it is closed, or when it
+    /// went away after a match.
     pub fn on_fold_hotkey(&self, app: &AppHandle) {
-        if app.get_webview_window(LABEL).is_none() {
+        if !self.wanted() || app.get_webview_window(LABEL).is_none() {
             if let Err(error) = self.open_by_hand(app) {
                 crate::log_line(format_args!("[overlay] could not open: {error}"));
             }

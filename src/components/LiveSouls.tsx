@@ -29,7 +29,7 @@ export function LiveSoulsView({ game, live }: { game: GameState | null; live: Li
   const players = usePlayerRanks((live?.roster?.players ?? []).map((p) => p.accountId));
   const ranks = useRanks();
   const tier = levelOf([own.data?.badge]) ?? levelOf((players.data ?? []).map((r) => r.badge));
-  const curve = useSoulsCurve(tier, now != null && !own.isPending);
+  const { data: curve } = useSoulsCurve(tier, now != null && !own.isPending);
   if (!now) return null;
 
   const usual = soulsAt(curve, now.clockS);

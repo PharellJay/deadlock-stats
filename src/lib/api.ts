@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
+import { readableName } from "./itemName";
 import type { DamageMatrix } from "./matchDetail";
 import type { RecordingSettings } from "./recordings";
 
@@ -97,7 +98,8 @@ export const mapSchema = z
 export const itemSchema = z
   .object({
     id: num,
-    name: z.string().nullish(),
+    /** New items can come without a name; the API then repeats the class name. */
+    name: z.string().transform(readableName).nullish(),
     class_name: z.string().nullish(),
     type: z.string().nullish(),
     item_slot_type: z.string().nullish(),
@@ -455,18 +457,7 @@ export const playerHeroStatsSchema = z
 export type PlayerHeroStats = z.infer<typeof playerHeroStatsSchema>;
 
 // Live data from the Rust side.
-export const gamePhases = [
-  "NotRunning",
-  "MainMenu",
-  "Hideout",
-  "PartyHideout",
-  "InQueue",
-  "MatchIntro",
-  "InMatch",
-  "PostMatch",
-  "Spectating",
-] as const;
-export type GamePhase = (typeof gamePhases)[number];
+export type GamePhase = "NotRunning" | "MainMenu" | "Hideout" | "PartyHideout" | "InQueue" | "MatchIntro" | "InMatch" | "PostMatch" | "Spectating";
 
 export type GameState = {
   phase: GamePhase;
@@ -542,7 +533,6 @@ export type SettingsView = {
   /** Where the deadlock-api.com key comes from; null without one. */
   apiKey: "saved" | "env" | null;
   reportMatches: boolean;
-  /** The number the player works on, a `NumberId`; null until one is picked. */
   buildMod: {
     state: "noGame" | "notInstalled" | "installed" | "outdated";
     file: string | null;

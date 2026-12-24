@@ -22,8 +22,9 @@ const KINDS: { kind: MomentKind; label: string }[] = [
   { kind: "assist", label: "Assists" },
   { kind: "objective", label: "Objectives" },
 ];
-/** Kept for the next video of this session. */
+/** Kept for the next video of this session: the volume, and the one to go back to after muting. */
 let lastVolume = 1;
+let lastAudible = 1;
 
 export type MatchChoice = { matchId: number; label: string; shiftS: number };
 
@@ -116,15 +117,22 @@ export function RecordingPlayer({
   }, [speed]);
   useEffect(() => {
     lastVolume = volume;
+    if (volume > 0) lastAudible = volume;
     if (el.current) el.current.volume = volume;
   }, [volume]);
   // The element fills the app's window; the window has to fill the screen as well.
   useEffect(() => {
-    const follow = () => void getCurrentWindow().setFullscreen(document.fullscreenElement != null).catch(() => {});
+    let full = false;
+    const follow = () => {
+      full = document.fullscreenElement != null;
+      void getCurrentWindow().setFullscreen(full).catch(() => {});
+    };
     document.addEventListener("fullscreenchange", follow);
     return () => {
       document.removeEventListener("fullscreenchange", follow);
+      // Taking the element off the page ends its full screen, but by now nobody listens any more.
       if (document.fullscreenElement) void document.exitFullscreen();
+      if (full) void getCurrentWindow().setFullscreen(false).catch(() => {});
     };
   }, []);
   // Set here and not in the markup, so that leaving lets go of the decoder and what is buffered right
@@ -215,7 +223,7 @@ export function RecordingPlayer({
             <span className="num small replay-clock">
               {duration(now)} <span className="muted">/ {duration(end)}</span>
             </span>
-            <button type="button" className="icon-btn" aria-label={volume > 0 ? "Mute" : "Sound on"} onClick={() => setVolume(volume > 0 ? 0 : 1)}>
+            <button type="button" className="icon-btn" aria-label={volume > 0 ? "Mute" : "Sound on"} onClick={() => setVolume(volume > 0 ? 0 : lastAudible)}>
               <Icon name={volume > 0 ? "sound" : "muted"} />
             </button>
             <input className="recording-volume" type="range" min={0} max={1} step={0.05} value={volume} aria-label="Volume" onChange={(e) => setVolume(Number(e.target.value))} />

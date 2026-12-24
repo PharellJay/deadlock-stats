@@ -227,7 +227,7 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
 }
 
-export function SteamButton({ accountId, label = "Steam" }: { accountId: number; label?: string }) {
+export function SteamButton({ accountId }: { accountId: number }) {
   return (
     <button
       type="button"
@@ -239,23 +239,7 @@ export function SteamButton({ accountId, label = "Steam" }: { accountId: number;
       }}
     >
       <Icon name="external" size={13} />
-      {label}
-    </button>
-  );
-}
-
-export function ProfileButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      className="btn ghost tiny"
-      title="Open the profile in Deadlock Stats"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-    >
-      Profile
+      Steam
     </button>
   );
 }

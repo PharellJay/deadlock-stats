@@ -137,8 +137,8 @@ function InsightText({ insight: i, heroById }: { insight: Insight; heroById: Map
     case "streak":
       return (
         <>
-          <span className={`insight-mark ${i.won ? "good" : "bad"}`}>{i.n}</span>
-          <span>{i.won ? "wins in a row" : "losses in a row. Time for a break?"}</span>
+          <span className="insight-mark bad">{i.n}</span>
+          <span>losses in a row. Time for a break?</span>
         </>
       );
     case "comfort": {

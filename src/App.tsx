@@ -340,7 +340,7 @@ function MainWindow() {
       </div>
       {teamOpen && (
         <Suspense fallback={null}>
-          <TeamDialog open version={version} onClose={() => setTeamOpen(false)} />
+          <TeamDialog version={version} onClose={() => setTeamOpen(false)} />
         </Suspense>
       )}
       <AutoLoadBuild game={game} />

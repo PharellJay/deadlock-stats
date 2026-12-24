@@ -403,11 +403,12 @@ impl<F: Fn(&LiveRoster)> Tracker<F> {
             self.hud = Some((received, hud));
             return;
         }
-        // A complete list (heroes and all, e.g. from the broadcast) is never replaced by the HUD's.
-        if live.roster.as_ref().is_some_and(|old| old.complete || fullness(&hud.players) < fullness(&old.players)) {
+        let wanted = expected.max(hud.total);
+        // A complete list (heroes and all, e.g. from the broadcast) is never replaced by the HUD's,
+        // unless it counted as complete while the match was taken for a smaller one.
+        if live.roster.as_ref().is_some_and(|old| is_complete(old, wanted) || fullness(&hud.players) < fullness(&old.players)) {
             return;
         }
-        let wanted = expected.max(hud.total);
         let roster = Roster {
             match_id,
             source: RosterSource::Hud,
@@ -795,6 +796,18 @@ mod tests {
         assert!(!tracker.round().await.complete);
         tracker.game.write().await.local_account_id = Some(11);
         assert!(tracker.round().await.complete, "the line is used once the sides are clear");
+    }
+
+    #[tokio::test]
+    async fn a_full_hud_line_replaces_one_from_when_the_top_bar_was_half_filled() {
+        let (service, mut tracker) = tracker_in_match(1, Some(11)).await;
+        tracker.game.write().await.match_mode = crate::log::state::MatchMode::StreetBrawl;
+        let eight: Vec<String> = (0..8).map(|i| format!("{}{}:{}", if i < 4 { 'a' } else { 'b' }, i + 1, 11 + i)).collect();
+        service.on_mod_line(&format!("[DeadlockStats] players 8/8: {}", eight.join(" ")));
+        assert!(tracker.round().await.complete);
+        service.on_mod_line(&hud_line(11));
+        tracker.round().await;
+        assert_eq!(service.live.lock().await.roster.as_ref().map(|r| r.players.len()), Some(12));
     }
 
     #[tokio::test]

@@ -3,7 +3,7 @@ import type { AbilityOrder, AbilityStep } from "./abilityOrder";
 import type { Item } from "./api";
 
 /** Unlock, then three upgrades. */
-const MAX_LEVEL = 3;
+export const MAX_LEVEL = 3;
 
 /**
  * A published build's ability order (the game's currency changes: currency 2 unlocks an
@@ -34,10 +34,10 @@ export function orderFromCurrencyChanges(
 }
 
 /** Maxed abilities by when they were maxed, then the rest by how far they got. */
-export function maxOrder(abilities: Item[], steps: AbilityStep[], level: Map<number, number>, maxLevel = MAX_LEVEL): Item[] {
+export function maxOrder(abilities: Item[], steps: AbilityStep[], level: Map<number, number>): Item[] {
   const maxedAt = new Map<number, number>();
   steps.forEach((s, i) => {
-    if (s.level === maxLevel) maxedAt.set(s.ability.id, i);
+    if (s.level === MAX_LEVEL) maxedAt.set(s.ability.id, i);
   });
   const rank = (a: Item) => maxedAt.get(a.id) ?? 100 - (level.get(a.id) ?? 0);
   return [...abilities].sort((a, b) => rank(a) - rank(b));

@@ -6,6 +6,7 @@ import { rankLabel, useHeroById, useRanks } from "../lib/assets";
 import { errorText, kda, wilsonLower } from "../lib/format";
 import { useHistoryWith, useRosterStats, useRosterTags } from "../lib/live";
 import type { PlayerTag } from "../lib/playerTags";
+import { averageBadge } from "../lib/rankHistory";
 import { rosterTeams } from "../lib/roster";
 
 type Props = {
@@ -186,18 +187,16 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
   if (views.length === 0) return null;
 
   const teamAverage = (team: PlayerView[]) => {
-    const badges = team.map((p) => p.badge).filter((b): b is number => b != null && b > 0);
-    const avgBadge = badges.length ? Math.round(badges.reduce((a, b) => a + b, 0) / badges.length) : null;
     // Every game counts once, so two lost games of a newcomer do not drag the whole team down.
     const games = team.reduce((a, p) => a + (p.onHero?.matches_played ?? 0), 0);
     const wins = team.reduce((a, p) => a + (p.onHero?.wins ?? 0), 0);
-    return { avgBadge, wr: games ? wins / games : null, games };
+    return { avgBadge: averageBadge(team.map((p) => p.badge)), wr: games ? wins / games : null, games };
   };
 
   const known = (p: PlayerView) => {
     const tags: string[] = [];
     if (p.withMe) tags.push(`${p.withMe.matches}× with you`);
-    if (p.againstMe) tags.push(`${p.againstMe.matches}× against you`);
+    if (p.againstMe) tags.push(`${p.againstMe.matches}× vs you`);
     return tags.length ? <span className="tag" title="From your match history">{tags.join(" · ")}</span> : null;
   };
 
@@ -262,7 +261,7 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
       `${p.label}, ${hero?.name ?? "unknown hero"}`,
       p.onHero ? `${games} ${games === 1 ? "game" : "games"} on this hero, KDA ${kda(p.onHero, 1)}` : p.newOnHero ? "First game on this hero" : null,
       p.withMe && `${p.withMe.matches}× with you`,
-      p.againstMe && `${p.againstMe.matches}× against you`,
+      p.againstMe && `${p.againstMe.matches}× vs you`,
       ...p.tags.map((t) => t.reason.replace(/\.$/, "")),
     ];
     const streak = p.tags.find((t) => t.id === "win-streak" || t.id === "losing-streak");

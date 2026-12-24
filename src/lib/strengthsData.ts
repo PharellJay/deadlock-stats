@@ -156,7 +156,8 @@ export function usePerformanceCurve(tier: number | null, enabled = true) {
 /** The usual souls over a match at a rank, ready for `soulsAt`. */
 export function useSoulsCurve(tier: number | null, enabled = true) {
   const curve = usePerformanceCurve(tier, enabled);
-  return useMemo(() => rankCurve(curve.data ?? []), [curve.data]);
+  const data = useMemo(() => rankCurve(curve.data ?? []), [curve.data]);
+  return { data, error: curve.error, isPending: curve.isPending };
 }
 
 /** The usual totals at each snapshot at a rank, all heroes together. */

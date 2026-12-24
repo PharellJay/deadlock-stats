@@ -9,11 +9,9 @@ import { errorText } from "./format";
 export type UpdateState = {
   phase: "idle" | "checking" | "none" | "available" | "downloading" | "error";
   version?: string;
-  notes?: string;
   /** 0..1 while downloading, when the size is known. */
   progress?: number;
   error?: string;
-  checkedAt?: number;
 };
 
 let state: UpdateState = { phase: "idle" };
@@ -25,18 +23,22 @@ function set(next: UpdateState) {
   listeners.forEach((l) => l());
 }
 
+const busy = () => state.phase === "checking" || state.phase === "downloading";
+
 export async function checkForUpdate(): Promise<void> {
-  if (state.phase === "checking" || state.phase === "downloading") return;
-  set({ ...state, phase: "checking", error: undefined });
+  if (busy()) return;
+  // An update already on offer stays there while the background check runs, and when it fails.
+  const offered = state.phase === "available";
+  if (!offered) set({ ...state, phase: "checking", error: undefined });
   try {
-    pending = await check();
-    set(
-      pending
-        ? { phase: "available", version: pending.version, notes: pending.body ?? undefined, checkedAt: Date.now() }
-        : { phase: "none", checkedAt: Date.now() },
-    );
+    const found = await check();
+    // The one on offer can be installing by now.
+    if (offered && busy()) return;
+    pending = found;
+    set(found ? { phase: "available", version: found.version } : { phase: "none" });
   } catch (e) {
-    set({ phase: "error", error: checkError(errorText(e)), checkedAt: Date.now() });
+    if (offered) return;
+    set({ phase: "error", error: checkError(errorText(e)) });
   }
 }
 
@@ -62,7 +64,7 @@ export async function installUpdate(): Promise<void> {
     });
     await relaunch();
   } catch (e) {
-    set({ phase: "error", version, error: errorText(e), checkedAt: Date.now() });
+    set({ phase: "error", version, error: errorText(e) });
   }
 }
 

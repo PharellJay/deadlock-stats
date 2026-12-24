@@ -196,7 +196,7 @@ export function sessionDrop(slots: SessionSlot[]): { after: number; before: numb
 export type HeroRecord = { heroId: number; matches: number; wins: number };
 
 export type Insight =
-  | { kind: "streak"; won: boolean; n: number }
+  | { kind: "streak"; n: number }
   | { kind: "comfort"; heroId: number; rate: number; matches: number; overall: number }
   | { kind: "trap"; heroId: number; rate: number; matches: number; overall: number }
   | { kind: "session"; after: number; before: number; later: number };
@@ -210,14 +210,11 @@ export const MIN_HERO_MATCHES = 15;
  */
 export function insights(matches: PlayedMatch[], heroes: HeroRecord[], slots: SessionSlot[]): Insight[] {
   const out: Insight[] = [];
+  // The tags show wins in a row already; a losing run gets a note with advice.
   const decided = matches.filter((m) => m.won != null);
-  const first = decided[0]?.won;
-  if (first != null) {
-    let n = 0;
-    while (n < decided.length && decided[n]!.won === first) n++;
-    // The streak tile shows wins already; a losing run gets a note with advice.
-    if (n >= 3 && !first) out.push({ kind: "streak", won: first, n });
-  }
+  const lastWin = decided.findIndex((m) => m.won);
+  const losses = lastWin < 0 ? decided.length : lastWin;
+  if (losses >= 3) out.push({ kind: "streak", n: losses });
   const totalMatches = heroes.reduce((a, h) => a + h.matches, 0);
   const overall = totalMatches ? heroes.reduce((a, h) => a + h.wins, 0) / totalMatches : null;
   if (overall != null) {

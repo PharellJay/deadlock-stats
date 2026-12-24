@@ -12,11 +12,10 @@ const openGithub = (login: string) => {
 type GithubUser = { login: string; name: string | null; bio: string | null; avatarUrl: string; publicRepos: number; followers: number };
 
 /** The public GitHub profile, fetched by the Rust side once per session. */
-function useGithubUser(login: string, enabled: boolean) {
+function useGithubUser(login: string) {
   return useQuery({
     queryKey: ["github-user", login],
     queryFn: () => call<GithubUser>("github_user", { login }),
-    enabled,
     staleTime: Infinity,
     retry: false,
   });
@@ -43,8 +42,8 @@ function Avatar({ login, size }: { login: string; size: number }) {
   );
 }
 
-function MemberCard({ member, open }: { member: CoreMember; open: boolean }) {
-  const user = useGithubUser(member.login, open).data;
+function MemberCard({ member }: { member: CoreMember }) {
+  const user = useGithubUser(member.login).data;
   return (
     <button type="button" className="member" onClick={() => openGithub(member.login)} title={`Open @${member.login} on GitHub`}>
       <Avatar login={member.login} size={40} />
@@ -59,15 +58,12 @@ function MemberCard({ member, open }: { member: CoreMember; open: boolean }) {
 }
 
 /** Version, the team and everyone with accepted commits. */
-export function TeamDialog({ open, version, onClose }: { open: boolean; version: string | null; onClose: () => void }) {
+export function TeamDialog({ version, onClose }: { version: string | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
+    if (!ref.current?.open) ref.current?.showModal();
+  }, []);
 
   return (
     <dialog
@@ -97,7 +93,7 @@ export function TeamDialog({ open, version, onClose }: { open: boolean; version:
         <span className="label">Team</span>
         <div className="team-grid">
           {CORE_TEAM.map((m) => (
-            <MemberCard key={m.login} member={m} open={open} />
+            <MemberCard key={m.login} member={m} />
           ))}
         </div>
 

@@ -74,12 +74,12 @@ export function BuildCard({ aside, ...props }: Props & { aside: ReactNode }) {
   );
 }
 
-function MatchupStrip({ heroId, enemyIds, allyIds, filters, heroById, size = 26 }: Props & { size?: number }) {
+function MatchupStrip({ heroId, enemyIds, allyIds, filters, heroById }: Props) {
   const matchups = useMatchups(heroId, enemyIds, allyIds, filters);
   if (enemyIds.length === 0 && allyIds.length === 0) return null;
   const cell = (m: { heroId: number; winRate: number | null; matches: number }) => (
     <div key={m.heroId} className="matchup" title={`${heroById.get(m.heroId)?.name ?? ""}: ${m.matches} matches`}>
-      <HeroIcon hero={heroById.get(m.heroId)} size={size} />
+      <HeroIcon hero={heroById.get(m.heroId)} size={26} />
       {matchups.isPending ? <span className="muted">…</span> : <WinRate rate={m.winRate} games={m.matches} />}
     </div>
   );

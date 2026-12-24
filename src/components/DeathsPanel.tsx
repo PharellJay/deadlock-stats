@@ -6,6 +6,7 @@ import { duration } from "../lib/format";
 import type { ModeFilter } from "../lib/profileStats";
 import { numberSummary } from "../lib/strengths";
 import { DEATH_MATCHES, useDeathMatches, type ReadingsState } from "../lib/strengthsData";
+import { rankNameOf } from "./StrengthsPage";
 import { RankSelect } from "./StrengthsPanel";
 import { Empty, ErrorNote, HeroIcon, Panel, Skeleton } from "./ui";
 
@@ -56,7 +57,7 @@ export function DeathsPanel({
   if (summary?.matches === 0) return <Panel title="Where"><Empty>No finished 6v6 matches yet.</Empty></Panel>;
 
   const recent = state.readings.slice(0, DEATH_MATCHES);
-  const rankName = tier == null ? "all ranks" : (ranks?.find((r) => r.tier === tier)?.name ?? "rank");
+  const rankName = rankNameOf(ranks, tier);
   const perMatch = summary ? summary.deaths.length / summary.matches : null;
   const all = numberSummary("deaths", recent);
   const lane = numberSummary("laneDeaths", recent);

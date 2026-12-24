@@ -331,10 +331,13 @@ impl Recorder {
             let over = lock(&self.ended).is_some_and(|at| at.elapsed() > TAIL);
             if over {
                 self.stop();
+            }
+            let running = lock(&self.running).is_some();
+            // What the log knows about the match is still needed while its file is completed.
+            if over && !running {
                 *lock(&self.current) = None;
                 *lock(&self.ended) = None;
             }
-            let running = lock(&self.running).is_some();
             if running && space_checked.elapsed() > Duration::from_secs(15) {
                 space_checked = Instant::now();
                 if free_space(&self.folder()).is_some_and(|free| free < SPACE_TO_GO_ON) {

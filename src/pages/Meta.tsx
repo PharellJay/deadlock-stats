@@ -211,7 +211,7 @@ function HeroDetail({
                   <span>{phase.range}</span>
                 </span>
                 {core.map((r) => (
-                  <ItemIcon key={r.item.id} item={r.item} size={32} />
+                  <ItemIcon key={r.item.id} item={r.item} size={28} />
                 ))}
               </div>
             ))}

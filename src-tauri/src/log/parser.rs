@@ -203,7 +203,7 @@ impl LogParser {
             }
         } else if let Some(caps) = p.loaded_hero.captures(line) {
             let is_hideout = matches!(state.phase, GamePhase::Hideout | GamePhase::PartyHideout);
-            if !(is_hideout && !self.hideout_loaded) {
+            if !is_hideout || self.hideout_loaded {
                 self.apply_hero_signal(state, &caps[1]);
             }
         } else if let Some(caps) = p.client_hero_vmdl.captures(line) {

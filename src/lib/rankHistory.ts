@@ -7,7 +7,6 @@ export type HistoryRow = {
   match_result: number;
   player_team: number;
   ranked_display_badge?: number | null;
-  ranked_delta?: number | null;
 };
 
 export type RankPoint = {
@@ -27,6 +26,17 @@ const TOP_STEP = 11 * SUBRANKS - 1;
 
 export function rankStep(badge: number): number {
   return (Math.floor(badge / 10) - 1) * SUBRANKS + ((badge % 10) - 1);
+}
+
+/** The badge at a step, the way back from `rankStep`. */
+export function stepBadge(step: number): number {
+  return (Math.floor(step / SUBRANKS) + 1) * 10 + (step % SUBRANKS) + 1;
+}
+
+/** The middle of several badges; null without any. Badges themselves jump from 66 to 71, their steps do not. */
+export function averageBadge(badges: (number | null)[]): number | null {
+  const steps = badges.filter((b): b is number => (b ?? 0) > 10).map(rankStep);
+  return steps.length ? stepBadge(Math.round(steps.reduce((a, b) => a + b, 0) / steps.length)) : null;
 }
 
 /** The last `limit` ranked matches with a badge, oldest first. */

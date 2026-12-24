@@ -514,12 +514,11 @@ tr.selected td { background: var(--gold-soft); }
 .slot { display: inline-block; width: 36px; height: 36px; border-radius: var(--r-sm); border: 1px dashed var(--line-strong); background: transparent; padding: 0; flex: none; }
 .slot.filled { border: 0; cursor: pointer; }
 .hero-grid { display: grid; grid-template-columns: repeat(auto-fill, 46px); gap: 5px; }
-.hero-pick { all: unset; cursor: pointer; position: relative; border-radius: 8px; padding: 2px; border: 2px solid transparent; }
-.hero-pick:hover { border-color: var(--line-strong); }
-.hero-pick:focus-visible { outline: 2px solid var(--gold); }
-.hero-pick.hero { border-color: var(--gold); }
-.hero-pick.enemy { border-color: var(--bad); }
-.hero-pick.ally { border-color: var(--good); }
+.hero-grid .hero-pick { padding: 2px; border: 2px solid transparent; border-radius: 8px; }
+.hero-grid .hero-pick:hover { border-color: var(--line-strong); }
+.hero-grid .hero-pick.hero { border-color: var(--gold); }
+.hero-grid .hero-pick.enemy { border-color: var(--bad); }
+.hero-grid .hero-pick.ally { border-color: var(--good); }
 
 
 /* ---------- Teams ---------- */
@@ -648,7 +647,7 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 .hero-line { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 40px; gap: 8px; align-items: center; font-size: var(--fs-sm); }
 .hero-line .num { font-weight: 600; text-align: right; }
 .hero-line .sample { text-align: right; }
-.phase-label { display: flex; flex-direction: column; width: 84px; flex: none; font-size: var(--fs-sm); line-height: 1.25; }
+.phase-label { display: flex; flex-direction: column; width: 78px; flex: none; font-size: var(--fs-sm); line-height: 1.25; }
 .phase-label span { font-size: var(--fs-xs); color: var(--muted); }
 .tag.ok { background: #5ccb8b1f; color: var(--good); }
 .tag.missing { background: #ef6b611f; color: var(--bad); }
@@ -776,6 +775,8 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 .grid-even.items-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 @media (max-width: 1000px) {
   .item-search { margin-left: 0; width: 100%; }
+  .item-table :is(th, td) { padding-inline: 6px; }
+  .item-table :is(th, td):first-child { padding-left: 12px; }
   .grid-even.items-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 }
 

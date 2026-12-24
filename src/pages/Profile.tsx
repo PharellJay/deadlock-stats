@@ -13,6 +13,7 @@ import {
   steamProfileSchema,
   type MatchHistoryEntry,
 } from "../lib/api";
+import { parseAccountId } from "../lib/accountId";
 import { badgeParts, heroByCodename, rankLabel, useHeroById, useHeroes, useRanks } from "../lib/assets";
 import { count, errorText, formatNumber, kda, timeAgo } from "../lib/format";
 import {
@@ -28,6 +29,7 @@ import {
   useSteamProfiles,
 } from "../lib/live";
 import {
+  ETERNUS_TIER,
   MODES,
   currentSession,
   form,
@@ -55,17 +57,6 @@ import { RankHistory } from "../components/RankHistory";
 import { DeathsPanel } from "../components/DeathsPanel";
 import { MatchDetail } from "../components/MatchDetail";
 import { MatchTable, type MatchRow } from "../components/MatchTable";
-
-const STEAM_ID64_BASE = 76561197960265728n;
-
-/** Accepts an account id, a SteamID64, or a profile URL that contains one. */
-function parseAccountId(text: string): number | null {
-  const digits = text.match(/\d{5,20}/)?.[0];
-  if (!digits) return null;
-  const n = BigInt(digits);
-  if (n > STEAM_ID64_BASE) return Number(n - STEAM_ID64_BASE);
-  return n < 4294967296n ? Number(n) : null;
-}
 
 /** The profile's pages in the sidebar. */
 export type ProfileSection = "overview" | "strengths" | "heroes" | "deaths";
@@ -181,9 +172,6 @@ export function ProfilePage({ accountId, section, onSection, onSelect, ownAccoun
     </>
   );
 }
-
-/** Eternus, the highest rank tier. */
-const TOP_TIER = 11;
 
 /** Beside twelve heroes this many matches on one of them end at about the same height. */
 const HERO_MATCHES = 10;
@@ -361,7 +349,7 @@ function PlayerProfile({
   // The next rank up from the own one, without one from the rank of the opponents.
   const guessed = useLevelFromOpponents(nextRankOpen && rankKnown && ownTier == null ? accountId : null);
   const level = ownTier ?? guessed;
-  const nextTier = level == null ? null : Math.min(TOP_TIER, level + 1);
+  const nextTier = level == null ? null : Math.min(ETERNUS_TIER, level + 1);
   const nextRank = useReadings(accountId, modeFilter, nextTier, nextRankOpen && rankKnown && nextTier != null);
   const tags = useMemo(() => {
     const last = own.readings.slice(0, TAG_MATCHES);

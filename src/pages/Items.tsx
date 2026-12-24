@@ -243,7 +243,7 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
                     <td>
                       <button type="button" className="link inline strong item-cell">
                         <ItemIcon item={r.item} size={28} />
-                        <span className="ellipsis">{r.item.name}</span>
+                        <span className="item-name">{r.item.name}</span>
                       </button>
                     </td>
                     <td className="n strong">

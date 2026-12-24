@@ -82,7 +82,7 @@ export function MatchDetail({
   const isMe = useGameState()?.localAccountId === highlight;
   const homeTitle = isMe ? "Your team" : `${nameOf.get(highlight) ?? "This player"}'s team`;
   const teamTitle = useCallback((team: number) => (team === homeTeam ? homeTitle : "Enemy team"), [homeTeam, homeTitle]);
-  const homeLead = useMemo(() => (homeTeam === 0 ? lead : lead.map((p) => ({ ...p, lead: -p.lead }))), [lead, homeTeam]);
+  const homeLead = useMemo(() => (homeTeam === 0 ? lead : lead.map((p): LeadPoint => ({ ...p, souls: [p.souls[1], p.souls[0]], lead: -p.lead }))), [lead, homeTeam]);
   const label = (p: DetailPlayer) => nameOf.get(p.account_id) ?? heroById.get(p.hero_id)?.name ?? `Account ${p.account_id}`;
 
   /** Items held at the end, most expensive first; the scoreboard shows six of them. */
