@@ -353,21 +353,15 @@ export function verdict(score: number): "Strong" | "Average" | "Weak" {
 /** Kills and assists belong to fighting, which counts them together. */
 const axisOf = (id: NumberId): AxisId => AXES.find((a) => a.parts.some(([part]) => part === id))?.id ?? "fighting";
 
-/** Up to two numbers that are clearly good, from different axes, and the weakest one if it is clearly weak. */
-export function atAGlance(matches: MatchReadings[]): { good: NumberScore[]; weak: NumberScore | null } {
+/** Up to two numbers that are clearly good and two that are clearly weak, the most telling first, each pair from different axes. */
+export function atAGlance(matches: MatchReadings[]): { good: NumberScore[]; weak: NumberScore[] } {
   const all = scoredNumbers(matches).sort((a, b) => b.score - a.score);
-  const good = all.filter((n, i) => n.score >= 60 && all.findIndex((m) => axisOf(m.id) === axisOf(n.id)) === i).slice(0, 2);
-  const last = all[all.length - 1];
-  return { good, weak: last && last.score <= 40 ? last : null };
+  return { good: onePerAxis(all.filter((n) => n.score >= 60)), weak: onePerAxis(all.filter((n) => n.score <= 40).reverse()) };
 }
 
-/** The numbers a player can pick as their goal. */
-export const GOALS = GAP_NUMBERS;
-export const isGoal = (id: string | null | undefined): id is NumberId => GOALS.some((g) => g === id);
-
-/** Whether a match met the goal: at least as good as usual on the hero. */
-export function goalMet(id: NumberId, r: Reading): boolean {
-  return NUMBERS[id].lowerIsBetter ? r.value <= r.usual : r.value >= r.usual;
+/** The first two from different axes: souls and last hits tell the same story. */
+function onePerAxis<T extends { id: NumberId }>(list: T[]): T[] {
+  return list.filter((n, i) => list.findIndex((x) => axisOf(x.id) === axisOf(n.id)) === i).slice(0, 2);
 }
 
 export type ReviewLine = { id: NumberId; value: number; usual: number; percentile: number };
@@ -378,9 +372,7 @@ export function matchReview(m: MatchReadings): { good: ReviewLine[]; bad: Review
     const r = m[id];
     return r ? [{ id, ...(r.played ?? { value: r.value, usual: r.usual }), percentile: Math.min(99, Math.max(1, Math.round(r.percentile))) }] : [];
   }).sort((a, b) => b.percentile - a.percentile);
-  // Souls and last hits tell the same story: one number per axis is enough.
-  const pick = (list: ReviewLine[]) => list.filter((n, i) => list.findIndex((x) => axisOf(x.id) === axisOf(n.id)) === i).slice(0, 2);
-  return { good: pick(all.filter((n) => n.percentile >= 60)), bad: pick(all.filter((n) => n.percentile <= 40).reverse()) };
+  return { good: onePerAxis(all.filter((n) => n.percentile >= 60)), bad: onePerAxis(all.filter((n) => n.percentile <= 40).reverse()) };
 }
 
 export type HeroStrengths = { heroId: number; matches: number; scores: Strengths };

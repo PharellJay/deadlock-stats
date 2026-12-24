@@ -543,7 +543,6 @@ export type SettingsView = {
   apiKey: "saved" | "env" | null;
   reportMatches: boolean;
   /** The number the player works on, a `NumberId`; null until one is picked. */
-  goal: string | null;
   buildMod: {
     state: "noGame" | "notInstalled" | "installed" | "outdated";
     file: string | null;

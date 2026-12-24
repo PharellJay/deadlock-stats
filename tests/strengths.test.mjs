@@ -1,7 +1,7 @@
 // Run with: pnpm test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atAGlance, AXES, goalMet, gradeOf, isGoal, matchReview, NUMBERS, normalShare, numberSummary, overallGrade, percentileIn, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
+import { atAGlance, AXES, gradeOf, matchReview, NUMBERS, normalShare, numberSummary, overallGrade, percentileIn, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
 
 const spread = (p1, p50, p99) => {
   const at = (p) => (p <= 50 ? p1 + ((p50 - p1) * (p - 1)) / 49 : p50 + ((p99 - p50) * (p - 50)) / 49);
@@ -144,14 +144,15 @@ test("the gaps to a rank list what lies below its middle, the biggest first", ()
 
 const list = (n, change = {}) => Array.from({ length: n }, () => readMatch({ ...typical, ...change }, bench));
 
-test("the summary names strengths of different axes and one weakness", () => {
+test("the summary names strengths of different axes and two weaknesses", () => {
   // Souls, last hits and jungle are all farming: only one of them may show.
-  const { good, weak } = atAGlance(list(20, { netWorth: 52000, lastHits: 180, neutralDamage: 56000, heroDamage: 42000, laneDeaths: 4 }));
+  const { good, weak } = atAGlance(list(20, { netWorth: 52000, lastHits: 180, neutralDamage: 56000, heroDamage: 42000, laneDeaths: 4, deaths: 12 }));
   assert.equal(good.length, 2);
   assert.ok(good.some((n) => n.id === "damage"));
   assert.equal(good.filter((n) => ["souls", "lastHits", "jungle"].includes(n.id)).length, 1);
-  assert.equal(weak.id, "laneDeaths");
-  assert.deepEqual(atAGlance(list(20)), { good: [], weak: null });
+  assert.deepEqual(weak.map((n) => n.id).sort(), ["deaths", "laneDeaths"]);
+  assert.ok(weak[0].score <= weak[1].score);
+  assert.deepEqual(atAGlance(list(20)), { good: [], weak: [] });
 });
 
 test("a review shows the match's own numbers, not the ones brought to the usual length", () => {
@@ -160,16 +161,6 @@ test("a review shows the match's own numbers, not the ones brought to the usual 
   const deaths = bad.find((n) => n.id === "deaths");
   assert.equal(deaths.value, 24);
   assert.ok(Math.abs(deaths.usual - 12) < 0.01);
-});
-
-test("the goal is met at the usual or better", () => {
-  const lane = (value) => ({ value, usual: 1.3, percentile: 50 });
-  assert.equal(goalMet("laneDeaths", lane(1)), true);
-  assert.equal(goalMet("laneDeaths", lane(2)), false);
-  assert.equal(goalMet("denies", { value: 4, usual: 3, percentile: 60 }), true);
-  assert.equal(isGoal("laneDeaths"), true);
-  assert.equal(isGoal("takedowns"), false);
-  assert.equal(isGoal(null), false);
 });
 
 test("heroes with too few matches are left out", () => {

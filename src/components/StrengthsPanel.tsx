@@ -14,7 +14,6 @@ import {
   type Axis,
   type AxisId,
   type MatchReadings,
-  type NumberId,
   type Strengths,
 } from "../lib/strengths";
 import type { ReadingsState } from "../lib/strengthsData";
@@ -22,6 +21,19 @@ import { Panel } from "./ui";
 
 export const WINDOWS = [10, 20, 50] as const;
 export type WindowSize = (typeof WINDOWS)[number];
+
+/** How many of the last matches count. */
+export function WindowTabs({ size, onSize }: { size: WindowSize; onSize: (n: WindowSize) => void }) {
+  return (
+    <span className="tabs" role="group" aria-label="Last matches">
+      {WINDOWS.map((n) => (
+        <button key={n} type="button" className="tab" aria-pressed={size === n} title={`Last ${n} matches`} onClick={() => onSize(n)}>
+          {n}
+        </button>
+      ))}
+    </span>
+  );
+}
 
 /** One thing to try per axis. */
 const ADVICE: Record<AxisId, string> = {
@@ -33,8 +45,8 @@ const ADVICE: Record<AxisId, string> = {
   survival: "Look at the deaths in your last matches: who, where, how fast.",
 };
 
-/** The small chart on the overview shows as many matches as the page opens with. */
-const CARD_MATCHES = 20;
+/** The overview card and the summary look at the same matches, so they always agree. */
+export const SUMMARY_MATCHES = 20;
 
 const W = 360;
 const H = 312;
@@ -103,11 +115,10 @@ function Radar({ now, before, results, active, onPick }: { now: Strengths; befor
 }
 
 /** The chart alone for the profile overview, with the way to everything behind it. */
-export function StrengthsCard({ state, goal, onDetails }: { state: ReadingsState; goal: NumberId | null; onDetails: () => void }) {
-  const recent = useMemo(() => state.readings.slice(0, CARD_MATCHES), [state.readings]);
+export function StrengthsCard({ state, onDetails }: { state: ReadingsState; onDetails: () => void }) {
+  const recent = useMemo(() => state.readings.slice(0, SUMMARY_MATCHES), [state.readings]);
   const now = useMemo(() => strengths(recent), [recent]);
   const { good, weak } = useMemo(() => atAGlance(recent), [recent]);
-  const focus = goal ?? weak?.id;
   // Too few matches or no answer: the page itself says why, the overview just leaves the card out.
   if (!state.pending && (state.error || state.readings.length < MIN_SCORED)) return null;
   return (
@@ -120,7 +131,7 @@ export function StrengthsCard({ state, goal, onDetails }: { state: ReadingsState
       }
     >
       <div className="strengths-small">{!state.pending && <Radar now={now} before={null} />}</div>
-      {(good.length > 0 || focus) && (
+      {(good.length > 0 || weak.length > 0) && (
         <dl className="strengths-short">
           {good.length > 0 && (
             <>
@@ -128,10 +139,10 @@ export function StrengthsCard({ state, goal, onDetails }: { state: ReadingsState
               <dd>{good.map((n) => NUMBERS[n.id].label).join(", ")}</dd>
             </>
           )}
-          {focus && (
+          {weak.length > 0 && (
             <>
               <dt className="bad">Work on</dt>
-              <dd>{NUMBERS[focus].label}</dd>
+              <dd>{weak.map((n) => NUMBERS[n.id].label).join(", ")}</dd>
             </>
           )}
         </dl>

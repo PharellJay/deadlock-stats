@@ -5,7 +5,7 @@ import { NUMBERS, verdict, type NumberId } from "../lib/strengths";
 export const scoreTone = (score: number) => `is-${verdict(score).toLowerCase()}`;
 
 /** A single match counts in whole kills; only an average needs the tenth. */
-export function matchNumber(id: NumberId, value: number): string {
+function matchNumber(id: NumberId, value: number): string {
   const { kind } = NUMBERS[id];
   return formatNumber(kind === "tenth" ? "whole" : kind, value);
 }

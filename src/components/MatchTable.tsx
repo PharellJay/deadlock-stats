@@ -15,6 +15,7 @@ export type MatchRow = {
   assists: number | null;
   netWorth: number | null;
   mode: MatchModeKind | null;
+  /** `pending` is only in the local log so far; `fresh` came from the match itself, before the history had it. */
   source: "history" | "fresh" | "pending";
   /** Local matches only: how often Deadlock Stats has reported it, and when it ended. */
   reports?: number;
@@ -29,13 +30,13 @@ function pendingTitle(m: MatchRow): string {
   return tries ? `Not on deadlock-api.com yet · reported ${tries} ${tries === 1 ? "time" : "times"}` : "Not on deadlock-api.com yet";
 }
 
-/** A player's matches, newest first; a click opens one. */
-export function MatchTable({ rows, heroById, onOpen }: { rows: MatchRow[]; heroById: Map<number, Hero>; onOpen: (matchId: number) => void }) {
+/** A player's matches, newest first; a click opens one. Without `heroById` they are all on one hero, named above the table. */
+export function MatchTable({ rows, heroById, onOpen }: { rows: MatchRow[]; heroById?: Map<number, Hero>; onOpen: (matchId: number) => void }) {
   return (
-    <table className="table-tight">
+    <table className="table-tight match-table">
       <thead>
         <tr>
-          <th>Hero</th>
+          {heroById && <th>Hero</th>}
           <th>Result</th>
           <th className="n">K/D/A</th>
           <th className="n">Souls</th>
@@ -45,8 +46,22 @@ export function MatchTable({ rows, heroById, onOpen }: { rows: MatchRow[]; heroB
       </thead>
       <tbody>
         {rows.map((m) => {
-          const h = m.heroId != null ? heroById.get(m.heroId) : undefined;
+          const h = m.heroId != null ? heroById?.get(m.heroId) : undefined;
           const pending = m.source === "pending";
+          const result = (
+            <span className={`result ${m.won == null ? "open" : m.won ? "win" : "loss"}`}>
+              {m.won == null ? (Date.now() / 1000 - (m.endedAt ?? m.startTime) > DAY_S ? "No data" : "Processing") : m.won ? "Win" : "Loss"}
+            </span>
+          );
+          /** What opens the match from the keyboard: the first cell of the row. */
+          const first = (content: React.ReactNode) =>
+            pending ? (
+              <span className="inline">{content}</span>
+            ) : (
+              <button type="button" className="link inline strong" data-match={m.matchId}>
+                {content}
+              </button>
+            );
           return (
             <tr
               key={m.matchId}
@@ -54,27 +69,17 @@ export function MatchTable({ rows, heroById, onOpen }: { rows: MatchRow[]; heroB
               onClick={() => !pending && onOpen(m.matchId)}
               title={pending ? pendingTitle(m) : "Show details"}
             >
-              <td>
-                <span className="inline">
-                  {pending ? (
+              {heroById && (
+                <td>
+                  {first(
                     <>
                       <HeroIcon hero={h} />
-                      <span className="strong">{h?.name ?? "Unknown hero"}</span>
-                    </>
-                  ) : (
-                    <button type="button" className="link inline strong" data-match={m.matchId}>
-                      <HeroIcon hero={h} />
-                      {h?.name ?? "?"}
-                    </button>
+                      {h?.name ?? "Unknown hero"}
+                    </>,
                   )}
-                  {m.source !== "history" && <span className="tag">{m.source === "fresh" ? "new" : "from log"}</span>}
-                </span>
-              </td>
-              <td>
-                <span className={`result ${m.won == null ? "open" : m.won ? "win" : "loss"}`}>
-                  {m.won == null ? (Date.now() / 1000 - (m.endedAt ?? m.startTime) > DAY_S ? "No data" : "Processing") : m.won ? "Win" : "Loss"}
-                </span>
-              </td>
+                </td>
+              )}
+              <td>{heroById ? result : first(result)}</td>
               <td className="n">{m.kills != null ? `${m.kills}/${m.deaths}/${m.assists}` : "–"}</td>
               <td className="n">{m.netWorth != null ? `${(m.netWorth / 1000).toFixed(1)}k` : "–"}</td>
               <td className="n">{m.durationS ? duration(m.durationS) : "–"}</td>

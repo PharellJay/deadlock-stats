@@ -125,6 +125,8 @@ a { color: var(--gold); text-underline-offset: 3px; }
 .badge.live::before, .badge.rec::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 8px; }
 .update-btn { align-self: flex-start; }
+/* The smallest window: the longest open group and the foot fit without scrolling. */
+@media (max-height: 660px) { .sidebar .nav:not(.sub) { padding-block: 5px; } }
 .project-links { display: flex; gap: 14px; }
 .sidebar .project-links { margin-top: 3px; }
 .project-link { all: unset; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: var(--fs-xs); line-height: 1.4; color: var(--muted); }
@@ -590,7 +592,12 @@ button.ledger-open:hover { background: var(--panel-2); }
 .scoreboard-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 52px; gap: 10px; align-items: center; padding: 7px 16px; border-bottom: 1px solid var(--line); }
 .scoreboard-row:last-child { border-bottom: 0; }
 .scoreboard-row.me { background: linear-gradient(90deg, #e8cf9a14, transparent 60%); }
-.mate-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 16px; }
+.mates { padding: 2px 0 8px; }
+.mate-row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 38px; align-items: center; gap: 9px; width: 100%; height: 27px; padding: 0 16px; font-size: var(--fs-sm); cursor: pointer; }
+.mate-row:hover { background: var(--panel-2); }
+.mate-row:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.mate-row > :last-child { text-align: right; }
+.mate-avatar { width: 20px; height: 20px; border-radius: var(--r-chip); background: var(--panel-3); }
 
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; font-size: var(--fs-sm); }
 .kv dt { color: var(--muted); }
@@ -645,12 +652,12 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 .result.win { background: #5ccb8b1f; color: var(--good); }
 .result.loss { background: #ef6b611f; color: var(--bad); }
 .result.open { background: var(--panel-3); color: var(--muted); }
-/* Matches beside heroes and teammates down to the default window; narrower, the two side lists sit below. */
+/* The side column stays beside the matches at every window size, so a long match list never pushes it away. */
 .grid-2.profile-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
-.profile-side { display: flex; flex-direction: column; gap: 16px; }
+.profile-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 @media (max-width: 1100px) {
-  .grid-2.profile-grid { grid-template-columns: minmax(0, 1fr); }
-  .profile-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .grid-2.profile-grid { grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
+  .profile-grid .match-table :is(th, td):is(:nth-child(4), :nth-child(5)) { display: none; }
 }
 .closest-grid { display: flex; flex-direction: column; gap: 10px; }
 .scoreboard-team { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-card); min-width: 0; }
@@ -857,7 +864,7 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 .two-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 36px; }
 .two-sides h3 { margin: 0 0 10px; font-family: var(--font-display); font-size: 18px; font-weight: 700; }
 .score-line + .score-line { margin-top: 18px; }
-.score-line-head, .score-line-foot, .goal-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.score-line-head, .score-line-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .score-line-foot { align-items: center; min-height: 26px; }
 .score { font-family: var(--font-display); font-weight: 750; line-height: 1; }
 .score-line .score { font-size: 25px; }
@@ -869,12 +876,6 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 .score-track > span { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
 .score-line.is-strong .score-track > span { background: var(--good); }
 .score-line.is-weak .score-track > span { background: var(--bad); }
-.goal { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
-.goal > p { margin: 0; }
-.goal-dots { display: flex; flex-wrap: wrap; gap: 5px; }
-.goal-dots > span { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--line-strong); border-radius: 50%; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-.goal-dots > .met { border-color: var(--good); background: var(--good); color: var(--good-ink); }
-.review-goal { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
 .hero-strengths th:not(:first-child), .hero-strengths td:not(:first-child) { text-align: center; }
 .hero-strengths td { padding-top: 5px; padding-bottom: 5px; }
 .score-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; width: 72px; padding: 5px 0 4px; border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }

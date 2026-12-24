@@ -286,7 +286,6 @@ struct SettingsView {
     /// Where the API key comes from; the key itself stays in the backend.
     api_key: Option<apikey::KeySource>,
     report_matches: bool,
-    goal: Option<String>,
     build_mod: ModStatus,
     auto_load: bool,
     auto_overlay: bool,
@@ -314,7 +313,6 @@ fn settings_view(state: &AppState) -> SettingsView {
         console_log_path: log_path.map(|p| p.display().to_string()),
         api_key: apikey::load(&state.config_dir).map(|(_, source)| source),
         report_matches: stored.report_matches(),
-        goal: stored.goal.clone(),
         build_mod: state.build_mod.lock().expect("lock").clone(),
         auto_load: stored.auto_load(),
         auto_overlay: stored.auto_overlay(),
@@ -516,13 +514,6 @@ async fn finish_setup(state: State<'_, AppState>) -> Result<SettingsView, String
 async fn set_report_matches(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
     settings::update(&state.config_dir, |s| s.report_matches = Some(enabled))?;
     state.report_matches.store(enabled, Ordering::Relaxed);
-    Ok(settings_view(&state))
-}
-
-/// The number the player wants to work on, shown on the Strengths page and in match reviews.
-#[tauri::command]
-async fn set_goal(state: State<'_, AppState>, goal: String) -> Result<SettingsView, String> {
-    settings::update(&state.config_dir, |s| s.goal = Some(goal))?;
     Ok(settings_view(&state))
 }
 
@@ -828,7 +819,6 @@ pub fn run() {
             get_settings,
             set_game_path,
             set_report_matches,
-            set_goal,
             set_autostart,
             finish_setup,
             set_api_key,

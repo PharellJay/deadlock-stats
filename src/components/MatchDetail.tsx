@@ -21,7 +21,7 @@ import {
   type LeadPoint,
   type Purchase,
 } from "../lib/matchDetail";
-import type { MatchReadings, NumberId } from "../lib/strengths";
+import type { MatchReadings } from "../lib/strengths";
 import { MapReplay } from "./MapReplay";
 import { MatchReview } from "./MatchReview";
 import { AbilityIcon, ErrorNote, HeroIcon, Icon, ItemIcon, Panel, Skeleton } from "./ui";
@@ -47,7 +47,7 @@ export function MatchDetail({
   /** Opens on the map replay at this second. */
   replayAt?: number;
   /** The match read against the player's rank; left out when there is nothing to compare. */
-  review?: { readings: MatchReadings; goal: NumberId | null };
+  review?: MatchReadings;
   onClose: () => void;
   onSelect: (id: number) => void;
 }) {
@@ -151,8 +151,7 @@ export function MatchDetail({
 
           {tab === "review" && review && (
             <MatchReview
-              readings={review.readings}
-              goal={review.goal}
+              readings={review}
               laneDeathAt={ownDeaths.find((d) => d.time < LANE_TIME_S)?.time ?? null}
               deathAt={ownDeaths[0]?.time ?? null}
               onWatch={(time) => {

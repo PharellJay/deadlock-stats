@@ -52,6 +52,7 @@ const pageChunks: Partial<Record<string, () => Promise<unknown>>> = {
   "profile-strengths": loadProfile,
   "profile-heroes": loadProfile,
   "profile-deaths": loadProfile,
+  "profile-next": loadProfile,
   recordings: loadRecordings,
   settings: loadSettings,
   "settings-game": loadSettings,
@@ -70,6 +71,7 @@ type PageId =
   | "profile-strengths"
   | "profile-heroes"
   | "profile-deaths"
+  | "profile-next"
   | "builds"
   | "builds-best"
   | "builds-high-elo"
@@ -92,8 +94,9 @@ const pages: NavPage[] = [
     children: [
       { id: "profile", label: "Overview" },
       { id: "profile-strengths", label: "Strengths" },
-      { id: "profile-heroes", label: "Heroes and mates" },
+      { id: "profile-heroes", label: "Heroes" },
       { id: "profile-deaths", label: "Deaths" },
+      { id: "profile-next", label: "Next rank" },
     ],
   },
   {
@@ -130,7 +133,7 @@ const pages: NavPage[] = [
 ];
 
 /** Pages of one component: it stays mounted between them and keeps what is picked and loaded. */
-const profileSections: Partial<Record<PageId, ProfileSection>> = { profile: "overview", "profile-strengths": "strengths", "profile-heroes": "heroes", "profile-deaths": "deaths" };
+const profileSections: Partial<Record<PageId, ProfileSection>> = { profile: "overview", "profile-strengths": "strengths", "profile-heroes": "heroes", "profile-deaths": "deaths", "profile-next": "next" };
 const settingsSections: Partial<Record<PageId, SettingsSection>> = { settings: "general", "settings-game": "game", "settings-recording": "recording" };
 
 /** The group a page belongs to: a page with sub-pages, or the page itself. */

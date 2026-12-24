@@ -1,52 +1,68 @@
 import type { Hero, Rank } from "../lib/api";
 import type { ModeFilter } from "../lib/profileStats";
-import { MIN_SCORED, type NumberId } from "../lib/strengths";
+import { MIN_SCORED } from "../lib/strengths";
 import type { ReadingsState } from "../lib/strengthsData";
 import { HeroStrengths } from "./HeroStrengths";
-import { NextRank } from "./NextRank";
 import { PhaseTable } from "./PhaseTable";
 import { SoulsCurve } from "./SoulsCurve";
-import { RankSelect, StrengthsPanel, WINDOWS, type WindowSize } from "./StrengthsPanel";
+import { RankSelect, StrengthsPanel, SUMMARY_MATCHES, WindowTabs, type WindowSize } from "./StrengthsPanel";
 import { StrengthsSummary } from "./StrengthsSummary";
 import { Empty, ErrorNote, Panel, Skeleton } from "./ui";
 
-export type StrengthsTab = "summary" | "compare" | "heroes" | "phases" | "next";
+export type StrengthsTab = "summary" | "compare" | "phases";
 
-/** One question per tab: what now, how it changed, on which hero, when in a match, what the next rank needs. */
+/** One question per tab: what now, how it changed, when in a match. */
 const TABS: [StrengthsTab, string][] = [
   ["summary", "Summary"],
   ["compare", "Compare"],
-  ["heroes", "Heroes"],
   ["phases", "Phases"],
-  ["next", "Next rank"],
 ];
+
+export const rankNameOf = (ranks: Rank[] | undefined, tier: number | null) =>
+  tier == null ? "all ranks" : (ranks?.find((r) => r.tier === tier)?.name ?? "this rank");
+
+/** What stands in place of the scores: an error, the loading state or too few matches; null when they can be shown. */
+function notReady(state: ReadingsState, mode: ModeFilter): React.ReactNode {
+  if (mode.id === "brawl") return <Panel title="Strengths"><Empty>6v6 matches only.</Empty></Panel>;
+  if (state.error) return <ErrorNote error={state.error} prefix="Strengths could not be loaded. " />;
+  if (state.pending)
+    return (
+      <Panel title="Strengths">
+        <Skeleton rows={7} height={36} />
+      </Panel>
+    );
+  if (state.readings.length < MIN_SCORED)
+    return (
+      <Panel title="Strengths">
+        <Empty>
+          Needs {MIN_SCORED} finished 6v6 matches, {state.readings.length} so far.
+        </Empty>
+      </Panel>
+    );
+  return null;
+}
 
 type Props = {
   tab: StrengthsTab;
   onTab: (tab: StrengthsTab) => void;
   accountId: number;
   mode: ModeFilter;
-  /** The matches against the chosen rank, against the own rank and against the next one. */
+  /** The matches against the chosen rank, and against the own one. */
   state: ReadingsState;
   own: ReadingsState;
-  next: ReadingsState;
+  ownTier: number | null;
   size: WindowSize;
   onSize: (n: WindowSize) => void;
   tier: number | null;
   onTier: (tier: number | null) => void;
   rankReady: boolean;
-  nextTier: number | null;
-  onNextTier: (tier: number) => void;
   ranks: Rank[] | undefined;
-  heroById: Map<number, Hero>;
-  goal: NumberId | null;
-  canPick: boolean;
   onDeaths: () => void;
 };
 
-export function StrengthsPage(props: Props) {
-  const { tab, onTab, state, size, onSize, tier, onTier, ranks } = props;
-  if (props.mode.id === "brawl") return <Panel title="Strengths"><Empty>6v6 matches only.</Empty></Panel>;
+export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier, size, onSize, tier, onTier, rankReady, ranks, onDeaths }: Props) {
+  const rankName = rankNameOf(ranks, tier);
+  const summary = tab === "summary";
   return (
     <>
       <div className="row between">
@@ -57,49 +73,29 @@ export function StrengthsPage(props: Props) {
             </button>
           ))}
         </div>
-        <div className="strengths-controls">
-          {tab !== "next" && <RankSelect tier={tier} onTier={onTier} ranks={ranks} />}
-          {tab !== "heroes" && (
-            <span className="tabs" role="group" aria-label="Last matches">
-              {WINDOWS.map((n) => (
-                <button key={n} type="button" className="tab" aria-pressed={size === n} title={`Last ${n} matches`} onClick={() => onSize(n)}>
-                  {n}
-                </button>
-              ))}
-            </span>
-          )}
-        </div>
+        {!summary && (
+          <div className="strengths-controls">
+            <RankSelect tier={tier} onTier={onTier} ranks={ranks} />
+            <WindowTabs size={size} onSize={onSize} />
+          </div>
+        )}
       </div>
-      {tab === "next" ? (
-        <NextRank state={props.next} size={size} tier={props.nextTier} onTier={props.onNextTier} ranks={ranks} />
-      ) : state.error ? (
-        <ErrorNote error={state.error} prefix="Strengths could not be loaded. " />
-      ) : state.pending ? (
-        <Panel title={TABS.find(([id]) => id === tab)?.[1]}>
-          <Skeleton rows={7} height={36} />
-        </Panel>
-      ) : state.readings.length < MIN_SCORED ? (
-        <Panel title="Strengths">
-          <Empty>
-            Needs {MIN_SCORED} finished 6v6 matches, {state.readings.length} so far.
-          </Empty>
-        </Panel>
-      ) : (
-        <Loaded {...props} />
-      )}
+      {notReady(summary ? own : state, mode) ??
+        (summary ? (
+          <StrengthsSummary readings={own.readings.slice(0, SUMMARY_MATCHES)} rankName={rankNameOf(ranks, ownTier)} onDeaths={onDeaths} />
+        ) : tab === "compare" ? (
+          <StrengthsPanel state={state} size={size} onSize={onSize} rankName={rankName} />
+        ) : (
+          <div className="grid-even">
+            <PhaseTable matches={state.matches.slice(0, size)} tier={tier} rankName={rankName} ready={rankReady} />
+            <SoulsCurve accountId={accountId} mode={mode} size={size} tier={tier} rankName={rankName} ready={rankReady} />
+          </div>
+        ))}
     </>
   );
 }
 
-function Loaded({ tab, accountId, mode, state, own, size, onSize, tier, rankReady, ranks, heroById, goal, canPick, onDeaths }: Props) {
-  const rankName = tier == null ? "all ranks" : (ranks?.find((r) => r.tier === tier)?.name ?? "this rank");
-  if (tab === "summary") return <StrengthsSummary readings={state.readings.slice(0, size)} own={own.readings} goal={goal} canPick={canPick} onDeaths={onDeaths} />;
-  if (tab === "compare") return <StrengthsPanel state={state} size={size} onSize={onSize} rankName={rankName} />;
-  if (tab === "heroes") return <HeroStrengths state={state} heroById={heroById} />;
-  return (
-    <div className="grid-even">
-      <PhaseTable matches={state.matches.slice(0, size)} tier={tier} rankName={rankName} ready={rankReady} />
-      <SoulsCurve accountId={accountId} mode={mode} size={size} tier={tier} rankName={rankName} ready={rankReady} />
-    </div>
-  );
+/** The scores per hero, a tab of the Heroes page. */
+export function HeroStrengthsTab({ state, mode, heroById }: { state: ReadingsState; mode: ModeFilter; heroById: Map<number, Hero> }) {
+  return notReady(state, mode) ?? <HeroStrengths state={state} heroById={heroById} />;
 }

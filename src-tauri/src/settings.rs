@@ -28,9 +28,6 @@ pub struct Settings {
     /// Where the player left the overlay (logical pixels, top left corner).
     #[serde(default)]
     pub overlay_position: Option<(f64, f64)>,
-    /// The number the player works on (a `NumberId` of the strengths). None = none picked yet.
-    #[serde(default)]
-    pub goal: Option<String>,
     /// Match recording; off unless the user turned it on.
     #[serde(default)]
     pub recording: crate::recording::RecordingSettings,
