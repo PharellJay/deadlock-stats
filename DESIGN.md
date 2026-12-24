@@ -402,6 +402,7 @@ Rows S to F on Ledger Black with an 8px radius, at least 70px tall and 3px apart
 - **Body:** 14px 16px 16px. Flush bodies (8px 0 6px) hold full-bleed tables and lists.
 - **Tile:** Panel, 12px radius, 12px 14px padding, a 30px Stat value over a 12.5px Dust label.
 - **Inset well:** Panel Raised with an 8px radius. It has a hairline border when it groups content (closest build, whose best match gets a gold-tinted border) and no border for a simple row (enemy counter).
+- **Live without a match:** no card. The Logo Mark as an outline with its eye closed (112px, Ash), a 32px display title, one Dust line and one button, centred.
 - **Live hero header:** a Panel card, 14px 18px padding, with the 80px portrait, phase and mode badges, the Display hero name and a Dust meta line. The game's hero card fills the right 300px at 45% opacity (positioned 50% 22%), faded in by a Panel-to-transparent gradient over 70% of that width.
 
 ### Disclosure ("How to read this")

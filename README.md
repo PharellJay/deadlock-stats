@@ -96,7 +96,7 @@ Deadlock Stats is a fan project. It is not affiliated with or endorsed by Valve.
 Anything missing here? Ask on [Discord](https://discord.gg/Wf2VBpGdZR).
 
 <details>
-<summary><strong>The Live page stays empty.</strong></summary>
+<summary><strong>The Live page stays empty during a match.</strong></summary>
 
 Check in Settings that `-condebug` is set and the game folder is right, then restart Deadlock.
 </details>

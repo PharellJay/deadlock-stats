@@ -318,7 +318,7 @@ function MainWindow() {
       <TitleBar />
       <main ref={mainRef}>
         <Suspense fallback={null}>
-        {page === "live" && <LivePage game={game} onOpenProfile={openProfile} onOpenBuilds={openBuilds} />}
+        {page === "live" && <LivePage game={game} onOpenProfile={openProfile} onOpenBuilds={openBuilds} onSettings={() => setPage("settings-game")} />}
         {profileSection && (
           <ProfilePage accountId={profileAccount} section={profileSection} onSection={(s) => setPage(s === "overview" ? "profile" : `profile-${s}`)} onSelect={setProfileAccount} ownAccountId={game?.localAccountId ?? null} />
         )}
