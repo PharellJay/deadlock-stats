@@ -245,28 +245,30 @@ export function SteamButton({ accountId }: { accountId: number }) {
   );
 }
 
-/** Puts text on the clipboard through the Rust side (the overlay never has focus). */
-export async function copyText(text: string): Promise<boolean> {
+/** Puts text on the clipboard through the Rust side (the overlay never has focus). Resolves to what went wrong, or null. */
+export async function copyText(text: string): Promise<string | null> {
   try {
     await call("copy_text", { text });
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (e) {
+    return errorText(e);
   }
 }
 
 /** A small button that copies a build ID and says so for two seconds. */
 export function CopyIdButton({ id, label }: { id: number; label?: string }) {
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const copy = async () => {
-    const ok = await copyText(String(id));
-    setCopied(ok);
-    if (ok) window.setTimeout(() => setCopied(false), 2000);
+    const failed = await copyText(String(id));
+    setError(failed);
+    setCopied(!failed);
+    if (!failed) window.setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <button className="btn tiny" type="button" onClick={copy} title="Copy the build ID">
-      <Icon name={copied ? "check" : "copy"} size={13} />
-      {copied ? "Copied" : (label ?? <span className="num">{id}</span>)}
+    <button className="btn tiny" type="button" onClick={copy} title={error ?? "Copy the build ID"}>
+      <Icon name={copied ? "check" : error ? "alert" : "copy"} size={13} />
+      {copied ? "Copied" : error ? "Copy failed" : (label ?? <span className="num">{id}</span>)}
     </button>
   );
 }

@@ -219,16 +219,18 @@ export function CopyBuildButton({
   iconOnly?: boolean;
 }) {
   const { code, countersPending } = useGameBuildCode(heroId, enemyIds, filters);
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const ready = code != null;
   const copy = async () => {
     if (!code) return;
-    const ok = await copyText(code);
-    setState(ok ? "copied" : "failed");
-    window.setTimeout(() => setState("idle"), 3000);
+    const failed = await copyText(code);
+    setError(failed);
+    setCopied(!failed);
+    if (!failed) window.setTimeout(() => setCopied(false), 3000);
   };
-  const icon = state === "copied" ? "check" : state === "failed" ? "alert" : "copy";
-  const hint = countersPending ? "Counter items are still loading" : "Copies the build for the Paste button in Deadlock's build editor";
+  const icon = copied ? "check" : error ? "alert" : "copy";
+  const hint = error ?? (countersPending ? "Counter items are still loading" : "Copies the build for the Paste button in Deadlock's build editor");
   if (iconOnly)
     return (
       <button className="icon-btn" type="button" disabled={!ready} onClick={copy} title={hint} aria-label="Copy build">
@@ -236,10 +238,13 @@ export function CopyBuildButton({
       </button>
     );
   return (
-    <button className={`btn primary copy-main${state === "copied" ? " done" : ""}`} type="button" disabled={!ready} onClick={copy} title={hint}>
-      <Icon name={icon} size={16} />
-      {state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : "Copy build"}
-    </button>
+    <span className="inline">
+      {error && <span className="small bad">{error}</span>}
+      <button className={`btn primary copy-main${copied ? " done" : ""}`} type="button" disabled={!ready} onClick={copy} title={hint}>
+        <Icon name={icon} size={16} />
+        {copied ? "Copied" : error ? "Copy failed" : "Copy build"}
+      </button>
+    </span>
   );
 }
 

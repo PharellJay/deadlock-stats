@@ -356,7 +356,7 @@ fn close_game() -> Result<(), String> {
 fn steam_command(steam_root: &Path, args: &[&str]) -> std::io::Result<()> {
     #[cfg(windows)]
     {
-        quiet(Command::new(steam_root.join("steam.exe")).args(args)).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ())
+        crate::start(quiet(Command::new(steam_root.join("steam.exe")).args(args)).stdout(Stdio::null()).stderr(Stdio::null()))
     }
     #[cfg(not(windows))]
     {
@@ -368,7 +368,7 @@ fn steam_command(steam_root: &Path, args: &[&str]) -> std::io::Result<()> {
         } else {
             Command::new("steam")
         };
-        command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ())
+        crate::start(command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))
     }
 }
 

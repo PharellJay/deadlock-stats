@@ -244,6 +244,10 @@ main > * + .note { margin-top: 16px; }
   .select option:hover, .select option:focus-visible { background: var(--panel-3); outline: none; }
   .select option:checked { background: var(--gold-soft); color: var(--gold); }
 }
+/* WebKit (Linux, macOS) has no base-select: the closed box looks the same there, the list is the system's. */
+@supports not (appearance: base-select) {
+  .select, .select.tiny { appearance: none; padding-right: 26px; background: linear-gradient(45deg, transparent 50%, var(--muted) 50%) right 13px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--muted) 50%) right 8px center / 5px 5px no-repeat, var(--bg); }
+}
 .tooltip { position: fixed; inset: auto; margin: 0; max-width: min(320px, calc(100vw - 12px)); padding: 6px 9px; background: var(--panel-3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: var(--shadow); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; white-space: pre-line; pointer-events: none; }
 /* Several lines: the first one is the name of the thing. */
 .tooltip.lines::first-line { font-weight: 650; }

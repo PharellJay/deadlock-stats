@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { call } from "../lib/api";
 import { errorText } from "../lib/format";
+import { LINUX } from "../lib/platform";
 import { useRecorderState } from "../lib/recordingData";
 import { fileSize, recordingBytes, type Cleanup, type Limits, type RecordingSettings } from "../lib/recordings";
 import { HotkeyRow, useRun, type PanelProps } from "./settingsParts";
@@ -8,7 +9,6 @@ import { Note, Panel } from "./ui";
 
 /** Length of a usual match, for the size next to the quality. */
 const MATCH_MIN = 35;
-const LINUX = navigator.userAgent.includes("Linux") && !navigator.userAgent.includes("Android");
 
 function useRecordingSettings(props: PanelProps) {
   const { busy, run } = useRun(props);

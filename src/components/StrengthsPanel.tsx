@@ -89,13 +89,13 @@ export function Radar({ now, before, results, active, onPick }: { now: Strengths
         const dx = anchor === "start" ? 9 : anchor === "end" ? -9 : 0;
         const top = y < CY - R + 1;
         const bottom = y > CY + R - 1;
-        const ty = top ? y - 28 : bottom ? y + 20 : y - 4;
+        const ty = top ? y - 32 : bottom ? y + 20 : y - 6;
         return (
           <g key={a.id} className={`radar-label${a.id === active ? " active" : ""}`} onClick={onPick && (() => onPick(a.id))}>
             <text x={x + dx} y={ty} textAnchor={anchor}>
               {a.label}
             </text>
-            <text className="radar-score" x={x + dx} y={ty + 20} textAnchor={anchor}>
+            <text className="radar-score" x={x + dx} y={ty + 24} textAnchor={anchor}>
               {results ? (
                 <>
                   <tspan className="up">{now[a.id]?.score ?? "–"}</tspan>

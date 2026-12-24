@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { call, type SettingsView } from "../lib/api";
 import { errorText } from "../lib/format";
+import { WINDOWS } from "../lib/platform";
 
 export type PanelProps = {
   view: SettingsView | null;
@@ -59,6 +60,7 @@ export function HotkeyRow({
   onSet: (combo: string) => void;
 }) {
   const [listening, setListening] = useState(false);
+  const off = disabled || busy || !WINDOWS;
   const onKeyDown = (e: KeyboardEvent) => {
     if (!listening) return;
     e.preventDefault();
@@ -76,13 +78,13 @@ export function HotkeyRow({
     <div className="hotkey-row">
       <div className="stack tight" style={{ gap: 2, flex: 1 }}>
         <span>{label}</span>
-        <span className="muted small">{hint}</span>
-        {error && combo && <span className="small bad">{combo}: {error}</span>}
+        <span className="muted small">{WINDOWS ? hint : "Only on Windows for now."}</span>
+        {WINDOWS && error && combo && <span className="small bad">{combo}: {error}</span>}
       </div>
       <button
         type="button"
         className={`btn hotkey${listening ? " listening" : ""}`}
-        disabled={disabled || busy}
+        disabled={off}
         onClick={() => setListening(true)}
         onKeyDown={onKeyDown}
         onBlur={() => setListening(false)}
@@ -91,7 +93,7 @@ export function HotkeyRow({
         {listening ? "Press keys …" : combo || "Not set"}
       </button>
       {combo && (
-        <button type="button" className="btn tiny ghost" disabled={disabled || busy} onClick={() => onSet("")}>
+        <button type="button" className="btn tiny ghost" disabled={off} onClick={() => onSet("")}>
           Turn off
         </button>
       )}

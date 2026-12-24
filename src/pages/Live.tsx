@@ -144,7 +144,11 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds, onSettings }: Prop
       )}
 
       {!hero && !inMatch && game != null && (
-        <NoMatch game={game} ready={game.phase !== "NotRunning" || settings?.consoleLogExists !== false} onSettings={onSettings}>
+        <NoMatch
+          game={game}
+          missing={game.phase !== "NotRunning" || !settings ? null : settings.effectiveGamePath == null ? "game" : settings.consoleLogExists ? null : "log"}
+          onSettings={onSettings}
+        >
           {overlayButton}
         </NoMatch>
       )}
@@ -153,7 +157,7 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds, onSettings }: Prop
 }
 
 /** Nothing runs: says so, and what is missing if the app could not see a match either. */
-function NoMatch({ game, ready, onSettings, children }: { game: GameState; ready: boolean; onSettings: () => void; children: ReactNode }) {
+function NoMatch({ game, missing, onSettings, children }: { game: GameState; missing: "game" | "log" | null; onSettings: () => void; children: ReactNode }) {
   const loading = game.phase === "MatchIntro" || game.phase === "InMatch";
   return (
     <div className="live-idle">
@@ -161,10 +165,10 @@ function NoMatch({ game, ready, onSettings, children }: { game: GameState; ready
         <path d="M87.7 75.4A45.5 45.5 0 0 1 12.3 75.4M9.1 70A45.5 45.5 0 0 1 46.8 4.6M53.2 4.6A45.5 45.5 0 0 1 90.9 70" strokeWidth="4" strokeLinecap="butt" />
         <path d="M22 46C30 57 39 62 50 62S70 57 78 46M50 62v9M36.5 59l-4 8M63.5 59l4 8" strokeWidth="4.5" />
       </svg>
-      {!ready ? (
+      {missing ? (
         <>
-          <h1>One step missing</h1>
-          <p>Deadlock needs a launch option, so the app can see your match.</p>
+          <h1>{missing === "game" ? "Deadlock not found" : "One step missing"}</h1>
+          <p>{missing === "game" ? "Pick the game folder in Settings." : "Deadlock needs a launch option, so the app can see your match."}</p>
           <button className="btn primary" type="button" onClick={onSettings}>
             Open settings
           </button>

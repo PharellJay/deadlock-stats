@@ -72,7 +72,7 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
           {steps.map((s, i) => (
             <li
               key={s.title}
-              className={i === index ? "current" : view && (i < index || s.done(view)) ? "done" : ""}
+              className={i === index ? "current" : view && s.done(view) ? "done" : ""}
               aria-current={i === index ? "step" : undefined}
             >
               <button type="button" onClick={() => setIndex(i)}>

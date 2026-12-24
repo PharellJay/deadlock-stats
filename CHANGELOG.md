@@ -4,6 +4,17 @@
 
 - **GitHub button:** opens the organization page with all our projects.
 - **Team:** PharellJay and zenbiscuitslol are both shown as founders.
+- **Videos that do not play in the app** open in your own video player with one click.
+- **Setup:** a skipped step no longer turns green.
+- **Live:** says so when Deadlock itself was not found, instead of asking for the launch option.
+- **Copy build:** a failed copy says why.
+
+### Linux
+
+- Copying a build no longer freezes the app when `xclip` does it.
+- Adding the launch option should no longer stop with "Steam did not close": programs the app started stayed in the process list after they had ended.
+- The packages recommend `wl-clipboard` and `zenity`, and the app sits under Utilities in the menu.
+- Drop-down lists match the app, and hotkey buttons are off, since hotkeys only work on Windows for now.
 
 ## 0.3.0 (2026-12-24)
 

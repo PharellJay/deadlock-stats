@@ -186,7 +186,14 @@ export function RecordingPlayer({
   if (video.missing || failed) {
     return (
       <Note tone="warn">
-        <p style={{ margin: "0 0 8px" }}>{video.missing ? "The file is not there any more." : "This video cannot be played here. Your video player may know its format."}</p>
+        <p style={{ margin: "0 0 8px" }}>{video.missing ? "The file is not there any more." : "This video cannot be played here."}</p>
+        {!video.missing && (
+          <button type="button" className="btn" style={{ marginBottom: 8 }} onClick={() => call("open_recording", { id: video.id }).catch((e) => setError(errorText(e)))}>
+            <Icon name="external" />
+            Open in video player
+          </button>
+        )}
+        {error && <ErrorNote error={error} />}
         <p className="small muted folder-path" style={{ margin: 0 }}>
           {video.file}
         </p>

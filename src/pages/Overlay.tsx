@@ -8,6 +8,7 @@ import { useCurrentHero } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
 import { useMatchTeams } from "../lib/enemies";
 import { expectedPlayers, isMatchPhase, settingsViewKey, useGameState, useLiveRoster, useSettingsView, useTauriEvent } from "../lib/live";
+import { WINDOWS } from "../lib/platform";
 import { RosterStatus, RosterView } from "./RosterView";
 
 /** Wide enough for both teams side by side, so the overlay stays low (same number in `overlay.rs`). */
@@ -29,7 +30,7 @@ export function OverlayPage() {
   const expected = expectedPlayers(game);
   const [folded, setFolded] = useState(false);
   const settings = useSettingsView();
-  const foldKey = settings?.hotkeyOverlay ?? "";
+  const foldKey = WINDOWS ? (settings?.hotkeyOverlay ?? "") : "";
 
   const queries = useQueryClient();
   useTauriEvent<null>("hotkeys-changed", () => void queries.invalidateQueries({ queryKey: settingsViewKey }));

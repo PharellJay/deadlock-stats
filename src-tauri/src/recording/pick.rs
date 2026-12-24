@@ -63,11 +63,23 @@ pub fn ask(_owner: isize, folder: bool) -> Result<Option<PathBuf>, String> {
 pub fn reveal(file: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     // Explorer reads its command line itself; a path cannot contain a quote.
-    std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", file.display())).spawn().map(drop).map_err(|e| e.to_string())
+    crate::start(std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", file.display()))).map_err(|e| e.to_string())
+}
+
+/// Opens the file in the system's own player.
+#[cfg(windows)]
+pub fn open(file: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    crate::start(std::process::Command::new("explorer").raw_arg(format!("\"{}\"", file.display()))).map_err(|e| e.to_string())
 }
 
 #[cfg(not(windows))]
 pub fn reveal(file: &Path) -> Result<(), String> {
-    let folder = file.parent().unwrap_or(file);
-    std::process::Command::new("xdg-open").arg(folder).spawn().map(drop).map_err(|e| e.to_string())
+    open(file.parent().unwrap_or(file))
+}
+
+/// Opens the file in the system's own player.
+#[cfg(not(windows))]
+pub fn open(file: &Path) -> Result<(), String> {
+    crate::start(std::process::Command::new("xdg-open").arg(file)).map_err(|e| e.to_string())
 }

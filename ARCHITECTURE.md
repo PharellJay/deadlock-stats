@@ -115,7 +115,7 @@ Deadlock speichert Builds beim Game Coordinator von Valve. Drei Wege wurden gepr
    - zstd als Frame mit unkomprimiertem Block. Das ist gültiges zstd, braucht keinen Kompressor und keine Abhängigkeit; Builds sind auf 16 kB begrenzt.
    - `hero_build_id` ungleich 0, sonst lehnt das Spiel den Code ab (deadlock-api/deadlock-api#699).
    - Kategorien Lane, Mid game, Late game (Spiel-eigene Namen `#Citadel_HeroBuilds_*`), Counter und Optional; die Zahlen stehen als Anmerkung am Item.
-   - Kopiert wird über das Backend (`copy_text`, unter Windows `clip.exe`), weil das Overlay nie den Fokus hat und die Browser-Zwischenablage dann nicht schreibt.
+   - Kopiert wird über das Backend (`copy_text`, `clipboard.rs`), weil das Overlay nie den Fokus hat und die Browser-Zwischenablage dann nicht schreibt.
    - Fähigkeiten-Reihenfolge in `details.ability_order`: je Punkt ein Eintrag, Freischalten `currency_type 2, delta -1`, Aufwertungen `currency_type 1, delta -1/-2/-5` (wie in veröffentlichten Builds).
    Geprüft: Python-zstd und `protoc --decode=CMsgHeroBuild` lesen den Code; `pnpm test:web` hält ihn fest. Der Paste im Spiel funktioniert (am 16.12.2026 im Spiel getestet).
 2. **Veröffentlichter Build per ID (umgesetzt, Ausweichweg).** Tracklock „importiert“ Builds, indem ein eigenes Steam-Konto („Tracklock“, 48 Builds) sie beim Game Coordinator veröffentlicht. Das braucht ein Konto und einen Server. Die App sucht stattdessen unter den 100 beliebtesten aktuellen Builds des Helden den passendsten (Kern 1, Counter 1,5, Optional 0,5; F1 aus Abdeckung und Anteil; belegte Winrate bevorzugt).

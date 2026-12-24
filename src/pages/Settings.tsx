@@ -7,6 +7,7 @@ import { RecordingSettingsPanels } from "../components/RecordingSettings";
 import { HotkeyRow, useRun, type PanelProps } from "../components/settingsParts";
 import { errorText } from "../lib/format";
 import { modPresent, settingsViewKey, useSettingsQuery } from "../lib/live";
+import { WINDOWS } from "../lib/platform";
 import { checkForUpdate, installUpdate, useUpdateState } from "../lib/updater";
 import { getVersion } from "@tauri-apps/api/app";
 
@@ -93,7 +94,7 @@ export function GameFolderPanel(props: PanelProps) {
             className="input wide"
             value={path}
             onChange={(e) => setPath(e.target.value)}
-            placeholder={view?.detectedGamePath ?? "…\\steamapps\\common\\Deadlock"}
+            placeholder={view?.detectedGamePath ?? (WINDOWS ? "…\\steamapps\\common\\Deadlock" : "…/steamapps/common/Deadlock")}
             aria-label="Game folder"
           />
           <button className="btn primary" type="submit" disabled={!path.trim()}>

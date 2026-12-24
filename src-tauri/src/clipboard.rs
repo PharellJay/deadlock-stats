@@ -204,18 +204,14 @@ mod platform {
     use super::Content;
     use std::io::{self, Write};
     use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
 
-    fn run(program: &str, args: &[&str], input: Option<&str>) -> io::Result<Vec<u8>> {
-        let mut child = Command::new(program)
-            .args(args)
-            .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
-        if let Some(text) = input {
-            child.stdin.take().expect("stdin is piped").write_all(text.as_bytes())?;
-        }
-        let output = child.wait_with_output()?;
+    /// A tool that takes longer than this to accept the text is stuck.
+    const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+
+    /// Runs a tool that prints what the clipboard holds.
+    fn output(program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
+        let output = Command::new(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output()?;
         if output.status.success() {
             Ok(output.stdout)
         } else {
@@ -223,9 +219,33 @@ mod platform {
         }
     }
 
+    /// Hands text to a tool. xclip and xsel leave a copy of themselves in the background that serves the
+    /// clipboard and keeps every inherited pipe open, so their output is never read: only the exit counts.
+    pub(super) fn feed(program: &str, args: &[&str], text: &str) -> io::Result<()> {
+        let mut child = Command::new(program).args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+        let sent = child.stdin.take().expect("stdin is piped").write_all(text.as_bytes());
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break status;
+            }
+            if start.elapsed() > WRITE_TIMEOUT {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(io::Error::new(io::ErrorKind::TimedOut, format!("{program} does not answer")));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        if !status.success() {
+            return Err(io::Error::other(format!("{program} exited with {status}")));
+        }
+        sent
+    }
+
     /// The first tool that is installed; NotFound moves on to the next one.
     fn first<T>(tries: Vec<Box<dyn Fn() -> io::Result<T> + '_>>) -> io::Result<T> {
-        let mut last = io::Error::other("no clipboard tool found: install wl-clipboard, xclip or xsel");
+        let missing = if wayland() { "wl-clipboard" } else { "xclip or xsel" };
+        let mut last = io::Error::other(format!("No clipboard tool found. Install {missing}."));
         for attempt in tries {
             match attempt() {
                 Ok(value) => return Ok(value),
@@ -263,23 +283,23 @@ mod platform {
 
     pub fn read() -> io::Result<Content> {
         if cfg!(target_os = "macos") {
-            let text = String::from_utf8_lossy(&run("pbpaste", &[], None)?).into_owned();
+            let text = String::from_utf8_lossy(&output("pbpaste", &[])?).into_owned();
             return Ok(if text.is_empty() { Content::Empty } else { Content::Text(text) });
         }
         let mut tries: Vec<Box<dyn Fn() -> io::Result<Content>>> = Vec::new();
         if wayland() {
             tries.push(Box::new(|| {
-                from_types(run("wl-paste", &["--list-types"], None), || run("wl-paste", &["--no-newline"], None))
+                from_types(output("wl-paste", &["--list-types"]), || output("wl-paste", &["--no-newline"]))
             }));
         }
         tries.push(Box::new(|| {
-            from_types(run("xclip", &["-selection", "clipboard", "-t", "TARGETS", "-o"], None), || {
-                run("xclip", &["-selection", "clipboard", "-o"], None)
+            from_types(output("xclip", &["-selection", "clipboard", "-t", "TARGETS", "-o"]), || {
+                output("xclip", &["-selection", "clipboard", "-o"])
             })
         }));
         // xsel cannot list types: whatever it gives is taken as text.
         tries.push(Box::new(|| {
-            let text = String::from_utf8_lossy(&run("xsel", &["--clipboard", "--output"], None)?).into_owned();
+            let text = String::from_utf8_lossy(&output("xsel", &["--clipboard", "--output"])?).into_owned();
             Ok(if text.is_empty() { Content::Empty } else { Content::Text(text) })
         }));
         first(tries)
@@ -287,14 +307,14 @@ mod platform {
 
     pub fn write(text: &str) -> io::Result<()> {
         if cfg!(target_os = "macos") {
-            return run("pbcopy", &[], Some(text)).map(|_| ());
+            return feed("pbcopy", &[], text);
         }
         let mut tries: Vec<Box<dyn Fn() -> io::Result<()> + '_>> = Vec::new();
         if wayland() {
-            tries.push(Box::new(|| run("wl-copy", &[], Some(text)).map(|_| ())));
+            tries.push(Box::new(|| feed("wl-copy", &[], text)));
         }
-        tries.push(Box::new(|| run("xclip", &["-selection", "clipboard"], Some(text)).map(|_| ())));
-        tries.push(Box::new(|| run("xsel", &["--clipboard", "--input"], Some(text)).map(|_| ())));
+        tries.push(Box::new(|| feed("xclip", &["-selection", "clipboard"], text)));
+        tries.push(Box::new(|| feed("xsel", &["--clipboard", "--input"], text)));
         first(tries)
     }
 
@@ -320,13 +340,30 @@ mod platform {
         if cfg!(target_os = "macos") || !wayland() {
             return write("");
         }
-        first(vec![Box::new(|| run("wl-copy", &["--clear"], None).map(|_| ())), Box::new(|| write(""))])
+        first(vec![Box::new(|| feed("wl-copy", &["--clear"], "")), Box::new(|| write(""))])
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// xclip works like this: it takes the text, leaves a copy of itself in the background and exits.
+    #[cfg(unix)]
+    #[test]
+    fn a_tool_that_stays_in_the_background_does_not_hold_up_copying() {
+        let start = std::time::Instant::now();
+        platform::feed("sh", &["-c", "cat >/dev/null; sleep 20 &"], "text").unwrap();
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stuck_tool_is_given_up() {
+        let error = platform::feed("sh", &["-c", "exec sleep 20"], "text").unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+        assert_eq!(platform::feed("no-such-clipboard-tool", &[], "text").unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    }
 
     /// Touches the real clipboard, so it only runs on request: `cargo test -- --ignored`.
     /// It puts the clipboard back the way the build loader does, whatever it held.

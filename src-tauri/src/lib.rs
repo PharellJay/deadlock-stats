@@ -247,28 +247,45 @@ fn is_github_login(login: &str) -> bool {
         && !login.contains("--")
 }
 
+/// Starts a program without waiting for it. On Linux and macOS a finished program stays in the process
+/// list until its parent asks for the result, and a leftover "steam" would look like Steam still runs.
+pub(crate) fn start(command: &mut std::process::Command) -> std::io::Result<()> {
+    let child = command.spawn()?;
+    #[cfg(unix)]
+    std::thread::spawn(move || {
+        let mut child = child;
+        let _ = child.wait();
+    });
+    #[cfg(not(unix))]
+    drop(child);
+    Ok(())
+}
+
 #[cfg(windows)]
 fn open_url(url: &str) -> std::io::Result<()> {
     // explorer.exe hands URLs to the default browser; its exit code is always 1.
-    std::process::Command::new("explorer").arg(url).spawn().map(|_| ())
+    start(std::process::Command::new("explorer").arg(url))
 }
 
 #[cfg(target_os = "macos")]
 fn open_url(url: &str) -> std::io::Result<()> {
-    std::process::Command::new("open").arg(url).spawn().map(|_| ())
+    start(std::process::Command::new("open").arg(url))
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn open_url(url: &str) -> std::io::Result<()> {
-    std::process::Command::new("xdg-open").arg(url).spawn().map(|_| ())
+    start(std::process::Command::new("xdg-open").arg(url))
 }
 
 /// Puts text on the clipboard. Done here, not in the page: the overlay never takes focus,
 /// and the browser clipboard API refuses to write from an unfocused page.
 #[tauri::command]
-fn copy_text(text: String) -> Result<(), String> {
+async fn copy_text(text: String) -> Result<(), String> {
     check_clipboard_text(&text)?;
-    clipboard::write(&text).map_err(|e| e.to_string())
+    clipboard::write(&text).map_err(|e| {
+        log_line(format_args!("[clipboard] copying: {e}"));
+        e.to_string()
+    })
 }
 
 /// Build codes and IDs only: plain ASCII keeps every clipboard tool happy.
@@ -648,6 +665,12 @@ async fn show_recording(state: State<'_, AppState>, id: String) -> Result<(), St
     recording::pick::reveal(&state.recorder.library.get(&id)?.file)
 }
 
+/// Opens a video of the library in the system's own player.
+#[tauri::command]
+async fn open_recording(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    recording::pick::open(&state.recorder.library.get(&id)?.file)
+}
+
 fn emit_local_matches(handle: AppHandle, store: Arc<LocalMatches>) {
     tauri::async_runtime::spawn(async move {
         let _ = handle.emit("local-matches", store.list().await);
@@ -880,7 +903,8 @@ pub fn run() {
             change_recording,
             delete_recording,
             cut_clip,
-            show_recording
+            show_recording,
+            open_recording
         ])
         .build(tauri::generate_context!())
         .expect("error while running the app")
