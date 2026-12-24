@@ -114,7 +114,8 @@ export const settingsViewKey = ["settings-view"];
  * window: Settings and the setup write each new view into it, so every page sees a change at once.
  */
 export function useSettingsQuery() {
-  return useQuery({ queryKey: settingsViewKey, queryFn: () => call<SettingsView>("get_settings"), staleTime: 10_000 });
+  // On focus too: the player may come back from changing something in the game.
+  return useQuery({ queryKey: settingsViewKey, queryFn: () => call<SettingsView>("get_settings"), staleTime: 10_000, refetchOnWindowFocus: true });
 }
 
 /** The build loader is in the game folder, current or not. */

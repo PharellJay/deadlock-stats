@@ -600,7 +600,8 @@ html:has(.overlay), body:has(.overlay) { overflow: hidden; background: var(--bg)
 .player-compact .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .player-compact .muted { font-size: var(--fs-xs); }
 .compact-streak { font-size: var(--fs-xs); font-weight: 600; }
-.compact-rank { display: inline-flex; width: 20px; flex: none; }
+/* The dot holds the place while the badge loads and for players without a rank; the badge covers it. */
+.compact-rank { display: inline-flex; width: 20px; height: 20px; flex: none; background: radial-gradient(circle, var(--line-strong) 2.5px, transparent 3px); }
 .compact-rate { min-width: 30px; text-align: right; font-weight: 600; }
 .player-compact.me { background: linear-gradient(90deg, #e8cf9a18, transparent 70%); }
 /* The own souls against the average of the rank: in the overlay's title bar, so they stay when it is folded. */

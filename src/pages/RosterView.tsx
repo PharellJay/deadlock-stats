@@ -33,8 +33,9 @@ export function RosterStatus({ live, expected }: { live: LiveRoster | null; expe
   const count = live?.roster?.players.length ?? 0;
   if (live?.roster?.complete) return null;
   let text: string;
-  const allFromGame = count >= expected && live?.roster?.source === "Hud";
-  if (allFromGame) text = live?.error ? "Heroes missing: no live broadcast." : "Heroes follow with the live broadcast.";
+  const noHero = live?.roster?.players.filter((p) => p.heroId <= 0).length ?? 0;
+  const allFromGame = count >= expected && live?.roster?.source === "Hud" && noHero > 0;
+  if (allFromGame) text = noHero === count ? "Heroes still missing." : `${noHero} ${noHero === 1 ? "hero" : "heroes"} still missing.`;
   else if (live?.loading) text = count ? `${count} of ${expected} players, loading …` : "Loading players …";
   else if (live?.error && !count) text = `Players not available${live.nextRetryS != null ? " yet" : ""}: ${errorText(live.error)}`;
   else if (live && live.attempts > 0 && live.nextRetryS == null) text = count ? `${count} of ${expected} players.` : "No players found.";

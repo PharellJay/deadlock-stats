@@ -18,7 +18,7 @@
 //! The overlay first opens at the top left, below the game's top bar, and from then on where
 //! the player left it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -35,6 +35,20 @@ const FOLLOW_EVERY: Duration = Duration::from_millis(300);
 /// below the top bar (which grows when Tab shows the scoreboard).
 const EDGE_GAP: f64 = 16.0;
 const TOP_SHARE: f64 = 0.2;
+
+/// Whether Deadlock is set to exclusive full screen. Windows then shows nothing but the game, and
+/// only a hook inside the game could draw over it, which Deadlock Stats never does.
+pub fn game_fullscreen(game: &Path) -> bool {
+    cfg!(windows)
+        && std::fs::read_to_string(crate::steam::citadel_dir(game).join("cfg").join("video.txt")).is_ok_and(|text| is_fullscreen(&text))
+}
+
+fn is_fullscreen(video: &str) -> bool {
+    video.lines().any(|line| {
+        let mut words = line.split_whitespace().map(|word| word.trim_matches('"'));
+        words.next() == Some("setting.fullscreen") && words.next() == Some("1")
+    })
+}
 
 /// Top left of the primary screen, below the top bar, in logical pixels.
 fn default_position(app: &AppHandle) -> Option<(f64, f64)> {
@@ -378,5 +392,20 @@ mod foreground {
     /// Not known on this system: the overlay simply stays visible.
     pub fn front() -> Option<Front> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_fullscreen;
+
+    #[test]
+    fn only_exclusive_full_screen_counts() {
+        let video = |fullscreen: u8| {
+            format!("\"video.cfg\"\n{{\n\t\"setting.fullscreen\"\t\t\"{fullscreen}\"\n\t\"setting.coop_fullscreen\"\t\t\"1\"\n\t\"setting.fullscreen_min_on_focus_loss\"\t\t\"1\"\n}}")
+        };
+        assert!(is_fullscreen(&video(1)));
+        assert!(!is_fullscreen(&video(0)));
+        assert!(!is_fullscreen(""));
     }
 }

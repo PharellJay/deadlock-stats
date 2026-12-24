@@ -549,6 +549,8 @@ export type SettingsView = {
   };
   autoLoad: boolean;
   autoOverlay: boolean;
+  /** Deadlock is set to exclusive full screen, which hides the overlay. */
+  gameFullscreen: boolean;
   /** "" when off. */
   hotkeyOverlay: string;
   /** How each hotkey went when it was registered: id 1 overlay, id 2 marker in a recording. */

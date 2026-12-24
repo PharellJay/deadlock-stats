@@ -81,6 +81,8 @@
 
 ### Fixed
 
+- **Overlay while the match loads:** it no longer shows the souls from the hideout, and a missing rank or hero leaves no hole in the row.
+- **Full screen:** Live and Settings now say when Deadlock runs in full screen, where no overlay can show.
 - **Lists and hover hints were invisible on Windows:** clicking a filter such as "All ranks" seemed to do nothing. Both are now drawn inside the app window.
 - **"No match running" after a reconnect:** when connecting failed or the connection dropped, Deadlock came back to the same match without naming it again, and the app lost the match, its players and the build. It now keeps the match until its lobby closes.
 - **Normal matches shown as Street Brawl or bot matches:** the app guessed the mode from how many players had connected when you did. It now goes by the players in the game's HUD, which needs the build loader; without it the mode stays open until deadlock-api.com has the match, unless the log already counts more than eight players.

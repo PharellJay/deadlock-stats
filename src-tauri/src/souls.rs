@@ -4,6 +4,7 @@
 //! seconds and the text of the player's entry in the game's top bar.
 
 use std::sync::Mutex;
+use std::time::Instant;
 
 /// The player's souls at a moment of the match.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
@@ -43,14 +44,52 @@ struct Match {
     unreliable: bool,
 }
 
+/// The hideout has a top bar with a clock and souls too. While the match loads, the mod still reads
+/// that one, so a clock that just runs on from the hideout is not the match yet.
+#[derive(Clone, Copy)]
+struct Hideout {
+    clock_s: u32,
+    seen: Instant,
+}
+
+impl Hideout {
+    /// Room for the time between two lines of the mod and for a slow load.
+    const SLACK_S: u64 = 10;
+
+    fn runs_on(&self, clock_s: u32, now: Instant) -> bool {
+        let latest = u64::from(self.clock_s) + now.saturating_duration_since(self.seen).as_secs() + Self::SLACK_S;
+        clock_s >= self.clock_s && u64::from(clock_s) <= latest
+    }
+}
+
 #[derive(Default)]
-pub struct SoulsTracker(Mutex<Match>);
+pub struct SoulsTracker {
+    state: Mutex<Match>,
+    hideout: Mutex<Option<Hideout>>,
+}
 
 impl SoulsTracker {
+    /// Takes a line of the mod while no match runs.
+    pub fn on_hideout_line(&self, line: &str) {
+        if let Some(LiveSouls { clock_s, .. }) = parse(line) {
+            *self.hideout.lock().expect("lock") = Some(Hideout { clock_s, seen: Instant::now() });
+        }
+    }
+
     /// Takes a line of the mod; returns the value when it is new. Only call it during a match.
     pub fn on_mod_line(&self, line: &str) -> Option<LiveSouls> {
-        let now = parse(line)?;
-        let mut state = self.0.lock().expect("lock");
+        self.at(parse(line)?, Instant::now())
+    }
+
+    fn at(&self, now: LiveSouls, time: Instant) -> Option<LiveSouls> {
+        {
+            let mut hideout = self.hideout.lock().expect("lock");
+            if hideout.is_some_and(|h| h.runs_on(now.clock_s, time)) {
+                return None;
+            }
+            *hideout = None;
+        }
+        let mut state = self.state.lock().expect("lock");
         if state.last.is_some_and(|last| now.clock_s < last.clock_s) {
             *state = Match::default();
         }
@@ -78,13 +117,14 @@ impl SoulsTracker {
 
     /// The match is over: nothing carries over to the next one.
     pub fn reset(&self) {
-        *self.0.lock().expect("lock") = Match::default();
+        *self.state.lock().expect("lock") = Match::default();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn reads_the_numbers_the_game_shows() {
@@ -114,5 +154,20 @@ mod tests {
         assert_eq!(at(3, 600), Some(600)); // the clock went back: a new match
         tracker.reset();
         assert_eq!(at(3, 600), Some(600));
+    }
+
+    #[test]
+    fn the_hideout_clock_is_not_the_match() {
+        let tracker = SoulsTracker::default();
+        tracker.on_hideout_line("[DeadlockStats] souls 135 620");
+        let start = Instant::now();
+        let at = |clock_s: u32, souls: u32, after: u64| tracker.at(LiveSouls { clock_s, souls }, start + Duration::from_secs(after)).map(|s| s.souls);
+        assert_eq!(at(140, 620, 5), None); // the match loads, the mod still reads the hideout
+        assert_eq!(at(4, 600, 90), Some(600)); // the match started
+        assert_eq!(at(140, 1500, 226), Some(1500)); // and reaches the hideout's clock later
+
+        tracker.reset();
+        tracker.on_hideout_line("[DeadlockStats] souls 30 600");
+        assert_eq!(at(1200, 9000, 20), Some(9000)); // back in a running match
     }
 }

@@ -120,7 +120,7 @@ Deadlock only accepts builds from the clipboard, so the app borrows it for a mom
 <details>
 <summary><strong>I can't see the overlay.</strong></summary>
 
-It only shows while Deadlock is in front, and only in borderless window mode. On Linux with Wayland, your desktop decides whether it may stay on top.
+It only shows while Deadlock is in front, and not in full screen: use borderless window mode. On Linux with Wayland, your desktop decides whether it may stay on top.
 </details>
 
 <details>

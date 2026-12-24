@@ -272,6 +272,8 @@ struct SettingsView {
     build_mod: ModStatus,
     auto_load: bool,
     auto_overlay: bool,
+    /// Deadlock runs in exclusive full screen, which hides the overlay.
+    game_fullscreen: bool,
     autostart: bool,
     setup_done: bool,
     hotkey_overlay: String,
@@ -285,6 +287,7 @@ fn settings_view(state: &AppState) -> SettingsView {
     let stored = settings::load(&state.config_dir);
     let effective = settings::effective_game_path(&stored);
     let log_path = effective.as_deref().map(log::watcher::console_log_path);
+    let game_fullscreen = effective.as_deref().is_some_and(overlay::game_fullscreen);
     SettingsView {
         game_path: stored.game_path.clone(),
         detected_game_path: steam::detect_game_path().map(|p| p.display().to_string()),
@@ -297,6 +300,7 @@ fn settings_view(state: &AppState) -> SettingsView {
         build_mod: state.build_mod.lock().expect("lock").clone(),
         auto_load: stored.auto_load(),
         auto_overlay: stored.auto_overlay(),
+        game_fullscreen,
         autostart: autostart::is_enabled(),
         setup_done: stored.setup_done,
         hotkey_overlay: stored.hotkey_overlay.clone().unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_TOGGLE.into()),
@@ -732,9 +736,9 @@ pub fn run() {
                 move |line: &str| {
                     line_roster.on_mod_line(line);
                     line_recorder.on_mod_line(line);
-                    if line_autoload.in_match()
-                        && let Some(now) = souls.on_mod_line(line)
-                    {
+                    if !line_autoload.in_match() {
+                        souls.on_hideout_line(line);
+                    } else if let Some(now) = souls.on_mod_line(line) {
                         let _ = team_handle.emit("live-souls", now);
                         return;
                     }

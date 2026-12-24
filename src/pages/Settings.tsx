@@ -364,7 +364,7 @@ export function OverlayPanel(props: PanelProps) {
       {...props}
       title="Overlay"
       label="Open the overlay when a match starts"
-      hint="Needs borderless window mode."
+      hint={props.view?.gameFullscreen ? "Hidden now: Deadlock runs in full screen. Set it to borderless window." : "Not in full screen. Use borderless window."}
       checked={props.view?.autoOverlay ?? true}
       command="set_auto_overlay"
     />
