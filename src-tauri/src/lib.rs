@@ -5,6 +5,7 @@ pub mod autostart;
 pub mod buildlog;
 pub mod buildmod;
 pub mod hotkeys;
+pub mod instance;
 pub mod clipboard;
 pub mod gameinfo;
 pub mod github;
@@ -632,6 +633,10 @@ fn emit_local_matches(handle: AppHandle, store: Arc<LocalMatches>) {
 }
 
 pub fn run() {
+    #[cfg(windows)]
+    let Some(instance) = instance::claim(autostart::started_by_system()) else { return };
+    #[cfg(windows)]
+    let running = instance.clone();
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -644,11 +649,17 @@ pub fn run() {
                 }
             });
         })
-        .setup(|app| {
+        .setup(move |app| {
             if autostart::started_by_system()
                 && let Some(window) = app.get_webview_window("main")
             {
                 let _ = window.minimize();
+            }
+            #[cfg(windows)]
+            if let Some(Ok(window)) = app.get_webview_window("main").map(|w| w.hwnd()) {
+                // The number, because a window handle may not move to another thread.
+                let window = window.0 as isize;
+                running.listen(move || instance::to_front(windows::Win32::Foundation::HWND(window as _)))?;
             }
             let config_dir = app.path().app_config_dir()?;
             // Before anything else creates the folder.
@@ -850,10 +861,12 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while running the app")
-        .run(|app, event| match event {
+        .run(move |app, event| match event {
             // The overlay's window would keep the app running unseen, and recording.
             tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main" => app.exit(0),
             tauri::RunEvent::Exit => {
+                #[cfg(windows)]
+                instance.close();
                 if let Some(state) = app.try_state::<AppState>() {
                     state.recorder.finish();
                 }
