@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-24)
 
 - **GitHub button:** opens the organization page with all our projects.
 - **Team:** PharellJay and zenbiscuitslol are both shown as founders.
