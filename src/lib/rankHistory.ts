@@ -22,6 +22,8 @@ export type RankPoint = {
 };
 
 export const SUBRANKS = 6;
+/** Eternus 6; nothing comes after it. */
+const TOP_STEP = 11 * SUBRANKS - 1;
 
 export function rankStep(badge: number): number {
   return (Math.floor(badge / 10) - 1) * SUBRANKS + ((badge % 10) - 1);
@@ -44,4 +46,15 @@ export function rankHistory(rows: HistoryRow[], limit = 40): RankPoint[] {
         step: rankStep(badge),
       };
     });
+}
+
+/** The part of the scale a chart shows: a step of air around the ranks, at least one tier, never past the ends of the scale. */
+export function stepRange(steps: number[]): { lo: number; hi: number } {
+  let lo = Math.max(0, Math.min(...steps) - 1);
+  let hi = Math.min(TOP_STEP, Math.max(...steps) + 1);
+  const missing = Math.max(0, SUBRANKS - (hi - lo));
+  hi = Math.min(TOP_STEP, hi + Math.ceil(missing / 2));
+  lo = Math.max(0, Math.min(lo, hi - SUBRANKS));
+  hi = Math.max(hi, lo + SUBRANKS);
+  return { lo, hi };
 }

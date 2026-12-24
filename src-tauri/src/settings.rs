@@ -59,6 +59,40 @@ impl Settings {
     }
 }
 
+/// The app's folder had this name until 0.3.0.
+const OLD_DIR: &str = "dev.local.deadlock-companion";
+
+/// Moves settings, matches and logs of an older version into `config_dir`, once. Copies them when
+/// the folder cannot be moved, for example while that version still runs. Returns whether it did.
+pub fn take_over_old_dir(config_dir: &Path) -> std::io::Result<bool> {
+    let old = config_dir.with_file_name(OLD_DIR);
+    if config_dir.exists() || !old.is_dir() {
+        return Ok(false);
+    }
+    if std::fs::rename(&old, config_dir).is_err() {
+        // Under another name until it is complete, so a copy that broke off is not taken for the folder.
+        let part = config_dir.with_file_name(format!("{OLD_DIR}.part"));
+        let _ = std::fs::remove_dir_all(&part);
+        copy_dir(&old, &part)?;
+        std::fs::rename(&part, config_dir)?;
+    }
+    Ok(true)
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn load(config_dir: &Path) -> Settings {
     std::fs::read_to_string(config_dir.join("settings.json"))
         .ok()
@@ -104,6 +138,25 @@ pub fn effective_game_path(settings: &Settings) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_old_folder_moves_once_and_never_over_a_new_one() {
+        let root = std::env::temp_dir().join(format!("deadlock-stats-old-dir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (old, new) = (root.join(OLD_DIR), root.join("new"));
+        assert!(!take_over_old_dir(&new).unwrap());
+        std::fs::create_dir_all(old.join("matches")).unwrap();
+        std::fs::write(old.join("matches/1.json"), "one").unwrap();
+        assert!(take_over_old_dir(&new).unwrap());
+        assert_eq!(std::fs::read_to_string(new.join("matches/1.json")).unwrap(), "one");
+        assert!(!old.exists());
+
+        copy_dir(&new, &old).unwrap();
+        std::fs::write(old.join("matches/1.json"), "older").unwrap();
+        assert!(!take_over_old_dir(&new).unwrap());
+        assert_eq!(std::fs::read_to_string(new.join("matches/1.json")).unwrap(), "one");
+        std::fs::remove_dir_all(&root).ok();
+    }
 
     #[test]
     fn changes_at_the_same_time_do_not_undo_each_other() {

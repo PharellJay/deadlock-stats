@@ -429,7 +429,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
         title={TITLES[section]}
         actions={
           section === "general" && (
-            <button className="btn ghost" type="button" onClick={() => window.dispatchEvent(new Event("statlock:setup"))}>
+            <button className="btn ghost" type="button" onClick={() => window.dispatchEvent(new Event("deadlock-stats:setup"))}>
               Run setup again
             </button>
           )

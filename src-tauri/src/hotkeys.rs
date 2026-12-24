@@ -155,7 +155,7 @@ mod imp {
                 bindings.iter().map(|(id, text)| (*id, text.clone(), parse(text))).collect();
             let (report, results) = mpsc::channel();
             let handle = std::thread::Builder::new()
-                .name("statlock-hotkeys".into())
+                .name("deadlock-stats-hotkeys".into())
                 .spawn(move || run(parsed, report, on_press));
             match (results.recv(), handle) {
                 (Ok((id, statuses)), Ok(handle)) => {

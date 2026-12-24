@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn stores_and_prunes() {
-        let dir = std::env::temp_dir().join(format!("statlock-matchcache-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("deadlock-stats-matchcache-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for id in 0..(KEEP as u64 + 3) {
             store(&dir, id, &json!({"match_info": {"match_id": id, "replay": null}}));

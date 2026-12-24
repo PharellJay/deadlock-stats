@@ -1,6 +1,6 @@
 //! Start Deadlock Stats when the user signs in. Windows: a value under
-//! HKCU\Software\Microsoft\Windows\CurrentVersion\Run; Linux: ~/.config/autostart/statlock.desktop;
-//! macOS: ~/Library/LaunchAgents/dev.local.statlock.plist. Started that way, Deadlock Stats gets the
+//! HKCU\Software\Microsoft\Windows\CurrentVersion\Run; Linux: ~/.config/autostart/deadlock-stats.desktop;
+//! macOS: ~/Library/LaunchAgents/io.github.deadlock-stats.plist. Started that way, Deadlock Stats gets the
 //! argument `--autostart` and opens minimized.
 
 use std::io;
@@ -56,7 +56,6 @@ mod platform {
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    /// Statlock until the rename; the installer hook (`windows/hooks.nsh`) carries an old entry over.
     const NAME: &str = "Deadlock Stats";
 
     fn command() -> io::Result<String> {
@@ -115,13 +114,13 @@ mod platform {
 
     fn entry() -> io::Result<PathBuf> {
         if cfg!(target_os = "macos") {
-            return Ok(home()?.join("Library/LaunchAgents/dev.local.statlock.plist"));
+            return Ok(home()?.join("Library/LaunchAgents/io.github.deadlock-stats.plist"));
         }
         let config = match std::env::var_os("XDG_CONFIG_HOME") {
             Some(dir) if !dir.is_empty() => PathBuf::from(dir),
             _ => home()?.join(".config"),
         };
-        Ok(config.join("autostart/statlock.desktop"))
+        Ok(config.join("autostart/deadlock-stats.desktop"))
     }
 
     fn content() -> io::Result<String> {
@@ -132,7 +131,7 @@ mod platform {
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
                  <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
                  <plist version=\"1.0\"><dict>\n\
-                 <key>Label</key><string>dev.local.statlock</string>\n\
+                 <key>Label</key><string>io.github.deadlock-stats</string>\n\
                  <key>ProgramArguments</key><array><string>{escaped}</string><string>{ARG}</string></array>\n\
                  <key>RunAtLoad</key><true/>\n\
                  </dict></plist>\n"

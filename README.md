@@ -48,14 +48,13 @@ Download the file for your system from the [releases page](https://github.com/de
 | System | File |
 | --- | --- |
 | Windows 10 and 11 | `.exe` setup |
-| Debian, Ubuntu | `.deb` |
-| Fedora, openSUSE | `.rpm` |
-| Other Linux | `.AppImage` |
+| Debian, Ubuntu (untested) | `.deb` |
+| Fedora, openSUSE (untested) | `.rpm` |
+| Other Linux (untested) | `.AppImage` |
+
+Nobody has run the Linux packages yet. If you do, [tell us how it went](https://github.com/deadlock-stats/deadlock-stats/issues/new).
 
 The Windows setup is not code-signed, so SmartScreen may warn you the first time you run it. Updates install from inside the app when you click the button, and only if they are signed by this project.
-
-> [!NOTE]
-> The first public release is on its way. If the releases page is still empty, you can [build the app from source](CONTRIBUTING.md#building-from-source).
 
 ## First start
 

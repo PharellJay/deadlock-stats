@@ -9,8 +9,8 @@
 //! spectate: without DEADLOCK_API_KEY that is 6 per hour per IP. Player names are not
 //! printed unless --names is given.
 
-use companion_lib::api::ApiClient;
-use companion_lib::roster::from_live_broadcast;
+use deadlock_stats_lib::api::ApiClient;
+use deadlock_stats_lib::roster::from_live_broadcast;
 use std::time::Duration;
 
 #[tokio::main]

@@ -11,8 +11,10 @@ const curve = rankCurve([
   { game_time: 3300, net_worth_avg: 70025, samples: 96 },
 ]);
 
-test("the curve meets the snapshots and starts at 600 souls", () => {
-  assert.equal(soulsAt(curve, 0), 600);
+test("the curve meets the snapshots and starts at 600 souls with the first troopers", () => {
+  assert.equal(soulsAt(curve, 0), null);
+  assert.equal(soulsAt(curve, 44), null);
+  assert.equal(soulsAt(curve, 45), 600);
   assert.equal(soulsAt(curve, 180), 1842);
   assert.equal(soulsAt(curve, 900), 13119);
   assert.equal(soulsAt(curve, 1500), 26201);
@@ -20,7 +22,7 @@ test("the curve meets the snapshots and starts at 600 souls", () => {
 
 test("between snapshots it rises and stays below the straight line", () => {
   let before = -1;
-  for (let t = 0; t <= 1500; t += 30) {
+  for (let t = 45; t <= 1500; t += 15) {
     const v = soulsAt(curve, t);
     assert.ok(v > before, `rises at ${t}`);
     before = v;

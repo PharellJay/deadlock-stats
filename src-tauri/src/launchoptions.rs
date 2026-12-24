@@ -441,7 +441,7 @@ pub fn add_condebug(played: Option<u64>, close_game_ok: bool, backup_dir: &Path)
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let backup = backup_dir.join(format!("localconfig-{account}-{stamp}.vdf"));
         std::fs::write(&backup, &text).map_err(|e| format!("Could not back up Steam's settings: {e}"))?;
-        let temp = file.with_extension("vdf.statlock");
+        let temp = file.with_extension("vdf.deadlock-stats");
         std::fs::write(&temp, &changed).map_err(|e| format!("Could not write {}: {e}", temp.display()))?;
         std::fs::rename(&temp, &file).map_err(|e| {
             let _ = std::fs::remove_file(&temp);
@@ -515,7 +515,7 @@ mod tests {
 
     #[test]
     fn reads_the_most_recent_account() {
-        let dir = std::env::temp_dir().join(format!("statlock-loginusers-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("deadlock-stats-loginusers-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("config")).unwrap();
         std::fs::write(
             dir.join("config").join("loginusers.vdf"),

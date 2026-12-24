@@ -551,8 +551,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "deadlock-companion"
-version = "0.2.0"
+name = "deadlock-stats"
+version = "0.3.0"
 dependencies = [
  "regex",
  "reqwest 0.12.28",

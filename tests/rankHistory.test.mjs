@@ -1,7 +1,7 @@
 // Run with: pnpm test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rankHistory, rankStep } from "../src/lib/rankHistory.ts";
+import { rankHistory, rankStep, stepRange } from "../src/lib/rankHistory.ts";
 
 const row = (match_id, start_time, badge, won = true) => ({
   match_id,
@@ -31,4 +31,12 @@ test("keeps ranked matches with a badge, oldest first, the last ones only", () =
     rankHistory(rows, 2).map((p) => p.matchId),
     [3, 5],
   );
+});
+
+test("the chart's scale never leaves the ranks", () => {
+  const top = rankStep(116);
+  assert.deepEqual(stepRange([rankStep(115)]), { lo: top - 6, hi: top });
+  assert.deepEqual(stepRange([top, rankStep(103)]), { lo: rankStep(103) - 1, hi: top });
+  assert.deepEqual(stepRange([rankStep(11)]), { lo: 0, hi: 6 });
+  assert.deepEqual(stepRange([rankStep(64)]), { lo: rankStep(64) - 3, hi: rankStep(64) + 3 });
 });

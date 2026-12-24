@@ -23,9 +23,10 @@ use tokio::sync::RwLock;
 const LAYOUT: &str = include_str!("../buildmod/citadel_shop_mods_build.xml");
 const SCRIPT: &str = include_str!("../buildmod/load_build.js");
 const LAYOUT_PATH: &str = "panorama/layout/citadel_shop_mods_build.vxml_c";
-const SCRIPT_PATH: &str = "panorama/scripts/statlock/load_build";
-/// Found in the directory tree of every VPK this module writes, old versions included.
-const MARKER: &[u8] = b"panorama/scripts/statlock";
+const SCRIPT_PATH: &str = "panorama/scripts/deadlock_stats/load_build";
+/// One of these is in the directory tree of every VPK this module writes; the second is from
+/// before the rename, so an old copy is still found and replaced.
+const MARKERS: [&[u8]; 2] = [b"panorama/scripts/deadlock_stats", b"panorama/scripts/statlock"];
 /// Slots tried for a new install, highest first: mod managers count up from pak01, and a
 /// lower number wins when two mods replace the same file.
 const SLOTS: std::ops::RangeInclusive<u32> = 90..=99;
@@ -226,7 +227,11 @@ fn has_marker(path: &Path) -> bool {
     std::fs::File::open(path)
         .and_then(|file| file.take(SCAN_BYTES).read_to_end(&mut head))
         .is_ok()
-        && head.windows(MARKER.len()).any(|w| w == MARKER)
+        && MARKERS.iter().any(|marker| contains(&head, marker))
+}
+
+fn contains(bytes: &[u8], part: &[u8]) -> bool {
+    bytes.windows(part.len()).any(|w| w == part)
 }
 
 /// `pak07_dir.vpk` gives 7; anything else (disabled or renamed mods) gives None.
@@ -358,7 +363,7 @@ mod tests {
     use super::*;
 
     fn temp_game(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("statlock-buildmod-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("deadlock-stats-buildmod-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(addons_dir(&dir)).unwrap();
         dir
@@ -374,9 +379,9 @@ mod tests {
     fn package_has_the_script_and_the_include() {
         let vpk = package(true);
         assert_eq!(&vpk[..4], &0x55aa_1234u32.to_le_bytes());
-        assert!(vpk.windows(MARKER.len()).any(|w| w == MARKER));
-        let layout = inject_include(LAYOUT, "s2r://panorama/scripts/statlock/load_build.vts");
-        assert_eq!(layout.matches("statlock/load_build.vts").count(), 1);
+        assert!(contains(&vpk, MARKERS[0]));
+        let layout = inject_include(LAYOUT, "s2r://panorama/scripts/deadlock_stats/load_build.vts");
+        assert_eq!(layout.matches("deadlock_stats/load_build.vts").count(), 1);
         assert!(layout.contains("<scripts>"));
         assert!(vpk.len() < SCAN_BYTES as usize);
         assert_eq!(vpk, package(true));
@@ -384,9 +389,9 @@ mod tests {
 
     #[test]
     fn include_ignores_line_endings() {
-        let src = "s2r://panorama/scripts/statlock/load_build.vts";
+        let src = "s2r://panorama/scripts/deadlock_stats/load_build.vts";
         let crlf = inject_include(&LAYOUT.replace('\n', "\r\n").replace("\r\r\n", "\r\n"), src);
-        assert_eq!(crlf.matches("statlock/load_build.vts").count(), 1);
+        assert_eq!(crlf.matches("deadlock_stats/load_build.vts").count(), 1);
         assert_eq!(crlf, inject_include(&LAYOUT.replace("\r\n", "\n"), src));
     }
 
@@ -418,6 +423,10 @@ mod tests {
         assert_eq!(status(Some(&game), true).state, ModState::Outdated);
         assert_eq!(install(&game, true).unwrap().file.as_deref(), Some("pak97_dir.vpk"));
         assert_eq!(status(Some(&game), true).state, ModState::Installed);
+        // One from before the rename too.
+        std::fs::write(addons.join("pak97_dir.vpk"), [b"head ", MARKERS[1], b"/load_build"].concat()).unwrap();
+        assert_eq!(status(Some(&game), true).state, ModState::Outdated);
+        assert_eq!(install(&game, true).unwrap().file.as_deref(), Some("pak97_dir.vpk"));
 
         assert_eq!(remove(&game, true).unwrap().state, ModState::NotInstalled);
         assert!(addons.join("pak98_dir.vpk").is_file());
@@ -467,7 +476,7 @@ mod tests {
     #[test]
     fn no_game_folder() {
         assert_eq!(status(None, true).state, ModState::NoGame);
-        let missing = std::env::temp_dir().join("statlock-buildmod-missing");
+        let missing = std::env::temp_dir().join("deadlock-stats-buildmod-missing");
         assert!(install(&missing, true).is_err());
     }
 }

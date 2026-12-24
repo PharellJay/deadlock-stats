@@ -13,9 +13,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tokio::sync::RwLock;
 
-/// Lines of the build loader mod start with this tag; mods from before the rename use the old one.
+/// Lines of the build loader mod start with this tag.
 const MOD_TAG: &str = "[DeadlockStats] ";
-const OLD_MOD_TAG: &str = "[Statlock] ";
 
 /// Short, because the build loader mod waits on Deadlock Stats' answer to its log lines.
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -77,9 +76,6 @@ impl LogFollower {
                     changed |= self.state.match_mode != before;
                 }
                 self.mod_lines.push(line.to_string());
-            } else if line.contains(OLD_MOD_TAG) {
-                // A build loader installed before the rename, until it is replaced.
-                self.mod_lines.push(line.replacen(OLD_MOD_TAG, MOD_TAG, 1));
             } else if !line.is_empty() {
                 changed |= self.parser.process_line(line, &mut self.state);
                 self.perf_notes.extend(self.perf.read(line));
@@ -316,7 +312,7 @@ mod tests {
 
     #[test]
     fn ignores_mod_lines_written_before_start() {
-        let dir = std::env::temp_dir().join(format!("statlock-watcher-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("deadlock-stats-watcher-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("console.log");
         std::fs::write(&path, "12/16 17:34:14 [PanoramaScript] [DeadlockStats] want build (auto)\n").unwrap();
@@ -343,12 +339,5 @@ mod tests {
         assert!(follower.take_mod_lines().is_empty());
         follower.feed(&line[cut..]);
         assert!(follower.take_mod_lines()[0].ends_with("Пелена"));
-    }
-
-    #[test]
-    fn reads_lines_of_a_mod_from_before_the_rename() {
-        let mut follower = LogFollower::new();
-        follower.feed(b"12/16 17:40:00 [PanoramaScript] [Statlock] want build (button)\n");
-        assert_eq!(follower.take_mod_lines(), vec!["12/16 17:40:00 [PanoramaScript] [DeadlockStats] want build (button)".to_string()]);
     }
 }

@@ -8,7 +8,7 @@ Questions and ideas are easiest on [Discord](https://discord.gg/Wf2VBpGdZR).
 
 Open an [issue](https://github.com/deadlock-stats/deadlock-stats/issues) with what you did, what you expected and what happened, plus your app version (bottom of the sidebar) and operating system.
 
-The app's own log helps most: `logs/deadlock-stats.log` in `%APPDATA%\dev.local.deadlock-companion` on Windows or `~/.config/dev.local.deadlock-companion` on Linux. It can contain match IDs and account IDs, so read it before you attach it to a public issue.
+The app's own log helps most: `logs/deadlock-stats.log` in `%APPDATA%\io.github.deadlock-stats` on Windows or `~/.config/io.github.deadlock-stats` on Linux. It can contain match IDs and account IDs, so read it before you attach it to a public issue.
 
 Report a security problem privately instead, as described in [SECURITY.md](SECURITY.md).
 

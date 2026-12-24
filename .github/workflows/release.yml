@@ -56,7 +56,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: Deadlock Stats v__VERSION__
-          releaseBody: "Windows setup and Linux packages. What is new: see CHANGELOG.md. Questions and ideas: https://discord.gg/Wf2VBpGdZR. Data from deadlock-api.com. Not affiliated with Valve."
+          releaseBody: "Windows setup and Linux packages (Linux is untested). What is new: see CHANGELOG.md. Questions and ideas: https://discord.gg/Wf2VBpGdZR. Data from deadlock-api.com. Not affiliated with Valve."
           releaseDraft: true
           prerelease: false
           # Update files only here, so local builds work without the private key.

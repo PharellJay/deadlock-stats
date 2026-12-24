@@ -162,8 +162,8 @@ function FirstStart() {
   const [forced, setForced] = useState<boolean | null>(null);
   useEffect(() => {
     const again = () => setForced(true);
-    window.addEventListener("statlock:setup", again);
-    return () => window.removeEventListener("statlock:setup", again);
+    window.addEventListener("deadlock-stats:setup", again);
+    return () => window.removeEventListener("deadlock-stats:setup", again);
   }, []);
   if (forced == null && settings.isPending) return null;
   const setup = forced ?? (settings.data ? !settings.data.setupDone : false);

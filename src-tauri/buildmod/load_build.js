@@ -28,7 +28,7 @@
 "use strict";
 
 var TAG = "[DeadlockStats]";
-var VERSION = "22";
+var VERSION = "23";
 var AUTO = true;                      // buildmod.rs packs false here when automatic loading is off
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -132,8 +132,8 @@ function isDefault(name) { return /^Default\b.*\bBuild$/.test(name || ""); }
 
 function shared(key, value) {
     var r = root();
-    if (value === undefined) return r.GetAttributeString("statlock_" + key, "");
-    r.SetAttributeString("statlock_" + key, String(value));
+    if (value === undefined) return r.GetAttributeString("deadlock_stats_" + key, "");
+    r.SetAttributeString("deadlock_stats_" + key, String(value));
     return value;
 }
 
@@ -230,7 +230,7 @@ var clipBox = null;
 function clipboardText() {
     try {
         if (!clipBox || !clipBox.IsValid()) {
-            clipBox = $.CreatePanel("Panel", start, "StatlockClipboard");
+            clipBox = $.CreatePanel("Panel", start, "DeadlockStatsClipboard");
             clipBox.style.width = "4px";
             clipBox.style.height = "4px";
             clipBox.style.opacity = "0.01";
@@ -455,9 +455,9 @@ function load(why, seconds) {
 function addButton() {
     var bar = start.FindChildTraverse("ControlButtons");
     if (!bar) { msg("ControlButtons not found, no button"); return; }
-    var old = bar.FindChildTraverse("StatlockLoadBuild");
+    var old = bar.FindChildTraverse("DeadlockStatsLoadBuild");
     if (old) old.DeleteAsync(0);
-    var btn = $.CreatePanel("Button", bar, "StatlockLoadBuild");
+    var btn = $.CreatePanel("Button", bar, "DeadlockStatsLoadBuild");
     btn.style.backgroundColor = "#e8cf9a";
     btn.style.borderRadius = "4px";
     btn.style.marginRight = "6px";
@@ -479,9 +479,9 @@ function addButton() {
 function status(text) {
     var bar = child("ControlButtons");
     if (!bar) return;
-    var lbl = bar.FindChildTraverse("StatlockStatus");
+    var lbl = bar.FindChildTraverse("DeadlockStatsStatus");
     if (!lbl) {
-        lbl = $.CreatePanel("Label", bar, "StatlockStatus");
+        lbl = $.CreatePanel("Label", bar, "DeadlockStatsStatus");
         lbl.style.color = "#e8cf9a";
         lbl.style.fontSize = "14px";
         lbl.style.verticalAlign = "center";

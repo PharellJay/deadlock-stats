@@ -651,10 +651,17 @@ pub fn run() {
                 let _ = window.minimize();
             }
             let config_dir = app.path().app_config_dir()?;
+            // Before anything else creates the folder.
+            let taken_over = settings::take_over_old_dir(&config_dir);
             if let Err(e) = logfile::open(&config_dir) {
                 log_line(format_args!("[log] no log file -> {e}"));
             }
             log_line(format_args!("[app] Deadlock Stats {} started", app.package_info().version));
+            match taken_over {
+                Ok(true) => log_line(format_args!("[app] settings and matches taken over from the old folder")),
+                Ok(false) => {}
+                Err(e) => log_line(format_args!("[app] could not take over the old folder -> {e}")),
+            }
             let stored = settings::load(&config_dir);
             let game_path = Arc::new(RwLock::new(settings::effective_game_path(&stored)));
             let game_state = Arc::new(RwLock::new(GameState::new()));

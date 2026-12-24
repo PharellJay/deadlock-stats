@@ -14,7 +14,10 @@ pub const API_BASE: &str = "https://api.deadlock-api.com";
 const API_KEY_HEADER: &str = "X-API-KEY";
 /// A route that answers only with a key; the others ignore one they cannot read.
 const KEY_CHECK_PATH: &str = "/v1/patron/steam-accounts";
-const MAX_PARALLEL_UNCACHED: usize = 4;
+/// Uncached requests at a time, in two lanes: statistics can take the server ten seconds and more,
+/// and the names and ranks of a match must not wait behind them.
+const PARALLEL_STATS: usize = 4;
+const PARALLEL_OTHER: usize = 3;
 const DEFAULT_BLOCK: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,7 +63,8 @@ pub struct ApiClient {
     /// reads the cache instead of sending the same request again (main window and overlay
     /// ask for the same data at match start).
     in_flight: Mutex<HashMap<String, Arc<Mutex<()>>>>,
-    uncached: Semaphore,
+    stats_lane: Semaphore,
+    other_lane: Semaphore,
     /// Where finished matches' metadata is kept between runs (`matchcache`).
     match_dir: Option<PathBuf>,
 }
@@ -83,7 +87,7 @@ impl ApiClient {
     pub fn from_env() -> Self {
         let client = Self {
             http: reqwest::Client::builder()
-                .user_agent(concat!("deadlock-companion/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("deadlock-stats/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(10))
                 .build()
                 .expect("HTTP client"),
@@ -91,7 +95,8 @@ impl ApiClient {
             cache: Mutex::new(HashMap::new()),
             blocked_until: Mutex::new(HashMap::new()),
             in_flight: Mutex::new(HashMap::new()),
-            uncached: Semaphore::new(MAX_PARALLEL_UNCACHED),
+            stats_lane: Semaphore::new(PARALLEL_STATS),
+            other_lane: Semaphore::new(PARALLEL_OTHER),
             match_dir: None,
         };
         client.set_api_key(crate::apikey::from_env().as_deref());
@@ -181,8 +186,12 @@ impl ApiClient {
     pub async fn get_json_fresh(&self, path_and_query: &str, store_as: &str) -> Result<Arc<serde_json::Value>, ApiError> {
         check_path(path_and_query)?;
         self.check_blocked(path_and_query).await?;
-        let _permit = self.uncached.acquire().await.map_err(|_| ApiError::new("client closed"))?;
+        let _permit = self.lane(path_and_query).acquire().await.map_err(|_| ApiError::new("client closed"))?;
         self.fetch_and_store(path_and_query, store_as).await
+    }
+
+    fn lane(&self, path: &str) -> &Semaphore {
+        if path.starts_with("/v1/analytics/") { &self.stats_lane } else { &self.other_lane }
     }
 
     async fn fetch_and_store(&self, path_and_query: &str, store_as: &str) -> Result<Arc<serde_json::Value>, ApiError> {
@@ -316,6 +325,14 @@ mod tests {
     fn assets_live_longer_than_player_data() {
         assert!(ttl_for("/v1/assets/heroes") > ttl_for("/v1/players/1/match-history"));
         assert!(ttl_for("/v1/analytics/hero-stats") > ttl_for("/v1/matches/active"));
+    }
+
+    #[test]
+    fn slow_statistics_do_not_hold_up_player_data() {
+        let client = ApiClient::from_env();
+        let _busy: Vec<_> = (0..PARALLEL_STATS).map(|_| client.lane("/v1/analytics/item-stats?hero_id=1").try_acquire().expect("free")).collect();
+        assert!(client.lane("/v1/analytics/hero-stats").try_acquire().is_err());
+        assert!(client.lane("/v1/players/steam?account_ids=1").try_acquire().is_ok());
     }
 
     #[test]

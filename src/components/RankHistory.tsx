@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { Hero, Rank } from "../lib/api";
 import { rankLabel } from "../lib/assets";
 import { timeAgo } from "../lib/format";
-import { SUBRANKS, type RankPoint } from "../lib/rankHistory";
+import { stepRange, SUBRANKS, type RankPoint } from "../lib/rankHistory";
 
 const W = 320;
 const H = 150;
@@ -17,15 +17,7 @@ export function RankHistory({ points, ranks, heroById }: { points: RankPoint[]; 
   const svg = useRef<SVGSVGElement>(null);
 
   const geo = useMemo(() => {
-    const steps = points.map((p) => p.step);
-    let lo = Math.min(...steps) - 1;
-    let hi = Math.max(...steps) + 1;
-    if (hi - lo < SUBRANKS) {
-      const pad = (SUBRANKS - (hi - lo)) / 2;
-      lo -= Math.floor(pad);
-      hi += Math.ceil(pad);
-    }
-    lo = Math.max(0, lo);
+    const { lo, hi } = stepRange(points.map((p) => p.step));
     const plotW = W - PAD.left - PAD.right;
     const plotH = H - PAD.top - PAD.bottom;
     const x = (i: number) => PAD.left + (points.length === 1 ? plotW : (i / (points.length - 1)) * plotW);

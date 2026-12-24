@@ -4,8 +4,11 @@
 /** Average souls (net worth) at a moment of the match. */
 export type SoulsPoint = { timeS: number; souls: number };
 
-/** Everyone starts with these; the first snapshot comes at 3:00. */
-const START: SoulsPoint = { timeS: 0, souls: 600 };
+/**
+ * Everyone starts with these, and nobody can earn more before the first troopers meet: in 60 matches
+ * from 2026-12-24 the earliest player had souls to spend at 0:44, the first death came at 0:46.
+ */
+const START: SoulsPoint = { timeS: 45, souls: 600 };
 
 /** The game takes its snapshots at these times (and at the end of the match). */
 export const SNAPSHOT_TIMES_S = [180, 540, 900, 1500, 2100, 2700] as const;
@@ -22,12 +25,12 @@ export function rankCurve(points: { game_time: number; net_worth_avg: number; sa
 }
 
 /**
- * The curve's value at `timeS`, or null past its last point. Income grows during a match, so a
+ * The curve's value at `timeS`, or null before anyone earns souls and past its last point. Income grows during a match, so a
  * straight line between two snapshots runs above the real curve; this follows the slope at both ends.
  */
 export function soulsAt(curve: SoulsPoint[], timeS: number): number | null {
   const last = curve[curve.length - 1];
-  if (!last || curve.length < 2 || timeS < 0 || timeS > last.timeS) return null;
+  if (!last || curve.length < 2 || timeS < curve[0]!.timeS || timeS > last.timeS) return null;
   const hi = Math.max(1, curve.findIndex((p) => p.timeS >= timeS));
   const slope = (i: number) => {
     const a = curve[Math.max(0, i - 1)]!;

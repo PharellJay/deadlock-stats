@@ -127,7 +127,7 @@ pub fn enable_addons(game: &Path, backup_dir: &Path) -> Result<AddonsState, Stri
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let backup = backup_dir.join(format!("gameinfo-{stamp}.gi"));
     std::fs::write(&backup, &text).map_err(|e| format!("Could not back up gameinfo.gi: {e}"))?;
-    let temp = file.with_extension("gi.statlock");
+    let temp = file.with_extension("gi.deadlock-stats");
     std::fs::write(&temp, &changed).map_err(|e| format!("Could not write {}: {e}", temp.display()))?;
     std::fs::rename(&temp, &file).map_err(|e| {
         let _ = std::fs::remove_file(&temp);
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn writes_a_backup_first() {
-        let game = std::env::temp_dir().join(format!("statlock-gameinfo-{}", std::process::id()));
+        let game = std::env::temp_dir().join(format!("deadlock-stats-gameinfo-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&game);
         std::fs::create_dir_all(crate::steam::citadel_dir(&game)).unwrap();
         std::fs::write(gameinfo_path(&game), VANILLA).unwrap();

@@ -1,8 +1,8 @@
 //! Replays a whole session (menu → queue → match with id → post-match → hideout) line by
 //! line, then through the file follower in uneven chunks, and checks every phase.
 
-use companion_lib::log::state::{GamePhase, MatchMode};
-use companion_lib::log::watcher::LogFollower;
+use deadlock_stats_lib::log::state::{GamePhase, MatchMode};
+use deadlock_stats_lib::log::watcher::LogFollower;
 use std::io::Write;
 
 const FIXTURE: &str = include_str!("fixtures/console_session.log");
@@ -53,7 +53,7 @@ fn session_walks_through_every_phase() {
 
 #[test]
 fn follower_reads_appended_chunks_from_disk() {
-    let dir = std::env::temp_dir().join(format!("companion-fixture-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("deadlock-stats-fixture-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("console.log");
     let mut file = std::fs::File::create(&path).unwrap();

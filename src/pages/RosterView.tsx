@@ -18,6 +18,8 @@ type Props = {
 };
 
 type PlayerView = RosterPlayer & {
+  /** What to show as the name, also while it loads or when Steam has none. */
+  label: string;
   badge: number | null;
   onHero: PlayerHeroStats | undefined;
   total: { matches: number; wins: number };
@@ -88,7 +90,7 @@ function useRosterViews(game: GameState, live: LiveRoster | null) {
       const onHero = all.find((s) => s.hero_id === p.heroId);
       return {
         ...p,
-        name: p.name ?? steamName.get(p.accountId) ?? null,
+        label: p.name ?? steamName.get(p.accountId) ?? (names.isPending ? "\u2026" : `Account ${p.accountId}`),
         badge: badgeOf.get(p.accountId) ?? null,
         onHero,
         newOnHero: p.heroId > 0 && heroStats.data != null && !onHero,
@@ -99,7 +101,7 @@ function useRosterViews(game: GameState, live: LiveRoster | null) {
         tags: tags.get(p.accountId) ?? [],
       };
     });
-  }, [players, playerRanks.data, heroStats.data, names.data, history.mates.data, history.enemies.data, own, tags]);
+  }, [players, playerRanks.data, heroStats.data, names.data, names.isPending, history.mates.data, history.enemies.data, own, tags]);
   return { own, myTeam, order, views };
 }
 
@@ -140,7 +142,7 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
             <>
               <HeroPortrait hero={hero} height={64} />
               <span className="ledger-hero">{hero?.name ?? "Unknown hero"}</span>
-              <span className="ledger-player ellipsis">{p.name ?? "Unknown player"}</span>
+              <span className="ledger-player ellipsis">{p.label}</span>
               <span className="ledger-wr">{p.onHero ? <WinRate rate={p.onHero.wins / games} tone={false} games={games} /> : <span className="muted">–</span>}</span>
               <span className="stat-label num">{games ? `${games} ${games === 1 ? "game" : "games"}` : p.newOnHero ? "first game" : "on hero"}</span>
               <span className="ledger-rank-badge">
@@ -210,10 +212,10 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
           <div className="row nowrap" style={{ gap: 6, minWidth: 0 }}>
             {onOpenProfile ? (
               <button type="button" className="link name" onClick={() => onOpenProfile(p.accountId)} title="Open profile">
-                {p.name ?? `Account ${p.accountId}`}
+                {p.label}
               </button>
             ) : (
-              <span className="name">{p.name ?? `Account ${p.accountId}`}</span>
+              <span className="name">{p.label}</span>
             )}
             {isMe && <span className="tag accent">You</span>}
             {known(p)}
@@ -255,14 +257,13 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
   const anyRank = views.some((p) => p.badge);
   const compactRow = (p: PlayerView) => {
     const hero = heroById.get(p.heroId);
-    const name = p.name ?? `Account ${p.accountId}`;
     const games = p.onHero?.matches_played ?? 0;
     const facts = [
-      `${name}, ${hero?.name ?? "unknown hero"}`,
+      `${p.label}, ${hero?.name ?? "unknown hero"}`,
       p.onHero ? `${games} ${games === 1 ? "game" : "games"} on this hero, KDA ${kda(p.onHero, 1)}` : p.newOnHero ? "First game on this hero" : null,
       p.withMe && `${p.withMe.matches}× with you`,
       p.againstMe && `${p.againstMe.matches}× against you`,
-      ...p.tags.map((t) => `${t.label}: ${t.reason}`),
+      ...p.tags.map((t) => t.reason.replace(/\.$/, "")),
     ];
     const streak = p.tags.find((t) => t.id === "win-streak" || t.id === "losing-streak");
     return (
@@ -273,7 +274,7 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
             <RankBadge ranks={rankAssets.data} badge={p.badge} size={20} />
           </span>
         )}
-        <span className="name">{name}</span>
+        <span className="name">{p.label}</span>
         {streak && <span className={`compact-streak num ${streak.tone === "good" ? "good" : "bad"}`}>{streak.short}</span>}
         {p.onHero ? (
           <>
