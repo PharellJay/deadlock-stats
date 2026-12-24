@@ -38,6 +38,7 @@ impl Change {
     }
 }
 
+#[cfg(any(windows, test))]
 fn view_of(last: Option<Change>, value: Option<u32>, boot: u64) -> MpoView {
     let off = value == Some(OFF);
     MpoView { off, needs_restart: last.is_some_and(|c| c.at >= boot && c.off_at_boot != off) }
