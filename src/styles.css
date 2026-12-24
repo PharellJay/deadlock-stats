@@ -23,6 +23,9 @@
   --faint: #8b8278;
   --gold: #e8cf9a;
   --gold-ink: #1b150c;
+  /* The logo badge only. */
+  --logo: #e6d8b8;
+  --logo-ink: #1c1a1d;
   --good-ink: #08160e;
   /* Windows convention for the close button. */
   --close: #c42b1c;

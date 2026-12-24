@@ -5,7 +5,7 @@
 ### Renamed
 
 - **Statlock is now Deadlock Stats.** The old name was too close to Statlocker and the "Statlocked Overlay". Settings, matches and the build loader carry over. The update removes the old Statlock install, keeps the autostart setting, and the build loader keeps loading into builds you made under the old name. The project now lives at github.com/deadlock-stats/deadlock-stats; old links lead there.
-- **New icon:** a dark watching eye on gold, with a bar chart in its iris.
+- **New icon:** a round cream badge with a watching eye and a bar chart in its iris.
 
 ### New
 

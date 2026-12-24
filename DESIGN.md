@@ -16,6 +16,8 @@ colors:
   gold: "#e8cf9a"
   gold-hover: "#f1dcad"
   gold-ink: "#1b150c"
+  logo: "#e6d8b8"
+  logo-ink: "#1c1a1d"
   gold-soft: "#e8cf9a1f"
   amber: "#e8993a"
   sapphire: "#5d8ff0"
@@ -274,6 +276,7 @@ The palette is a warm charcoal ledger lit by one pale gold. A small set of seman
 
 ### Primary
 - **Lamplight Gold** (gold): The primary button fill, the active nav icon, focus outlines, the caret and `accent-color`, links, the "You" tag, your own name in rosters, the selected-row tint (as **Gold Wash**, gold-soft) and the selected tier entry's inset ring. It is also the top of the skill-order fill ramp and the S tier. On the primary button it carries **Ledger Ink** (gold-ink) text at 11.9:1.
+- **Badge Cream** (logo) and **Badge Ink** (logo-ink): the Logo Mark, nothing else.
 - **Bright Lamplight** (gold-hover): The hover fill of the primary button only.
 
 ### Secondary
@@ -421,7 +424,7 @@ Explanations live in `<details class="why">` instead of paragraphs: "How to read
 - **Souls curve:** The player is a Lamplight Gold line with dots, the rank a dashed Dust line. The difference stands below each minute in Win Green or Loss Red with its sign.
 - **Player grade:** One letter in 40px Big Shoulders in the tier colour, with "vs" and the rank below it in Dust. It stands left of the rank in the profile header and opens Strengths.
 - **Player tags:** The Tag component. Win Green marks a strength, Loss Red a weakness, plain a play style. Among enemies red marks a threat, so their strengths turn red and their weaknesses stay plain.
-- **Sidebar:** Spine Black with a hairline right edge. At the top is the Logo Mark (a dark watching eye on a rounded gold tile, its iris holding a bar chart) and "Deadlock Stats" in the 23px Brand voice. Below it is a vertical list of 18px stroke icons with 500 labels; Profile, Builds, Meta and Settings fold out their sub-pages behind a hairline on the left, one group at a time, so the list never scrolls. Game status and the data credit sit at the foot.
+- **Sidebar:** Spine Black with a hairline right edge. At the top is the Logo Mark (a round badge in Badge Cream and Badge Ink: a ring split in three around a watching eye whose iris holds a bar chart; below 26px a plain coin without the ring) and "Deadlock Stats" in the 23px Brand voice. Below it is a vertical list of 18px stroke icons with 500 labels; Profile, Builds, Meta and Settings fold out their sub-pages behind a hairline on the left, one group at a time, so the list never scrolls. Game status and the data credit sit at the foot.
 - **States:** Dust at rest. Hover fills to Panel with Cream text. The current page is Panel Raised with Cream text and a gold icon (a current sub-page turns its label gold). Focus is a 2px gold outline with no offset.
 - **Status:** an 8px dot that is Ash when idle, gold while the game runs and green with the live halo during a match.
 - **Tabs:** a Ledger Black strip with a hairline and 8px radius; tabs are 12.5px/600 Dust, the selected one Panel High with Cream text.

@@ -123,16 +123,27 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   );
 }
 
-/** The app mark: a watching eye on a gold tile, its iris a bar chart. Same drawing as src-tauri/icons/source. */
+/** The app mark: a round badge with a watching eye, its iris a bar chart. Below 26 px without the split ring, which would blur. Same drawings as src-tauri/icons/source. */
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
-    <svg className="logo-mark" viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
-      <rect width="32" height="32" rx="7" fill="var(--gold)" />
-      <g transform="translate(1.92 1.92) scale(0.88)">
-        <path d="M2.5 16C6.5 9 11 6.5 16 6.5S25.5 9 29.5 16C25.5 23 21 25.5 16 25.5S6.5 23 2.5 16z" fill="var(--gold-ink)" />
-        <circle cx="16" cy="16" r="6.8" fill="var(--gold)" />
-        <path d="M13.2 18.5v-2M16 18.5v-5M18.8 18.5v-3.5" stroke="var(--gold-ink)" strokeWidth="2" strokeLinecap="round" />
-      </g>
+    <svg className="logo-mark" viewBox="0 0 100 100" width={size} height={size} fill="none" aria-hidden="true">
+      <circle cx="50" cy="50" r="50" fill="var(--logo-ink)" />
+      {size < 26 ? (
+        <>
+          <circle cx="50" cy="50" r="45" fill="var(--logo)" />
+          <path d="M13 50C24.1 30.76 36.31 24 50 24S75.9 30.76 87 50C75.9 69.24 63.69 76 50 76S24.1 69.24 13 50z" fill="var(--logo-ink)" />
+          <circle cx="50" cy="50" r="18.5" fill="var(--logo)" />
+          <path d="M42 57v-5M50 57v-14M58 57v-9.5" stroke="var(--logo-ink)" strokeWidth="5.4" strokeLinecap="round" />
+        </>
+      ) : (
+        <>
+          <path d="M87.7 75.4A45.5 45.5 0 0 1 12.3 75.4M9.1 70A45.5 45.5 0 0 1 46.8 4.6M53.2 4.6A45.5 45.5 0 0 1 90.9 70" stroke="var(--logo)" strokeWidth="6" />
+          <circle cx="50" cy="50" r="37" fill="var(--logo)" />
+          <path d="M20 50C29 35.57 38.9 30.5 50 30.5S71 35.57 80 50C71 64.43 61.1 69.5 50 69.5S29 64.43 20 50z" fill="var(--logo-ink)" />
+          <circle cx="50" cy="50" r="14" fill="var(--logo)" />
+          <path d="M44 55v-4M50 55v-10M56 55v-7" stroke="var(--logo-ink)" strokeWidth="4.2" strokeLinecap="round" />
+        </>
+      )}
     </svg>
   );
 }
