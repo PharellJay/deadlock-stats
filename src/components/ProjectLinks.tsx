@@ -1,4 +1,5 @@
 import { openProjectPage } from "../lib/api";
+import { Icon } from "./ui";
 
 /** The two brand logos, filled as their owners draw them. */
 const LOGOS = {
@@ -11,10 +12,14 @@ const PAGES = [
   { id: "github", label: "GitHub" },
 ] as const;
 
-/** Discord and GitHub, small and side by side. */
+/** Website, Discord and GitHub, small and side by side. */
 export function ProjectLinks() {
   return (
     <div className="project-links">
+      <button type="button" className="project-link" title="deadlockstats.app" onClick={() => openProjectPage("website")}>
+        <Icon name="globe" size={13} />
+        Web
+      </button>
       {PAGES.map((page) => (
         <button key={page.id} type="button" className="project-link" onClick={() => openProjectPage(page.id)}>
           <svg className="icon" viewBox="0 0 24 24" width={13} height={13} fill="currentColor" aria-hidden="true">

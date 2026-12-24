@@ -2,6 +2,7 @@ import type { Hero } from "../lib/api";
 import { duration, timeAgo } from "../lib/format";
 import type { MatchModeKind } from "../lib/profileStats";
 import type { MatchGrade } from "../lib/strengths";
+import { GradeText } from "./PlayerGrade";
 import { HeroIcon } from "./ui";
 
 /** One line of the match list, from the API history or from the local log. */
@@ -31,16 +32,19 @@ function pendingTitle(m: MatchRow): string {
   return tries ? `Not on deadlock-api.com yet · reported ${tries} ${tries === 1 ? "time" : "times"}` : "Not on deadlock-api.com yet";
 }
 
-/** A player's matches, newest first; a click opens one. Without `heroById` they are all on one hero, named above the table. */
+/** A player's matches, newest first; a click opens one. */
 export function MatchTable({
   rows,
   heroById,
+  oneHero = false,
   grades: all,
   rankName,
   onOpen,
 }: {
   rows: MatchRow[];
-  heroById?: Map<number, Hero>;
+  heroById: Map<number, Hero>;
+  /** All rows are on the hero named above the table: only the picture, not the name again. */
+  oneHero?: boolean;
   /** By match id, against the rank `rankName`; the column is left out where no listed match has one. */
   grades?: Map<number, MatchGrade>;
   rankName: string;
@@ -52,9 +56,9 @@ export function MatchTable({
       <thead>
         <tr>
           <th className="outcome" aria-label="Result" />
-          {heroById && <th>Hero</th>}
+          <th>Hero</th>
           {grades && (
-            <th className="n" title={`All six strengths in this match, against ${rankName}`}>
+            <th className="grade-cell" title={`All six strengths in this match, against ${rankName}`}>
               Grade
             </th>
           )}
@@ -66,14 +70,14 @@ export function MatchTable({
       </thead>
       <tbody>
         {rows.map((m) => {
-          const h = m.heroId != null ? heroById?.get(m.heroId) : undefined;
+          const h = m.heroId != null ? heroById.get(m.heroId) : undefined;
           const pending = m.source === "pending";
           const outcome = m.won == null ? "open" : m.won ? "win" : "loss";
           const resultName = m.won == null ? "No result" : m.won ? "Win" : "Loss";
           const result = <span className="outcome-bar" role="img" aria-label={resultName} />;
           const grade = grades?.get(m.matchId);
-          /** What opens the match from the keyboard: the first cell of the row. */
-          const first = (content: React.ReactNode) =>
+          /** What opens the match from the keyboard: the hero in its row. */
+          const opener = (content: React.ReactNode) =>
             pending ? (
               <span className="inline">{content}</span>
             ) : (
@@ -88,23 +92,19 @@ export function MatchTable({
               onClick={() => !pending && onOpen(m.matchId)}
               title={pending ? pendingTitle(m) : "Show details"}
             >
-              <td className={`outcome ${outcome}`} title={resultName}>{heroById ? result : first(result)}</td>
-              {heroById && (
-                <td>
-                  {first(
-                    <>
-                      <HeroIcon hero={h} />
-                      {h?.name ?? "Unknown hero"}
-                    </>,
-                  )}
-                </td>
-              )}
+              <td className={`outcome ${outcome}`} title={resultName}>{result}</td>
+              <td>
+                {opener(
+                  <>
+                    <HeroIcon hero={h} />
+                    {!oneHero && (h?.name ?? "Unknown hero")}
+                  </>,
+                )}
+              </td>
               {grades && (
-                <td className="n">
+                <td className="grade-cell">
                   {grade ? (
-                    <span className={`match-grade tier-${grade.grade[0]}`} title={`Better than ${grade.score} of 100 matches in ${rankName}`}>
-                      {grade.grade.replace("-", "\u2212")}
-                    </span>
+                    <GradeText grade={grade.grade} title={`Better than ${grade.score} of 100 matches in ${rankName}`} />
                   ) : (
                     <span className="muted">–</span>
                   )}

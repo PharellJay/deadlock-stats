@@ -28,6 +28,9 @@ pub struct Settings {
     /// Where the player left the overlay (logical pixels, top left corner).
     #[serde(default)]
     pub overlay_position: Option<(f64, f64)>,
+    /// The last time Windows' overlay setting was changed from here.
+    #[serde(default)]
+    pub mpo: Option<crate::mpo::Change>,
     /// Match recording; off unless the user turned it on.
     #[serde(default)]
     pub recording: crate::recording::RecordingSettings,

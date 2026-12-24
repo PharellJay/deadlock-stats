@@ -16,6 +16,7 @@ pub mod log;
 pub mod logfile;
 pub mod matchcache;
 pub mod matches;
+pub mod mpo;
 pub mod recording;
 pub mod roster;
 pub mod settings;
@@ -207,11 +208,12 @@ fn open_github(login: String) -> Result<(), String> {
     open_url(&format!("https://github.com/{login}")).map_err(|e| e.to_string())
 }
 
-/// Opens the project's Discord server or GitHub page. The page only names one of the two, so no
+/// Opens the project's website, Discord server or GitHub page. The page only names one of them, so no
 /// caller-supplied URL is ever opened.
 #[tauri::command]
 fn open_project_page(page: ProjectPage) -> Result<(), String> {
     let url = match page {
+        ProjectPage::Website => "https://deadlockstats.app",
         ProjectPage::Discord => "https://discord.gg/Wf2VBpGdZR",
         ProjectPage::Github => "https://github.com/deadlock-stats/deadlock-stats",
     };
@@ -221,6 +223,7 @@ fn open_project_page(page: ProjectPage) -> Result<(), String> {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum ProjectPage {
+    Website,
     Discord,
     Github,
 }
@@ -292,6 +295,8 @@ struct SettingsView {
     auto_overlay: bool,
     /// Deadlock runs in exclusive full screen, which hides the overlay.
     game_fullscreen: bool,
+    /// Whether Windows' multiplane overlays are off; None outside Windows.
+    mpo: Option<mpo::MpoView>,
     autostart: bool,
     setup_done: bool,
     hotkey_overlay: String,
@@ -318,6 +323,7 @@ fn settings_view(state: &AppState) -> SettingsView {
         auto_load: stored.auto_load(),
         auto_overlay: stored.auto_overlay(),
         game_fullscreen,
+        mpo: mpo::view(stored.mpo),
         autostart: autostart::is_enabled(),
         setup_done: stored.setup_done,
         hotkey_overlay: stored.hotkey_overlay.unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_TOGGLE.into()),
@@ -575,6 +581,22 @@ fn main_window(app: &AppHandle) -> isize {
     }
     let _ = app;
     0
+}
+
+/// Turns Windows' multiplane overlays off or on again (the user's click; Windows asks for permission).
+#[tauri::command]
+async fn set_mpo_off(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
+    let owner = main_window(&app);
+    let last = settings::load(&state.config_dir).mpo;
+    let change = tauri::async_runtime::spawn_blocking(move || mpo::set(owner, last, enabled))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("Could not change the Windows setting: {e}"))?;
+    if change.is_some() {
+        log_line(format_args!("[mpo] turned {} from Settings", if enabled { "off" } else { "on" }));
+        settings::update(&state.config_dir, |s| s.mpo = change)?;
+    }
+    Ok(settings_view(&state))
 }
 
 /// Lets the user choose a folder; None when they cancelled.
@@ -842,6 +864,7 @@ pub fn run() {
             set_api_key,
             set_auto_load,
             set_auto_overlay,
+            set_mpo_off,
             install_build_mod,
             set_hotkey,
             remove_build_mod,

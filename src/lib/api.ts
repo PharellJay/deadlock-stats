@@ -44,8 +44,8 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
   }
 }
 
-/** Opens the project's Discord server or GitHub page in the browser. */
-export const openProjectPage = (page: "discord" | "github") => void call("open_project_page", { page }).catch(() => {});
+/** Opens the project's website, Discord server or GitHub page in the browser. */
+export const openProjectPage = (page: "website" | "discord" | "github") => void call("open_project_page", { page }).catch(() => {});
 
 export function query(params: Record<string, string | number | undefined | null>): string {
   const parts = Object.entries(params)
@@ -543,6 +543,8 @@ export type SettingsView = {
   autoOverlay: boolean;
   /** Deadlock is set to exclusive full screen, which hides the overlay. */
   gameFullscreen: boolean;
+  /** Whether Windows' multiplane overlays (MPO) are set to off, and whether that still needs a restart; null outside Windows. */
+  mpo: { off: boolean; needsRestart: boolean } | null;
   /** "" when off. */
   hotkeyOverlay: string;
   /** How each hotkey went when it was registered: id 1 overlay, id 2 marker in a recording. */

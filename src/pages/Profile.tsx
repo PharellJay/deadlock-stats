@@ -60,7 +60,7 @@ import { MatchTable, type MatchRow } from "../components/MatchTable";
 
 /** The profile's pages in the sidebar. */
 export type ProfileSection = "overview" | "strengths" | "heroes" | "deaths";
-const TITLES: Record<ProfileSection, string> = { overview: "Profile", strengths: "Strengths", heroes: "Heroes", deaths: "Deaths" };
+const TITLES: Record<ProfileSection, string> = { overview: "Profile", strengths: "Performance", heroes: "Heroes", deaths: "Deaths" };
 
 type Props = {
   accountId: number | null;
@@ -174,6 +174,7 @@ export function ProfilePage({ accountId, section, onSection, onSelect, ownAccoun
 }
 
 /** Beside twelve heroes this many matches on one of them end at about the same height. */
+/** Lower windows show fewer (.hero-stats). */
 const HERO_MATCHES = 10;
 
 /** Style tags look at this many matches: enough to be more than luck, few enough to be about now. */
@@ -484,7 +485,7 @@ function PlayerProfile({
                   Stats
                 </button>
                 <button type="button" role="tab" className="tab" aria-selected={heroesTab === "strengths"} onClick={() => setHeroesTab("strengths")}>
-                  Strengths
+                  Performance
                 </button>
               </div>
               {heroesTab === "strengths" && (
@@ -496,8 +497,8 @@ function PlayerProfile({
             {heroesTab === "strengths" ? (
               <HeroStrengthsTab state={compared} mode={modeFilter} heroById={heroById} />
             ) : (
-              <div className="grid-even">
-                <Panel title="Heroes" flush>
+              <div className="grid-even hero-stats">
+                <Panel flush>
                   {heroStats.isPending ? (
                     <Skeleton rows={8} height={30} />
                   ) : heroStats.error ? (
@@ -539,9 +540,18 @@ function PlayerProfile({
                   )}
                 </Panel>
                 {focusStats && (
-                  <Panel title={heroById.get(focusStats.hero_id)?.name ?? "Hero"} aside={<span className="num">{count(focusStats.matches_played)} matches</span>} flush>
+                  <Panel
+                    title={
+                      <>
+                        <HeroIcon hero={heroById.get(focusStats.hero_id)} size={36} />
+                        {heroById.get(focusStats.hero_id)?.name ?? "Hero"}
+                      </>
+                    }
+                    aside={<span className="num">{count(focusStats.matches_played)} matches</span>}
+                    flush
+                  >
                     <HeroFocus stats={focusStats} />
-                    {focusRows.length > 0 && <MatchTable rows={focusRows} {...gradeProps} onOpen={showMatch} />}
+                    {focusRows.length > 0 && <MatchTable rows={focusRows} heroById={heroById} oneHero {...gradeProps} onOpen={showMatch} />}
                   </Panel>
                 )}
               </div>

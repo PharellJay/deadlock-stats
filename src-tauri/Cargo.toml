@@ -4,6 +4,8 @@ version = "0.3.0"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Deadlock companion app: meta stats, player profiles and live match info"
+homepage = "https://deadlockstats.app"
+repository = "https://github.com/deadlock-stats/deadlock-stats"
 default-run = "deadlock-stats"
 
 [lib]
@@ -43,6 +45,8 @@ windows = { version = "0.62", features = [
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Ole",
     "Win32_System_Performance",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_UI_Shell",

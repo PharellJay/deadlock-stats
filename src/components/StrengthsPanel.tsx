@@ -123,7 +123,7 @@ export function StrengthsCard({ state, onDetails }: { state: ReadingsState; onDe
   if (!state.pending && (state.error || state.readings.length < MIN_SCORED)) return null;
   return (
     <Panel
-      title="Strengths"
+      title="Performance"
       aside={
         <button className="btn ghost tiny" type="button" onClick={onDetails}>
           Details

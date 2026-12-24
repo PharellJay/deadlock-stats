@@ -225,32 +225,38 @@ export function CondebugPanel({ view }: { view: SettingsView | null }) {
   );
 }
 
-/** A settings panel with one checkbox that calls `command` with `{ enabled }`. */
-function TogglePanel({
-  title,
+/** A checkbox that calls `command` with `{ enabled }`. */
+function Toggle({
   label,
   hint,
   checked,
   command,
   ...props
-}: PanelProps & { title: string; label: string; hint: string; checked: boolean | undefined; command: string }) {
+}: PanelProps & { label: string; hint: React.ReactNode; checked: boolean | undefined; command: string }) {
   const { busy, run } = useRun(props);
   return (
-    <Panel title={title}>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={checked ?? false}
-          disabled={!props.view || busy}
-          onChange={(e) => run(command, { enabled: e.target.checked })}
-        />
-        <span>
-          {label}
-          <span className="muted small" style={{ display: "block" }}>
-            {hint}
-          </span>
+    <label className="check">
+      <input
+        type="checkbox"
+        checked={checked ?? false}
+        disabled={!props.view || busy}
+        onChange={(e) => run(command, { enabled: e.target.checked })}
+      />
+      <span>
+        {label}
+        <span className="muted small" style={{ display: "block" }}>
+          {hint}
         </span>
-      </label>
+      </span>
+    </label>
+  );
+}
+
+/** A settings panel with one checkbox. */
+function TogglePanel({ title, ...props }: React.ComponentProps<typeof Toggle> & { title: string }) {
+  return (
+    <Panel title={title}>
+      <Toggle {...props} />
     </Panel>
   );
 }
@@ -359,15 +365,28 @@ export function StartupPanel(props: PanelProps) {
 }
 
 export function OverlayPanel(props: PanelProps) {
+  const mpo = props.view?.mpo;
   return (
-    <TogglePanel
-      {...props}
-      title="Overlay"
-      label="Open the overlay when a match starts"
-      hint={props.view?.gameFullscreen ? "Hidden now: Deadlock runs in full screen. Set it to borderless window." : "Not in full screen. Use borderless window."}
-      checked={props.view?.autoOverlay ?? true}
-      command="set_auto_overlay"
-    />
+    <Panel title="Overlay">
+      <div className="stack">
+        <Toggle
+          {...props}
+          label="Open the overlay when a match starts"
+          hint={props.view?.gameFullscreen ? "Hidden now: Deadlock runs in full screen. Set it to borderless window." : "Not in full screen. Use borderless window."}
+          checked={props.view?.autoOverlay ?? true}
+          command="set_auto_overlay"
+        />
+        {mpo && (
+          <Toggle
+            {...props}
+            label="Fix stutter while the overlay is open"
+            hint={mpo.needsRestart ? <span className="strong">Restart your PC to apply.</span> : "Turns off MPO in Windows, for all programs. Needs a PC restart."}
+            checked={mpo.off}
+            command="set_mpo_off"
+          />
+        )}
+      </div>
+    </Panel>
   );
 }
 

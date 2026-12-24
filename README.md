@@ -13,7 +13,7 @@ A free, open source companion app for Windows and Linux.
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-d9c58c)](LICENSE)
 ![Platforms: Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-d9c58c)
 
-[Download](https://github.com/deadlock-stats/deadlock-stats/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/deadlock-stats/deadlock-stats/issues/new) · [Discord](https://discord.gg/Wf2VBpGdZR) · [Contribute](CONTRIBUTING.md)
+[Website](https://deadlockstats.app) · [Download](https://github.com/deadlock-stats/deadlock-stats/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/deadlock-stats/deadlock-stats/issues/new) · [Discord](https://discord.gg/Wf2VBpGdZR) · [Contribute](CONTRIBUTING.md)
 
 <img src="docs/images/builds.webp" alt="Build explorer: a build for Rat King against six enemy heroes, split into Lane, Mid game, Late game, Counter and If ahead" width="900">
 
@@ -28,7 +28,7 @@ A free, open source companion app for Windows and Linux.
 - **A build for this match:** items for lane, mid game and late game, counters against the enemy team, and the skill order.
 - **Straight into the game:** copy the build and paste it in the shop, or let the optional build loader load it for you.
 - **Overlay:** both teams, your build, and how many souls you are ahead of or behind your rank, on top of the game. It opens when a match starts and hides when you leave Deadlock.
-- **Strengths and weaknesses:** a grade from S+ to D, what you are good at and what to work on, against players of your rank, on each hero and in each phase of a match.
+- **Performance:** a grade from S+ to D, what you are good at and what to work on, against players of your rank, on each hero and in each phase of a match.
 - **Player tags:** see at a glance who is on a losing streak, dies early or plays one hero only, in your match and on every profile.
 - **Profiles:** rank progress, form, match history with a map replay of each regular match, heroes, teammates, a map of where you die, and the numbers that separate you from the next rank.
 - **Builds:** explore any hero against any team, or browse the published builds that win most, also from high ranks only.
@@ -122,6 +122,12 @@ Deadlock only accepts builds from the clipboard, so the app borrows it for a mom
 <summary><strong>I can't see the overlay.</strong></summary>
 
 It only shows while Deadlock is in front, and not in full screen: use borderless window mode. On Linux with Wayland, your desktop decides whether it may stay on top.
+</details>
+
+<details>
+<summary><strong>The game stutters while the overlay is open.</strong></summary>
+
+On some Windows PCs, a Windows feature called MPO causes this. Turn on "Fix stutter while the overlay is open" in Settings and restart your PC. It applies to all programs, and you can switch it back at any time.
 </details>
 
 <details>

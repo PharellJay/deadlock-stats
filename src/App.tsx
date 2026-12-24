@@ -91,7 +91,7 @@ const pages: NavPage[] = [
     icon: "profile",
     children: [
       { id: "profile", label: "Overview" },
-      { id: "profile-strengths", label: "Strengths" },
+      { id: "profile-strengths", label: "Performance" },
       { id: "profile-heroes", label: "Heroes" },
       { id: "profile-deaths", label: "Deaths" },
     ],

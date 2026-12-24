@@ -24,17 +24,17 @@ export const rankNameOf = (ranks: Rank[] | undefined, tier: number | null) =>
 
 /** What stands in place of the scores: an error, the loading state or too few matches; null when they can be shown. */
 function notReady(state: ReadingsState, mode: ModeFilter): React.ReactNode {
-  if (mode.id === "brawl") return <Panel title="Strengths"><Empty>6v6 matches only.</Empty></Panel>;
-  if (state.error) return <ErrorNote error={state.error} prefix="Strengths could not be loaded. " />;
+  if (mode.id === "brawl") return <Panel title="Performance"><Empty>6v6 matches only.</Empty></Panel>;
+  if (state.error) return <ErrorNote error={state.error} prefix="Performance could not be loaded. " />;
   if (state.pending)
     return (
-      <Panel title="Strengths">
+      <Panel title="Performance">
         <Skeleton rows={7} height={36} />
       </Panel>
     );
   if (state.readings.length < MIN_SCORED)
     return (
-      <Panel title="Strengths">
+      <Panel title="Performance">
         <Empty>
           Needs {MIN_SCORED} finished 6v6 matches, {state.readings.length} so far.
         </Empty>
@@ -69,7 +69,7 @@ export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier
   return (
     <>
       <div className="row between">
-        <div className="tabs" role="tablist" aria-label="Strengths">
+        <div className="tabs" role="tablist" aria-label="Performance">
           {TABS.map(([id, text]) => (
             <button key={id} type="button" role="tab" className="tab" aria-selected={tab === id} onClick={() => onTab(id)}>
               {text}
