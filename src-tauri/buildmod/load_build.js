@@ -8,7 +8,8 @@
 // edit or create a build, Paste, Save, and logs "[DeadlockStats] done ok" or "done failed".
 // Deadlock Stats then puts the player's own clipboard back, a few seconds after it took it.
 // - One Deadlock Stats build per hero, like a rune page: the build whose name ends in "(Deadlock Stats)"
-//   is overwritten, extra ones are deleted.
+//   is overwritten, extra ones are deleted. The game keeps the name when a build is overwritten,
+//   so one whose name says more than the hero (see isOutdated) is replaced by a new one.
 // - Automatic: once per match, as soon as the shop is open (checked every AUTO_TICK_S). It asks
 //   for the build and opens the build list at the same time. A try that gets no build is
 //   repeated after RETRY_S seconds. Not with the shop closed: creating a build opens the editor
@@ -28,7 +29,7 @@
 "use strict";
 
 var TAG = "[DeadlockStats]";
-var VERSION = "23";
+var VERSION = "24";
 var AUTO = true;                      // buildmod.rs packs false here when automatic loading is off
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -126,6 +127,10 @@ function selectedName() { return labelText(child("SelectedBuildOuter"), "Selecte
 
 // Builds made before the rename end in "(Statlock)"; they still count as ours.
 function isOwnBuild(name) { return /\((Deadlock Stats|Statlock)\)\s*$/.test(name || ""); }
+
+// Up to v23 the name said whom the build was against ("Venator vs any team (Statlock)"), and
+// kept saying so after it was overwritten with a build against another team.
+function isOutdated(name) { return /( vs (this|any) team \(Deadlock Stats\)|\(Statlock\))\s*$/.test(name || ""); }
 
 // The game's own build for the hero ("Default Venator Build"), which the list never shows.
 function isDefault(name) { return /^Default\b.*\bBuild$/.test(name || ""); }
@@ -415,6 +420,18 @@ function edit(existing) {
     });
 }
 
+// Deletes the selected Deadlock Stats build and creates a new one in its place. Only called once the
+// new build is on the clipboard. When the game does not delete it, it is overwritten after all.
+function replace() {
+    var old = selectedName();
+    msg("replacing '" + old + "'");
+    fire("CitadelHudHeroBuildsDeleteSelectedBuild", child("SelectedBuildOuter"));
+    waitFor(function () { return selectedName() !== old; }, 1.5, function () {
+        // The game rebuilds the shop after a build is deleted.
+        $.Schedule(0.2, function () { edit(isOwnBuild(selectedName())); });
+    });
+}
+
 function load(why, seconds) {
     if (busy()) {
         if (waiting && why === "button") { msg("want build (button)"); return; }
@@ -438,6 +455,7 @@ function load(why, seconds) {
         msg("build from " + got.source);
         if (editing()) { pasteAndSave(isOwnBuild(selectedName())); return; }
         if (own === null) { finish(false, "the Deadlock Stats build could not be selected"); return; }
+        if (own && isOutdated(selectedName())) { replace(); return; }
         edit(own);
     }
     requestBuild(why, seconds, function (ok, source) { got = { ok: ok, source: source }; both(); }, shopStays);

@@ -175,10 +175,10 @@ export function toGameBuild(
     },
   ].filter((c) => c.mods.length > 0);
   const enemyNames = names(enemyIds);
-  const name = `${hero.name} vs ${enemyIds.length ? "this team" : "any team"} (Deadlock Stats)`;
   return {
     heroId: hero.id,
-    name: name.length > 40 ? `${hero.name} (Deadlock Stats)` : name,
+    // Only the hero: the game keeps the first name when the build loader overwrites the build.
+    name: `${hero.name} (Deadlock Stats)`,
     description: enemyNames
       ? `Made by Deadlock Stats against ${enemyNames}. Counter: items that win more often than usual against them.`
       : "Made by Deadlock Stats from recent match statistics.",
