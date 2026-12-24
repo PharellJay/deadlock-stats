@@ -1,0 +1,18 @@
+# Rebuilds deadlockstats.app when a release is published, so its download buttons point to the new
+# files. The website looks up the latest release at build time. Needs the repository secret
+# CLOUDFLARE_DEPLOY_HOOK, the deploy hook URL of the website's Cloudflare project.
+name: Rebuild website
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --fail --silent --show-error -X POST "$HOOK"
+        env:
+          HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
