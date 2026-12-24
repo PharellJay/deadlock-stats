@@ -44,6 +44,7 @@ import { habitTags, styleTags } from "../lib/playerTags";
 import { rankHistory } from "../lib/rankHistory";
 import { isGoal, NUMBERS, numberSummary, type NumberId } from "../lib/strengths";
 import { useReadings } from "../lib/strengthsData";
+import { PlayerGrade } from "../components/PlayerGrade";
 import { PlayerTags } from "../components/PlayerTags";
 import { StrengthsCard, type WindowSize } from "../components/StrengthsPanel";
 import type { DeathPhase } from "../lib/deaths";
@@ -559,7 +560,7 @@ function PlayerProfile({
     <div className="stack">
       <div className="card profile-head">
         {avatar}
-        <div className="stack tight" style={{ flex: 1, minWidth: 0 }}>
+        <div className="stack tight" style={{ flex: "1 1 260px", minWidth: 0 }}>
           <div className="row" style={{ gap: "6px 10px" }}>
             {name}
             <SteamButton accountId={accountId} />
@@ -571,13 +572,22 @@ function PlayerProfile({
           </div>
           <PlayerTags tags={tags} heroById={heroById} />
         </div>
-        <div className="profile-rank">
-          <RankBadge ranks={ranks.data} badge={rank.data?.badge} size={52} />
-          <div>
-            <div className="strong" style={{ fontSize: "var(--fs-lg)" }} title={isEternus(rank.data?.badge) ? "Eternus subranks go by percentile" : undefined}>
-              {rank.isPending ? "…" : rankLabel(ranks.data, rank.data?.badge)}
+        <div className="profile-marks">
+          {mode !== "brawl" && (
+            <PlayerGrade
+              state={own}
+              rankName={ownTier == null ? "all ranks" : (ranks.data?.find((r) => r.tier === ownTier)?.name ?? "this rank")}
+              onDetails={() => onSection("strengths")}
+            />
+          )}
+          <div className="profile-rank">
+            <RankBadge ranks={ranks.data} badge={rank.data?.badge} size={52} />
+            <div>
+              <div className="strong" style={{ fontSize: "var(--fs-lg)" }} title={isEternus(rank.data?.badge) ? "Eternus subranks go by percentile" : undefined}>
+                {rank.isPending ? "…" : rankLabel(ranks.data, rank.data?.badge)}
+              </div>
+              {points && rank.data?.badge && <RankPoints progress={points} badge={rank.data.badge} ranks={ranks.data} />}
             </div>
-            {points && rank.data?.badge && <RankPoints progress={points} badge={rank.data.badge} ranks={ranks.data} />}
           </div>
         </div>
       </div>

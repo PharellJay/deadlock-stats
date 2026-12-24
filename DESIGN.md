@@ -419,6 +419,7 @@ Explanations live in `<details class="why">` instead of paragraphs: "How to read
 - **Score cell:** The same score in a table, always with its word: Strong, Average or Weak.
 - **Goal dots:** One 24px circle per match, newest on the right. Met is filled Win Green with a number or a check, missed is an empty outline.
 - **Souls curve:** The player is a Lamplight Gold line with dots, the rank a dashed Dust line. The difference stands below each minute in Win Green or Loss Red with its sign.
+- **Player grade:** One letter in 40px Big Shoulders in the tier colour, with "vs" and the rank below it in Dust. It stands left of the rank in the profile header and opens Strengths.
 - **Player tags:** The Tag component. Win Green marks a strength, Loss Red a weakness, plain a play style. Among enemies red marks a threat, so their strengths turn red and their weaknesses stay plain.
 - **Sidebar:** Spine Black with a hairline right edge. At the top is the Logo Mark (a dark watching eye on a rounded gold tile, its iris holding a bar chart) and "Deadlock Stats" in the 23px Brand voice. Below it is a vertical list of 18px stroke icons with 500 labels; Profile, Builds, Meta and Settings fold out their sub-pages behind a hairline on the left, one group at a time, so the list never scrolls. Game status and the data credit sit at the foot.
 - **States:** Dust at rest. Hover fills to Panel with Cream text. The current page is Panel Raised with Cream text and a gold icon (a current sub-page turns its label gold). Focus is a 2px gold outline with no offset.

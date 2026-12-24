@@ -251,6 +251,45 @@ export function strengths(matches: MatchReadings[]): Strengths {
   return out;
 }
 
+/** All six axes of a match in one, measured like the single axes (97 players, 5,448 matches). */
+const OVERALL: Scatter = { within: 13.7, between: 5.0 };
+/**
+ * The grade looks further back than the rest of the page: from one stretch of 20 matches to the next
+ * only 39 % of the players measured kept their letter.
+ */
+export const GRADE_MATCHES = 50;
+
+/** How many of 100 players of the rank it takes to beat for a grade; A to C are split in three. */
+const GRADES = [
+  ["S+", 98],
+  ["S", 90],
+  ["A+", 83],
+  ["A", 77],
+  ["A-", 70],
+  ["B+", 60],
+  ["B", 50],
+  ["B-", 40],
+  ["C+", 32],
+  ["C", 23],
+  ["C-", 15],
+  ["D", 0],
+] as const;
+export type Grade = (typeof GRADES)[number][0];
+
+export function gradeOf(score: number): Grade {
+  return GRADES.find(([, from]) => score >= from)?.[0] ?? "D";
+}
+
+/** One grade for a player's last matches, newest first; null with fewer than `MIN_SCORED`. */
+export function overallGrade(matches: MatchReadings[]): (Score & { grade: Grade }) | null {
+  const percentiles = matches.slice(0, GRADE_MATCHES).flatMap((m) => {
+    const axes = AXES.flatMap((axis) => axisPercentile(axis, m) ?? []);
+    return axes.length === AXES.length ? [mean(axes)] : [];
+  });
+  const score = scoreOf(OVERALL, percentiles);
+  return score && { ...score, grade: gradeOf(score.score) };
+}
+
 export type NumberSummary = Score & { value: number; usual: number };
 
 /** One number over many matches: its average, the usual on the heroes played, and its score. */

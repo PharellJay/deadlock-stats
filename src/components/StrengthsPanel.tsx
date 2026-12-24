@@ -4,6 +4,7 @@ import { formatNumber } from "../lib/format";
 import {
   atAGlance,
   AXES,
+  GRADE_MATCHES,
   MIN_SCORED,
   NUMBERS,
   numberSummary,
@@ -314,7 +315,7 @@ export function StrengthsPanel({ state, size, onSize, rankName }: Props) {
           <summary>How to read this</summary>
           <p className="small muted">
             70 means: better than 70 of 100 players in {rankName}, measured on the same heroes. A coloured change is more than luck, a grey one may not
-            be.
+            be. The grade on the profile takes all six over the last {GRADE_MATCHES} matches: S+ is the best 2 of 100, S the best 10, A 30, B 60, C 85.
           </p>
         </details>
       </div>

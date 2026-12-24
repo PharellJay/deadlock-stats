@@ -558,7 +558,14 @@ button.ledger-open:hover { background: var(--panel-2); }
 .profile-head.slim h1 { font-size: 23px; }
 .profile-modes { margin-left: auto; }
 .match-note { padding: 0 16px 6px; }
+/* Grade and rank stay together and move below the name when it gets narrow. */
+.profile-marks { display: flex; align-items: center; gap: 16px; }
 .profile-rank { display: flex; align-items: center; gap: 12px; padding-left: 18px; border-left: 1px solid var(--line); }
+/* As wide as the longest grade, so nothing moves when it arrives. */
+.player-grade { display: flex; flex-direction: column; align-items: center; min-width: 84px; padding: 4px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; cursor: pointer; }
+.player-grade:hover:enabled { background: var(--panel-2); }
+.player-grade:disabled { cursor: default; }
+.player-grade .grade { font-family: var(--font-display); font-size: 40px; font-weight: 800; line-height: 1; background: none; color: var(--tier, var(--faint)); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); }
 .tile-value { font-family: var(--font-display); font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }

@@ -1,7 +1,7 @@
 // Run with: pnpm test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atAGlance, AXES, goalMet, isGoal, matchReview, NUMBERS, normalShare, numberSummary, percentileIn, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
+import { atAGlance, AXES, goalMet, gradeOf, isGoal, matchReview, NUMBERS, normalShare, numberSummary, overallGrade, percentileIn, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
 
 const spread = (p1, p50, p99) => {
   const at = (p) => (p <= 50 ? p1 + ((p50 - p1) * (p - 1)) / 49 : p50 + ((p99 - p50) * (p - 50)) / 49);
@@ -95,6 +95,23 @@ test("the score needs enough matches and grows surer with more", () => {
   const fifty = scoreOf(axis, Array(50).fill(60)).score;
   assert.ok(ten > 50 && fifty > ten);
   assert.equal(scoreOf(axis, Array(50).fill(99)).score, 99);
+});
+
+test("grades follow the share of players beaten", () => {
+  const at = [99, 98, 97, 90, 89, 70, 69, 50, 40, 39, 15, 14, 1].map(gradeOf);
+  assert.deepEqual(at, ["S+", "S+", "S", "S", "A+", "A-", "B+", "B", "B-", "C+", "C-", "D", "D"]);
+});
+
+test("the overall grade needs enough whole matches and looks at the newest", () => {
+  const usual = readMatch(typical, bench);
+  const strong = readMatch({ ...typical, kills: 9, deaths: 4, heroDamage: 34000, objectiveDamage: 11000, netWorth: 47000, lastHits: 140, laneSouls: 7200 }, bench);
+  const noLane = readMatch({ ...typical, laneSouls: null }, bench);
+  const times = (n, r) => Array.from({ length: n }, () => r);
+  assert.equal(overallGrade(times(7, usual)), null);
+  assert.equal(overallGrade([...times(7, usual), ...times(9, noLane)]), null);
+  assert.equal(overallGrade(times(20, usual)).grade, "B");
+  assert.ok(overallGrade(times(20, strong)).score > 90);
+  assert.deepEqual(overallGrade([...times(50, usual), ...times(50, strong)]), overallGrade(times(50, usual)));
 });
 
 test("a small change is luck, a large one is a trend", () => {

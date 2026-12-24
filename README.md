@@ -28,7 +28,7 @@ A free, open source companion app for Windows and Linux.
 - **A build for this match:** items for lane, mid game and late game, counters against the enemy team, and the skill order.
 - **Straight into the game:** copy the build and paste it in the shop, or let the optional build loader load it for you.
 - **Overlay:** both teams, your build, and how many souls you are ahead of or behind your rank, on top of the game. It opens when a match starts and hides when you leave Deadlock.
-- **Strengths and weaknesses:** what you are good at and what to work on, against players of your rank, on each hero and in each phase of a match. Pick a goal, and every match shows whether you met it.
+- **Strengths and weaknesses:** a grade from S+ to D, what you are good at and what to work on, against players of your rank, on each hero and in each phase of a match. Pick a goal, and every match shows whether you met it.
 - **Player tags:** see at a glance who is on a losing streak, dies early or plays one hero only, in your match and on every profile.
 - **Profiles:** rank progress, form, match history with a map replay of each regular match, heroes, teammates, a map of where you die, and the numbers that separate you from the next rank.
 - **Builds:** explore any hero against any team, or browse the published builds that win most, also from high ranks only.
