@@ -40,6 +40,7 @@ test("a match looks the same from a player's list and opened by its id", () => {
     assert.equal(last.players.length, 12);
     assert.ok(last.players.some((p) => p.account_id === id));
   }
+  for (const { id } of people) for (const m of matchesOf(id)) assert.equal(new Set(m.players.map((p) => p.account_id)).size, 12, `a player twice in ${m.id}`);
   assert.ok(matchesOf(OWN).every((m, i, all) => i === 0 || (m.start < all[i - 1].start && m.id < all[i - 1].id)), "newest first");
 });
 

@@ -1,7 +1,7 @@
 // Answers the app's API paths: statistics without players come from recorded files, everything about
 // players from the made-up world.
 import { fileOf, keyOf, unpack } from "./recorded";
-import { badgeAt, heroStatsOf, matchById, matchesOf, NOW, OWN, person, rng, setCurve, setShop, type Curve, type DemoMatch } from "./world";
+import { badgeAt, COUNT, heroStatsOf, matchById, matchesOf, NOW, OWN, people, person, rng, setCurve, setShop, type Curve, type DemoMatch } from "./world";
 
 const NOT_RECORDED = { status: null, message: "The demo only has the last 14 days of all ranks. The app has every rank and period." };
 const files = new Map<string, Promise<Record<string, unknown>>>();
@@ -48,6 +48,7 @@ function picture(a: number): string {
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="hsl(${hue} 22% 20%)"/><path d="M0 64 64 0v64z" fill="hsl(${hue} 26% 27%)"/><text x="32" y="42" text-anchor="middle" font-family="Georgia,serif" font-size="28" fill="hsl(${hue} 45% 78%)">${letters}</text></svg>`)}`;
 }
 const utc = (s: number) => new Date(s * 1000).toISOString().slice(0, 19).replace("T", " ");
+const profile = (a: number) => ({ account_id: a, personaname: person(a).name, avatar: picture(a), avatarmedium: picture(a) });
 const ids = (q: URLSearchParams) => (q.get("account_ids") ?? "").split(",").map(Number).filter(Boolean);
 
 function bulk(m: DemoMatch, only: Set<number> | null) {
@@ -106,6 +107,9 @@ function detail(m: DemoMatch, radius: number) {
 /** The leaderboard: made-up accounts 6000 and up. */
 const board = Array.from({ length: 400 }, (_, i) => ({ rank: i + 1, account_id: 6000 + i, value: 116, matches: 90 + ((i * 37) % 140), badge: i < 120 ? 116 : i < 260 ? 115 : 114, badge_progress: 14000 - i * 31 }));
 
+/** The live match, then the leaderboard down to where its made-up names start again. */
+const SEARCHABLE = [...people.map((p) => p.id), ...board.slice(0, 256).map((b) => b.account_id)];
+
 export async function answer(path: string): Promise<unknown> {
   const url = new URL(path, "http://demo");
   const q = url.searchParams;
@@ -114,7 +118,11 @@ export async function answer(path: string): Promise<unknown> {
   const id = Number(player?.[1]);
 
   if (p === "info/health") return { services: { clickhouse: true, postgres: true, redis: true } };
-  if (p === "players/steam") return ids(q).map((a) => ({ account_id: a, personaname: person(a).name, avatar: picture(a), avatarmedium: picture(a) }));
+  if (p === "players/steam") return ids(q).map(profile);
+  if (p === "players/steam-search") {
+    const text = (q.get("search_query") ?? "").trim().toLowerCase();
+    return SEARCHABLE.filter((a) => person(a).name.toLowerCase().includes(text)).map((a) => ({ ...profile(a), matches_played_last_30d: COUNT(a) }));
+  }
   if (p === "players/rank") return ids(q).map((a) => ({ account_id: a, badge: person(a).badge }));
   if (p === "players/hero-stats") return ids(q).flatMap(heroStatsOf).filter((h) => !q.get("hero_ids") || h.hero_id === Number(q.get("hero_ids")));
   if (p === "analytics/scoreboards/players") return board;
@@ -143,7 +151,8 @@ export async function answer(path: string): Promise<unknown> {
     const only = q.get("only_filtered_players") === "true" ? new Set(accounts) : null;
     const since = Number(q.get("min_unix_timestamp") ?? 0);
     const each = Math.ceil(Number(q.get("limit") ?? 100) / accounts.length);
-    return accounts.flatMap((a) => matchesOf(a, each)).filter((m) => m.start >= since).map((m) => bulk(m, only));
+    // Newest first, as the app asks for: it counts streaks in this order.
+    return accounts.flatMap((a) => matchesOf(a, each)).filter((m) => m.start >= since).sort((a, b) => b.start - a.start).map((m) => bulk(m, only));
   }
   const match = /^matches\/(\d+)\/metadata$/.exec(p);
   if (match) {

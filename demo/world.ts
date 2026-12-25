@@ -126,7 +126,8 @@ function makePlayer(r: () => number, who: Person, heroId: number, team: 0 | 1, s
   };
 }
 
-const COUNT = (id: number) => (id === OWN ? 120 : 34);
+/** Matches a player has, all of them within the last 30 days. */
+export const COUNT = (id: number) => (id === OWN ? 120 : 34);
 const cache = new Map<number, DemoMatch>();
 
 /** Ids count up with time, as in the game: newer matches of one player have larger ones. */
@@ -152,9 +153,12 @@ function build(account: number, i: number): DemoMatch {
   const list = [...heroes];
   // Friends turn up again: two of the own team are regulars.
   const mates = account === OWN ? [2, ...(r() < 0.35 ? [4] : [])] : [];
+  const seated = new Set<number>();
   const players = list.map((hero, n) => {
     const side = (n < 6 ? team : 1 - team) as 0 | 1;
-    const who = n === 0 ? me : n <= mates.length && r() < 0.6 ? person(mates[n - 1]!) : account === OWN && n === 7 && i % 37 === 9 ? person(7) : person(100 + Math.floor(r() * 900) * 4 + n % 4);
+    let who = n === 0 ? me : n <= mates.length && r() < 0.6 ? person(mates[n - 1]!) : account === OWN && n === 7 && i % 37 === 9 ? person(7) : person(100 + Math.floor(r() * 900) * 4 + n % 4);
+    while (seated.has(who.id)) who = person(who.id + 1);
+    seated.add(who.id);
     return makePlayer(rng(id * 13 + n), who, hero, side, side * 6 + (n % 6) + 1, winner === side, duration, [0, 0, 1, 1, 2, 2][n % 6]!);
   });
   const match = { id, start, duration, winner, players };
