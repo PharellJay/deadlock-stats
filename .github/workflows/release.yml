@@ -61,3 +61,25 @@ jobs:
           # Update files only here, so local builds work without the private key.
           args: --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.conf.json
           includeUpdaterJson: true
+
+  # The app's interface with made-up players, for the demo on deadlockstats.app. The website takes it
+  # from the latest release.
+  demo:
+    name: Demo for the website
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm demo:build
+      - run: tar -czf web-demo.tar.gz -C dist-demo .
+      - run: gh release upload "v$(node -p 'require("./package.json").version')" web-demo.tar.gz --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

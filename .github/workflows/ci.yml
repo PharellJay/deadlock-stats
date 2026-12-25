@@ -51,5 +51,6 @@ jobs:
       - run: pnpm test:web
       # The Rust side embeds the built page, so it has to exist before cargo runs.
       - run: pnpm build
+      - run: pnpm demo:build
       - run: pnpm lint:rust
       - run: pnpm test:rust
