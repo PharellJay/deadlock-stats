@@ -61,7 +61,6 @@ const TABS = [
   { id: "strengths", label: "Performance" },
   { id: "heroes", label: "Heroes" },
   { id: "deaths", label: "Deaths" },
-  { id: "mates", label: "Teammates" },
 ] as const;
 export type ProfileSection = (typeof TABS)[number]["id"];
 
@@ -87,7 +86,7 @@ const HERO_MATCHES = 10;
 const TAG_MATCHES = 20;
 
 /** The teammates played with most. */
-const MATES = 24;
+const MATES = 5;
 
 /** The form strip and the figures beside it look at this many matches. */
 const RECENT_MATCHES = 30;
@@ -97,7 +96,7 @@ const BEFORE_MATCHES = 100;
 /** The overview's list; lower windows show fewer (.first-matches), so it ends with the window. */
 const FIRST_MATCHES = 20;
 /** The whole history comes in steps of this many. */
-const MORE_MATCHES = 50;
+const MORE_MATCHES = 100;
 
 function utc(text: string): number {
   return Math.floor(Date.parse(`${text.replace(" ", "T")}Z`) / 1000);
@@ -149,7 +148,7 @@ function PlayerProfile({
   });
   const history = useMatchHistory(accountId);
   const heroStats = usePlayerHeroStats([accountId], modeFilter.params);
-  const mates = useMateStats(section === "mates" ? accountId : null, modeFilter.params);
+  const mates = useMateStats(accountId, modeFilter.params);
   const season = useRankedSeason();
   const settings = useSettingsView();
 
@@ -229,6 +228,7 @@ function PlayerProfile({
   const counted = useMemo(() => modeRows.filter((r) => !isEarly(r)), [modeRows]);
   const recent = counted.slice(0, RECENT_MATCHES);
   const listed = modeRows.slice(0, allMatches ?? FIRST_MATCHES);
+  const nextMatches = (allMatches ?? 0) + MORE_MATCHES;
   const playSessions = useMemo(() => sessions(counted), [counted]);
   const slots = useMemo(() => sessionSlots(playSessions), [playSessions]);
   const session = currentSession(playSessions, Date.now() / 1000);
@@ -393,17 +393,10 @@ function PlayerProfile({
       />
 
       {section === "overview" && (
-        <div className={allMatches ? undefined : "list-side"}>
+        <div className="list-side">
           <Panel
             title="Matches"
-            aside={
-              modeRows.length > FIRST_MATCHES && (
-                <button className="btn ghost tiny" type="button" aria-expanded={allMatches != null} onClick={() => setAllMatches(allMatches ? null : MORE_MATCHES)}>
-                  {allMatches ? "Show less" : `All ${count(modeRows.length)}`}
-                </button>
-              )
-            }
-            className={allMatches ? "" : "first-matches"}
+            className={allMatches == null && modeRows.length > FIRST_MATCHES ? "first-matches" : ""}
             flush
           >
             {isOwn && pending.length > 0 && (
@@ -420,47 +413,72 @@ function PlayerProfile({
             ) : (
               <MatchTable rows={listed} heroById={heroById} {...gradeProps} onOpen={showMatch} />
             )}
-            {allMatches != null && modeRows.length > allMatches && (
-              <button className="more" type="button" onClick={() => setAllMatches(allMatches + MORE_MATCHES)}>
-                Show {Math.min(MORE_MATCHES, modeRows.length - allMatches)} more
-                <Icon name="chevron" size={15} />
-              </button>
+            {modeRows.length > FIRST_MATCHES && (
+              <div className="more-row">
+                {modeRows.length > listed.length && (
+                  <button className="more" type="button" onClick={() => setAllMatches(nextMatches)}>
+                    {nextMatches < modeRows.length ? "Show more" : `All ${count(modeRows.length)}`}
+                    <Icon name="chevron" size={15} />
+                  </button>
+                )}
+                {allMatches != null && (
+                  <button className="more open" type="button" onClick={() => setAllMatches(null)}>
+                    Show less
+                    <Icon name="chevron" size={15} />
+                  </button>
+                )}
+              </div>
             )}
           </Panel>
-          {allMatches == null && (
-            <div className="list-side-column">
-              <Panel
-                title={decided.length ? `Last ${decided.length}` : "Form"}
-                aside={
-                  decided.length > 0 && (
-                    <span className="num strong">
-                      <span className="good">{wins}W</span> <span className="bad">{decided.length - wins}L</span>
-                    </span>
-                  )
-                }
-              >
-                {decided.length > 0 && (
-                  <div className="form-strip" role="img" aria-label={`Last ${decided.length} matches: ${wins} wins, ${decided.length - wins} losses, newest first`}>
-                    {recent.map((r) => (
-                      <span key={r.matchId} className={`form-dot ${r.won == null ? "open" : r.won ? "win" : "loss"}`} title={`${r.won == null ? "Pending" : r.won ? "Win" : "Loss"} · ${timeAgo(r.startTime)}`} />
-                    ))}
-                  </div>
-                )}
-                <div className="figures">
-                  <FormFigure label="Win rate" form={shape.winRate} show={(v) => `${Math.round(v * 100)}%`} change={(d) => String(Math.round(d * 100))} />
-                  <FormFigure label="KDA" form={shape.kda} show={(v) => v.toFixed(2)} change={(d) => d.toFixed(2)} />
-                  <FormFigure label="Souls / min" form={shape.souls} show={(v) => count(Math.round(v))} change={(d) => String(Math.round(d))} />
-                  <Figure
-                    label={session?.active ? "This session" : "Last session"}
-                    value={session ? `${session.wins}W ${session.losses}L` : "–"}
-                    title={session ? `Started ${timeAgo(session.startedAt)}` : undefined}
-                  />
+          <div className="list-side-column">
+            <Panel
+              title={decided.length ? `Last ${decided.length}` : "Form"}
+              aside={
+                decided.length > 0 && (
+                  <span className="num strong">
+                    <span className="good">{wins}W</span> <span className="bad">{decided.length - wins}L</span>
+                  </span>
+                )
+              }
+            >
+              {decided.length > 0 && (
+                <div className="form-strip" role="img" aria-label={`Last ${decided.length} matches: ${wins} wins, ${decided.length - wins} losses, newest first`}>
+                  {recent.map((r) => (
+                    <span key={r.matchId} className={`form-dot ${r.won == null ? "open" : r.won ? "win" : "loss"}`} title={`${r.won == null ? "Pending" : r.won ? "Win" : "Loss"} · ${timeAgo(r.startTime)}`} />
+                  ))}
                 </div>
-                {losses >= 3 && <ShortNote mark={losses}>losses in a row. Time for a break?</ShortNote>}
+              )}
+              <div className="figures">
+                <FormFigure label="Win rate" form={shape.winRate} show={(v) => `${Math.round(v * 100)}%`} change={(d) => String(Math.round(d * 100))} />
+                <FormFigure label="KDA" form={shape.kda} show={(v) => v.toFixed(2)} change={(d) => d.toFixed(2)} />
+                <FormFigure label="Souls / min" form={shape.souls} show={(v) => count(Math.round(v))} change={(d) => String(Math.round(d))} />
+                <Figure
+                  label={session?.active ? "This session" : "Last session"}
+                  value={session ? `${session.wins}W ${session.losses}L` : "–"}
+                  title={session ? `Started ${timeAgo(session.startedAt)}` : undefined}
+                />
+              </div>
+              {losses >= 3 && <ShortNote mark={losses}>losses in a row. Time for a break?</ShortNote>}
+            </Panel>
+            {mode !== "brawl" && <GlanceCard state={own} rankName={rankName} />}
+            {topMates.length > 0 && (
+              <Panel title="Teammates" flush>
+                <div className="mates">
+                  {topMates.map((m) => {
+                    const p = mateName.get(m.mate_id);
+                    return (
+                      <button key={m.mate_id} type="button" className="mate-row" title="Open the profile" onClick={() => openPlayer(m.mate_id)}>
+                        {p?.avatar ? <img className="mate-avatar" src={p.avatar} alt="" /> : <span className="mate-avatar" />}
+                        <span className="ellipsis">{p?.personaname ?? `Account ${m.mate_id}`}</span>
+                        <span className="muted num" title="Matches together">{count(m.matches_played)}×</span>
+                        <WinRate rate={m.wins / m.matches_played} games={m.matches_played} />
+                      </button>
+                    );
+                  })}
+                </div>
               </Panel>
-              {mode !== "brawl" && <GlanceCard state={own} rankName={rankName} />}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
@@ -515,31 +533,6 @@ function PlayerProfile({
           onOpen={(id, at) => setOpenMatch({ id, at })}
         />
       )}
-
-      {section === "mates" &&
-        (mates.isPending ? (
-          <Skeleton rows={8} height={34} />
-        ) : mates.error ? (
-          <ErrorNote error={mates.error} prefix="Teammates could not be loaded. " />
-        ) : topMates.length === 0 ? (
-          <Empty>Nobody played with three times or more.</Empty>
-        ) : (
-          <Panel title="Played with most" aside="Matches and win rate together" flush>
-            <div className="mates">
-              {topMates.map((m) => {
-                const p = mateName.get(m.mate_id);
-                return (
-                  <button key={m.mate_id} type="button" className="mate-row" title="Open the profile" onClick={() => openPlayer(m.mate_id)}>
-                    {p?.avatar ? <img className="mate-avatar" src={p.avatar} alt="" loading="lazy" decoding="async" /> : <span className="mate-avatar" />}
-                    <span className="ellipsis">{p?.personaname ?? `Account ${m.mate_id}`}</span>
-                    <span className="muted num">{count(m.matches_played)}×</span>
-                    <WinRate rate={m.wins / m.matches_played} games={m.matches_played} />
-                  </button>
-                );
-              })}
-            </div>
-          </Panel>
-        ))}
 
       {section === "heroes" && (
         <>

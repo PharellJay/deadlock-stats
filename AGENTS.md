@@ -102,7 +102,7 @@ When a task reveals a missing convention, suggest an update to this file or to `
 | Layer | Technology |
 | --- | --- |
 | Desktop framework | Tauri 2 (WebView2 on Windows) |
-| Frontend | React 19 + TypeScript (strict) + Vite 7 |
+| Frontend | React 19 + TypeScript (strict) + Vite 8 |
 | Styling | Plain CSS with custom properties, one file: `src/styles.css` |
 | Remote data | TanStack Query 5 over Tauri commands; zod 4 schemas |
 | Backend | Rust 2024: tokio, reqwest, serde, regex |
