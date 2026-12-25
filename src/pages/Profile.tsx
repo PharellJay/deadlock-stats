@@ -40,6 +40,7 @@ import {
   type ModeId,
 } from "../lib/profileStats";
 import { ShortNote, RankPoints, isEternus } from "../components/ProfileExtras";
+import { mayNeverHaveBegun } from "../lib/matchLength";
 import { habitTags, styleTags } from "../lib/playerTags";
 import { useRankedSeason, useStanding } from "../lib/leaderboardData";
 import { rankHistory } from "../lib/rankHistory";
@@ -206,11 +207,14 @@ function PlayerProfile({
           source: "fresh",
         });
       } else {
+        const durationS = local.startedAt ? local.endedAt - local.startedAt : null;
+        // A real one is listed once deadlock-api.com has it.
+        if (mayNeverHaveBegun(durationS)) continue;
         out.push({
           matchId: local.matchId,
           heroId: heroByCodename(heroes.data, local.heroKey)?.id ?? null,
           startTime: local.startedAt ?? local.endedAt,
-          durationS: local.startedAt ? local.endedAt - local.startedAt : null,
+          durationS,
           won: null,
           kills: null,
           deaths: null,

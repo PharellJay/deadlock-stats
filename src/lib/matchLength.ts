@@ -16,6 +16,14 @@ export function endedEarly(durationS: number | null | undefined, mode: MatchMode
   return durationS != null && durationS < (mode === "brawl" ? MIN_BRAWL_S : MIN_MATCH_S);
 }
 
+/** When a player never connects, the game gives up after about two minutes. */
+const NEVER_BEGAN_S = 3 * 60;
+
+/** For a match only the local log knows: over so soon that it probably never began. */
+export function mayNeverHaveBegun(durationS: number | null): boolean {
+  return durationS != null && durationS < NEVER_BEGAN_S;
+}
+
 /** A game and match mode filter of the player stats endpoints; without a game mode they take 6v6. */
 export type StatsModeParams = { game_mode?: string; match_mode?: string };
 

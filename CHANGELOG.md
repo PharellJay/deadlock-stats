@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Match list:** a match that was called off before it began no longer stays on "Processing".
+
 ## 0.3.3 (2026-12-25)
 
 - **Updates show right away:** the app looks for a new version as soon as it starts, no longer after ten seconds, and tries again when the network is not ready yet.

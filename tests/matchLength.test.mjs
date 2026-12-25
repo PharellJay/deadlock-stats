@@ -1,7 +1,7 @@
 // Run with: pnpm test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addHeroStats, endedEarly, fullMatchParams, mergeCounts } from "../src/lib/matchLength.ts";
+import { addHeroStats, endedEarly, fullMatchParams, mayNeverHaveBegun, mergeCounts } from "../src/lib/matchLength.ts";
 
 test("a match that ended too soon is early, by its mode", () => {
   assert.ok(endedEarly(140, "ranked"));
@@ -11,6 +11,13 @@ test("a match that ended too soon is early, by its mode", () => {
   assert.ok(endedEarly(299, "brawl"));
   assert.ok(!endedEarly(null, "ranked"));
   assert.ok(endedEarly(600, null));
+});
+
+test("a local match the game gave up on is told from one that was played", () => {
+  assert.ok(mayNeverHaveBegun(61));
+  assert.ok(mayNeverHaveBegun(122));
+  assert.ok(!mayNeverHaveBegun(600));
+  assert.ok(!mayNeverHaveBegun(null), "an unknown length says nothing");
 });
 
 test("each game mode asks for its own shortest length", () => {
