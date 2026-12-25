@@ -6,9 +6,10 @@ import { apiGet, heroSchema, itemSchema, mapSchema, rankSchema, type Hero, type 
 const DAY = 24 * 60 * 60 * 1000;
 
 // Module level, so TanStack Query does not run it again on every render. Sorted by name for every picker.
+// `in_development` does not count: the API still sets it for heroes that are out, such as Violet and Baba.
 const playableHeroes = (heroes: Hero[]) =>
   heroes
-    .filter((h) => h.player_selectable !== false && !h.disabled && !h.in_development)
+    .filter((h) => h.player_selectable !== false && !h.disabled)
     .sort((a, b) => a.name.localeCompare(b.name));
 
 export function useHeroes() {

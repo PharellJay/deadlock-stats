@@ -131,8 +131,8 @@ a { color: var(--gold); text-underline-offset: 3px; }
 .project-link { all: unset; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: var(--fs-xs); line-height: 1.4; color: var(--muted); }
 .project-link:hover { color: var(--text); }
 .project-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: var(--r-chip); }
-.sidebar-foot .credit { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--faint); line-height: 1.4; }
-.credit-link { all: unset; cursor: pointer; color: var(--muted); }
+.sidebar-foot .credit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--fs-xs); color: var(--faint); line-height: 1.4; }
+.credit-link { all: unset; flex-basis: 100%; cursor: pointer; color: var(--muted); }
 .credit-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .credit-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: var(--r-chip); }
 
@@ -810,10 +810,8 @@ button.hero-line:focus-visible { outline: 2px solid var(--gold); outline-offset:
 .build-note p { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--muted); white-space: pre-line; line-height: 1.5; }
 @media (max-width: 1100px) { .build-detail { padding-left: 0; } }
 
-/* Meta: the chosen hero stays in view while the tier list scrolls */
-/* Beside a long list the detail keeps its own height: it stays in view while the list scrolls. */
+/* Beside a long list the detail keeps its own height. */
 .grid-even.meta-grid { align-items: start; }
-.meta-detail { position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: thin; }
 /* Narrow windows (down to the 900px minimum): one column, a slimmer sidebar */
 @media (max-width: 1000px) {
   .grid-even { grid-template-columns: minmax(0, 1fr); }
@@ -902,6 +900,43 @@ button.hero-line:focus-visible { outline: 2px solid var(--gold); outline-offset:
 .damage-icon { display: inline-grid; width: 22px; height: 22px; }
 .damage-bar { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
 .damage-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--tier-b); }
+
+/* Leaderboard: the own place beside all ranked players, then the best of them. Gold is the player themself. */
+.standing-mark { align-items: center; }
+.standing-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 32px; padding: 14px 18px; }
+.standing-own { display: flex; flex-direction: column; gap: 2px; min-width: 176px; }
+.standing-own h2 { margin: 0; font-family: var(--font-display); font-size: 34px; font-weight: 750; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.rank-spread { display: flex; gap: 8px; }
+.rank-spread-tier { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.rank-spread-bars { display: flex; gap: 1px; width: 100%; height: 62px; border-bottom: 1px solid var(--line-strong); }
+.rank-spread-bars > span { flex: 1; display: flex; align-items: flex-end; }
+.rank-spread-bars i { display: block; width: 100%; border-radius: 2px 2px 0 0; background: var(--faint); }
+.rank-spread-bars > span:hover i { background: var(--muted); }
+.rank-spread-bars > .own i { background: var(--gold); }
+.board-table .place { width: 68px; white-space: nowrap; }
+.board-player { display: flex; align-items: center; gap: 9px; min-width: 0; max-width: 260px; }
+.board-player .mate-avatar { flex: none; width: 24px; height: 24px; }
+.board-player .tag { flex: none; }
+.board-player .ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-rank { display: flex; align-items: center; gap: 7px; }
+.board-rank .rank-icon, .board-heroes .hero-icon { display: block; }
+.board-table td { padding-block: 6px; }
+.board-table .board-heroes { padding-left: 22px; }
+@media (max-width: 1100px) {
+  .standing-mark .mark-value { font-size: 22px; }
+  .subject-rank { flex-direction: column; justify-content: center; gap: 3px; }
+  .subject-rank .rank-icon { width: 34px !important; height: 34px !important; }
+  .subject-rank .strong { font-size: var(--fs-sm); line-height: 1.2; }
+  .subject-rank .rank-points { min-width: 0; }
+  .subject-rank .rank-points .small { display: none; }
+  .standing-card { gap: 20px; }
+  .rank-spread { gap: 5px; }
+  .board-table .board-damage { display: none; }
+  .board-player { max-width: 142px; }
+  .board-table .place { width: 58px; }
+  .board-table .board-heroes { padding-left: 12px; }
+  .board-heroes .hero-icon:nth-child(3) { display: none; }
+}
 
 /* Strengths: the radar beside its table. Gold is the player themself, the dashed cream outline is them before. */
 .flat { margin: 0; }

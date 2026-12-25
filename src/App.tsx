@@ -28,18 +28,20 @@ const loadProfile = () => import("./pages/Profile");
 const loadHeroes = () => import("./pages/Heroes");
 const loadHero = () => import("./pages/Hero");
 const loadItems = () => import("./pages/Items");
+const loadLeaderboard = () => import("./pages/Leaderboard");
 const loadRecordings = () => import("./pages/Recordings");
 const loadSettings = () => import("./pages/Settings");
 const ProfilePage = lazyPage(() => loadProfile().then((m) => m.ProfilePage));
 const HeroesPage = lazyPage(() => loadHeroes().then((m) => m.HeroesPage));
 const HeroPage = lazyPage(() => loadHero().then((m) => m.HeroPage));
 const ItemsPage = lazyPage(() => loadItems().then((m) => m.ItemsPage));
+const LeaderboardPage = lazyPage(() => loadLeaderboard().then((m) => m.LeaderboardPage));
 const RecordingsPage = lazyPage(() => loadRecordings().then((m) => m.RecordingsPage));
 const SettingsPage = lazyPage(() => loadSettings().then((m) => m.SettingsPage));
 const SetupPage = lazyPage(() => import("./pages/Setup").then((m) => m.SetupPage));
 const TeamDialog = lazyPage(() => import("./components/TeamDialog").then((m) => m.TeamDialog));
 
-type PageId = "live" | "profile" | "heroes" | "items" | "recordings" | "settings";
+type PageId = "live" | "profile" | "heroes" | "items" | "leaderboard" | "recordings" | "settings";
 
 /** The sidebar. Pointing at an entry starts loading its code, so the click finds it parsed. */
 const pages: { id: PageId; label: string; icon: IconName; load?: () => Promise<unknown> }[] = [
@@ -48,6 +50,7 @@ const pages: { id: PageId; label: string; icon: IconName; load?: () => Promise<u
   // From the list the next click opens a hero.
   { id: "heroes", label: "Heroes", icon: "heroes", load: () => Promise.all([loadHeroes(), loadHero()]) },
   { id: "items", label: "Items", icon: "items", load: loadItems },
+  { id: "leaderboard", label: "Leaderboard", icon: "leaderboard", load: loadLeaderboard },
   { id: "recordings", label: "Recordings", icon: "recordings", load: loadRecordings },
   { id: "settings", label: "Settings", icon: "settings", load: loadSettings },
 ];
@@ -207,8 +210,8 @@ function MainWindow() {
           <div className="credit">
             {version && <span className="num">v{version}</span>}
             <ProjectLinks iconsOnly />
-            <button type="button" className="credit-link" title="Team, contributors and data source" onClick={() => setTeamOpen(true)}>
-              About
+            <button type="button" className="credit-link" title="Also the data source" onClick={() => setTeamOpen(true)}>
+              Team & contributors
             </button>
           </div>
         </div>
@@ -253,6 +256,7 @@ function MainWindow() {
                 <HeroesPage teams={teams} onTeams={setTeams} filters={filters} onFilters={setFilters} ownAccountId={ownAccountId} onHero={setHeroId} />
               ))}
             {page === "items" && <ItemsPage key={itemJump.n} openItem={itemJump.id} filters={filters} onFilters={setFilters} />}
+            {page === "leaderboard" && <LeaderboardPage ownAccountId={ownAccountId} onOpenProfile={openProfile} />}
             {page === "recordings" && <RecordingsPage ownAccountId={ownAccountId} onSettings={() => openSettings("recording")} />}
             {page === "settings" && <SettingsPage section={settingsSection} onSection={setSettingsSection} />}
           </Suspense>

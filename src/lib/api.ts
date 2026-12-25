@@ -65,7 +65,6 @@ export const heroSchema = z.object({
   hero_type: z.string().nullish(),
   player_selectable: z.boolean().nullish(),
   disabled: z.boolean().nullish(),
-  in_development: z.boolean().nullish(),
   images: z
     .object({
       /** 128×128. */
@@ -314,12 +313,41 @@ export const playerRankSchema = z.object({
     .nullish(),
 });
 
+export type PlayerRank = z.infer<typeof playerRankSchema>;
+
+/** `GET /v1/players/rank/distribution`: ranked players per badge. */
+export const rankCountSchema = z.object({ badge: num, players: num }).loose();
+
+/** `GET /v1/analytics/scoreboards/players?sort_by=rank`: `rank` is the place, `badge_progress` the points into the badge. */
+export const scoreboardSchema = z.object({ rank: num, account_id: num, value: num, matches: num, badge: optNum, badge_progress: optNum }).loose();
+
+/** `GET /v1/leaderboard/{region}`: Valve's board, which has names but no accounts. */
+export const leaderboardSchema = z
+  .object({
+    entries: z.array(z.object({ account_name: z.string().nullish(), rank: optNum, possible_account_ids: z.array(num), top_hero_ids: z.array(num) }).loose()),
+  })
+  .loose();
+
+/** `GET /v1/players/hero-stats` for many players: not loose, so the long match lists are dropped right away. */
+export const rankedTotalsSchema = z.object({
+  account_id: num,
+  hero_id: num,
+  matches_played: num,
+  wins: num,
+  kills: num,
+  deaths: num,
+  assists: num,
+  time_played: optNum,
+  networth_per_min: optNum,
+  damage_per_min: optNum,
+});
+
 /** `GET /v1/assets/ranked-seasons`: points per subrank and per win. */
 export const rankedSeasonSchema = z
   .object({
     ranked_type: z.string().nullish(),
     base_win_loss_point_grant: optNum,
-    intervals: z.array(z.object({ interval: num }).loose()).nullish(),
+    intervals: z.array(z.object({ interval: num, start_timestamp: optNum }).loose()).nullish(),
     rank_info: z.array(z.object({ sub_rank_xp: z.array(num).nullish() }).loose()).nullish(),
   })
   .loose();

@@ -114,6 +114,8 @@ function useItemsByHero(filters: Filters) {
 export function ItemsPage({ openItem, filters, onFilters }: { openItem: number | null; filters: Filters; onFilters: (filters: Filters) => void }) {
   const heroById = useHeroById();
   const { rows, isPending, error } = useItemTable(filters);
+  // Asked for together with the table, not once the first item shows: both can take seconds.
+  useItemsByHero(filters);
   const [slot, setSlot] = useState<Slot>("all");
   const [tier, setTier] = useState<number>(0);
   const [search, setSearch] = useState("");
@@ -261,7 +263,7 @@ export function ItemsPage({ openItem, filters, onFilters }: { openItem: number |
             </table>
           )}
         </Panel>
-        <div>{shown && <ItemDetail row={shown} filters={filters} heroById={heroById} />}</div>
+        {shown && <ItemDetail row={shown} filters={filters} heroById={heroById} />}
       </div>
     </>
   );
@@ -304,7 +306,7 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
   );
 
   return (
-    <div className="stack meta-detail">
+    <div className="stack">
       <Panel
         title={
           <span className="inline">
@@ -354,7 +356,7 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
           <div className="stack">
             <div className="stack tight">
               <span className="label">Bought most by</span>
-              {mostBought.map((r) => line(r, <span className="num small">{percent(r.share, 0)}</span>))}
+              {mostBought.map((r) => line(r, <span className="num small">{percent(r.share, r.share < 0.01 ? 1 : 0)}</span>))}
             </div>
             <div className="stack tight">
               <span className="label" title={`Heroes with at least ${count(minMatches)} buys`}>Wins most on</span>

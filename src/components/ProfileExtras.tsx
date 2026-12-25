@@ -1,7 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { z } from "zod";
-import { apiGet, rankedSeasonSchema, type Rank } from "../lib/api";
+import type { Rank } from "../lib/api";
 import { badgeParts, rankLabel } from "../lib/assets";
 import { count, timeAgo } from "../lib/format";
 import {
@@ -13,22 +11,6 @@ import {
   type SessionSlot,
 } from "../lib/profileStats";
 import { WinRate } from "./ui";
-
-/** Subrank sizes and the points a win gives, from the current normal ranked season. */
-export function useRankedSeason() {
-  return useQuery({
-    queryKey: ["ranked-seasons"],
-    queryFn: () => apiGet("/v1/assets/ranked-seasons", z.array(rankedSeasonSchema)),
-    staleTime: Infinity,
-    select: (seasons) => {
-      const season = [...seasons].reverse().find((s) => (s.ranked_type ?? "normal") === "normal");
-      return {
-        subrankPoints: season?.rank_info?.find((r) => r.sub_rank_xp?.length)?.sub_rank_xp ?? undefined,
-        winGrant: season?.base_win_loss_point_grant ?? null,
-      };
-    },
-  });
-}
 
 function nextBadge(badge: number): number {
   const parts = badgeParts(badge);

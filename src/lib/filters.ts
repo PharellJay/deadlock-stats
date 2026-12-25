@@ -2,12 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { apiGet, counterRowSchema, heroStatsRowSchema, query, synergyRowSchema } from "./api";
 
-const HOUR = 3600;
+const DAY = 24 * 3600;
 
-/** Rounded to the hour so repeated requests hit the cache. */
+/**
+ * Rounded to the start of the day (UTC): the request stays the same all day, for everyone, so the
+ * API answers from its cache in 0.1 s instead of counting for up to 10 s.
+ */
 export function sinceDays(days: number): number {
-  const now = Math.floor(Date.now() / 1000 / HOUR) * HOUR;
-  return now - days * 24 * HOUR;
+  return (Math.floor(Date.now() / 1000 / DAY) - days) * DAY;
 }
 
 export type Filters = { days: number; minBadge: number | null; maxBadge: number | null };

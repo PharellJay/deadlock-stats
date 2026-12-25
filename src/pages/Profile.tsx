@@ -39,13 +39,15 @@ import {
   type FormValue,
   type ModeId,
 } from "../lib/profileStats";
-import { ShortNote, RankPoints, SessionPanel, isEternus, useRankedSeason } from "../components/ProfileExtras";
+import { ShortNote, RankPoints, SessionPanel, isEternus } from "../components/ProfileExtras";
 import { habitTags, styleTags } from "../lib/playerTags";
+import { useRankedSeason, useStanding } from "../lib/leaderboardData";
 import { rankHistory } from "../lib/rankHistory";
 import { matchGrade, NUMBERS, numberSummary, type NumberId } from "../lib/strengths";
 import { useReadings } from "../lib/strengthsData";
 import { PlayerGrade } from "../components/PlayerGrade";
 import { PlayerTags } from "../components/PlayerTags";
+import { StandingMark } from "../components/Standing";
 import { GlanceCard, RadarCard, RankSelect, type WindowSize } from "../components/StrengthsPanel";
 import type { DeathPhase } from "../lib/deaths";
 import { HeroStrengthsTab, rankNameOf, StrengthsPage, type StrengthsTab } from "../components/StrengthsPage";
@@ -150,6 +152,7 @@ function PlayerProfile({
   const heroStats = usePlayerHeroStats([accountId], modeFilter.params);
   const mates = useMateStats(accountId, modeFilter.params);
   const season = useRankedSeason();
+  const standing = useStanding(accountId, rank.data);
   const settings = useSettingsView();
 
   // Matches from the local log that the stored history does not have yet (own profile only).
@@ -363,6 +366,7 @@ function PlayerProfile({
         marks={
           <>
             {mode !== "brawl" && <PlayerGrade state={own} rankName={rankName} onDetails={() => onSection("strengths")} />}
+            <StandingMark {...standing} />
             <div className="mark subject-rank">
               <RankBadge ranks={ranks.data} badge={badge} size={46} />
               <div>

@@ -67,6 +67,8 @@ pub struct ApiClient {
     other_lane: Semaphore,
     /// Where finished matches' metadata is kept between runs (`matchcache`).
     match_dir: Option<PathBuf>,
+    /// Where statistics are kept between runs (`statcache`).
+    stat_dir: Option<PathBuf>,
 }
 
 /// Marked sensitive, so no debug output of a request shows it.
@@ -98,6 +100,7 @@ impl ApiClient {
             stats_lane: Semaphore::new(PARALLEL_STATS),
             other_lane: Semaphore::new(PARALLEL_OTHER),
             match_dir: None,
+            stat_dir: None,
         };
         client.set_api_key(crate::apikey::from_env().as_deref());
         client
@@ -132,9 +135,22 @@ impl ApiClient {
         self
     }
 
-    async fn match_from_disk(&self, path: &str) -> Option<Arc<serde_json::Value>> {
-        let (dir, id) = (self.match_dir.clone()?, crate::matchcache::match_id_of(path)?);
-        let body = tokio::task::spawn_blocking(move || crate::matchcache::load(&dir, id)).await.ok()??;
+    /// Keeps statistics in `dir` for some hours, so they are there at once after a restart.
+    pub fn with_stat_cache(mut self, dir: PathBuf) -> Self {
+        self.stat_dir = Some(dir);
+        self
+    }
+
+    /// An answer kept from an earlier run: a finished match or statistics.
+    async fn kept_on_disk(&self, path: &str) -> Option<Arc<serde_json::Value>> {
+        let (match_dir, stat_dir, key) = (self.match_dir.clone(), self.stat_dir.clone(), path.to_string());
+        let body = tokio::task::spawn_blocking(move || match crate::matchcache::match_id_of(&key) {
+            Some(id) => crate::matchcache::load(&match_dir?, id),
+            None if crate::statcache::applies(&key) => crate::statcache::load(&stat_dir?, &key),
+            None => None,
+        })
+        .await
+        .ok()??;
         let body = Arc::new(body);
         self.cache.lock().await.insert(
             path.to_string(),
@@ -165,7 +181,7 @@ impl ApiClient {
         if let Some(body) = self.cached(path_and_query).await {
             return Ok(body);
         }
-        if let Some(body) = self.match_from_disk(path_and_query).await {
+        if let Some(body) = self.kept_on_disk(path_and_query).await {
             return Ok(body);
         }
         self.check_blocked(path_and_query).await?;
@@ -227,8 +243,12 @@ impl ApiClient {
             }
             _ => Arc::new(body),
         };
+        if let Some(dir) = self.stat_dir.clone().filter(|_| crate::statcache::applies(store_as)) {
+            let (key, saved) = (store_as.to_string(), body.clone());
+            tauri::async_runtime::spawn_blocking(move || crate::statcache::store(&dir, &key, &saved));
+        }
         let mut cache = self.cache.lock().await;
-        // Analytics URLs carry an hourly timestamp, so old entries are never asked for again.
+        // Analytics URLs carry the day, so old entries are never asked for again.
         cache.retain(|_, entry| entry.stored.elapsed() < entry.ttl);
         cache.insert(
             store_as.to_string(),
@@ -303,7 +323,7 @@ pub fn ttl_for(path: &str) -> Duration {
     const MIN: u64 = 60;
     let secs = if path.starts_with("/v1/assets/") {
         24 * 60 * MIN
-    } else if path.starts_with("/v1/analytics/") || path.starts_with("/v1/builds") {
+    } else if path.starts_with("/v1/analytics/") || path.starts_with("/v1/builds") || path.starts_with("/v1/players/rank/distribution") {
         60 * MIN
     } else if path.starts_with("/v1/matches/active") {
         20

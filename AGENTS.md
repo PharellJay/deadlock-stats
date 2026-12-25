@@ -33,7 +33,7 @@ Deadlock Stats is a Deadlock companion app without Overwolf: live roster with ra
 
 Key directories:
 
-- `src/` — React frontend. `pages/` one file per page (Live, Profile, Heroes, Hero, Items, Recordings, Settings, Overlay, RosterView), `components/` shared UI, `lib/` data hooks, schemas and pure logic.
+- `src/` — React frontend. `pages/` one file per page (Live, Profile, Heroes, Hero, Items, Leaderboard, Recordings, Settings, Overlay, RosterView), `components/` shared UI, `lib/` data hooks, schemas and pure logic.
 - `src-tauri/src/` — Rust backend. `api.rs` HTTP client with cache and rate limiting, `log/` console.log watcher, parser and game state, `roster.rs` live roster from the broadcast, `matches.rs` local matches and match reporting, `steam.rs` game folder detection, `settings.rs`, `buildmod.rs` the in-game build loader mod (packed from `src-tauri/buildmod/`), `gameinfo.rs` the addons line in gameinfo.gi, `logfile.rs` the app's own log file with times, `matchcache.rs` finished matches' metadata on disk, `clipboard.rs`, `recording/` match recording, clips and automatic deletion, `autoload.rs` copying the live build and putting the player's clipboard back, `lib.rs` commands, events and windows.
 - `src-tauri/tests/` — fixture tests against a recorded `console.log`.
 - `tests/` — Node tests for the build-code encoder.

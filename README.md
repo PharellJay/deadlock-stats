@@ -34,13 +34,14 @@ A free, open source companion app for Windows and Linux.
 - **Heroes:** a tier list, the best picks against the enemies you choose, and a page for every hero with its build, skills, items and matchups, plus the published builds that win most.
 - **Recordings (optional):** record your matches, jump to every kill, death and objective, and save clips. Videos from other programs work too.
 - **Items:** a tier list that compares each item with others of the same price.
+- **Leaderboard:** the best ranked players, worldwide or by region and hero, and where you stand among everyone.
 - **Search:** find any hero, item or player from every page with `Ctrl+K`.
 
 Most pages filter by rank and time range, and show how many matches a number rests on.
 
 | Hero tier list | Item tier list | Matchups |
 | --- | --- | --- |
-| <img src="docs/images/heroes.webp" alt="Hero tier list with core items, matchups and best teammates of the selected hero"> | <img src="docs/images/items.webp" alt="Item tier list with win rates against items of the same price"> | <img src="docs/images/matchups.webp" alt="Heroes ranked by expected win rate against a picked enemy team"> |
+| <img src="docs/images/heroes.webp" alt="Hero tier list from S to F by win rate"> | <img src="docs/images/items.webp" alt="Item tier list with win rates against items of the same price"> | <img src="docs/images/matchups.webp" alt="Heroes ranked by expected win rate against a picked enemy team"> |
 
 ## Install
 

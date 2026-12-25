@@ -21,6 +21,7 @@ pub mod recording;
 pub mod roster;
 pub mod settings;
 pub mod souls;
+pub mod statcache;
 pub mod steam;
 
 use api::{ApiClient, ApiError};
@@ -721,7 +722,7 @@ pub fn run() {
             let stored = settings::load(&config_dir);
             let game_path = Arc::new(RwLock::new(settings::effective_game_path(&stored)));
             let game_state = Arc::new(RwLock::new(GameState::new()));
-            let api = Arc::new(ApiClient::from_env().with_match_cache(config_dir.join("matches")));
+            let api = Arc::new(ApiClient::from_env().with_match_cache(config_dir.join("matches")).with_stat_cache(config_dir.join("stats")));
             api.set_api_key(apikey::load(&config_dir).map(|(key, _)| key).as_deref());
             let roster = Arc::new(RosterService::default());
             let local_matches = Arc::new(LocalMatches::load(&config_dir));

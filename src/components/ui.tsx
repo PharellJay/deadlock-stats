@@ -89,6 +89,7 @@ const ICONS = {
   profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20a7.5 7.5 0 0 1 15 0",
   heroes: "M8 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 8 11ZM2.5 19a5.5 5.5 0 0 1 11 0M16 11a2.7 2.7 0 1 0 0-5.4M16.5 13.6a5 5 0 0 1 5 5.4",
   items: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  leaderboard: "M3 20h18M4.5 20v-6h5v6M9.5 20V6h5v14M14.5 20v-9h5v9",
   chevron: "M9 6l6 6-6 6",
   down: "M6 9l6 6 6-6",
   back: "M15 6l-6 6 6 6",
