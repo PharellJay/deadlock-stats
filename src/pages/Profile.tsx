@@ -46,7 +46,7 @@ import { matchGrade, NUMBERS, numberSummary, type NumberId } from "../lib/streng
 import { useReadings } from "../lib/strengthsData";
 import { PlayerGrade } from "../components/PlayerGrade";
 import { PlayerTags } from "../components/PlayerTags";
-import { GlanceCard, RankSelect, type WindowSize } from "../components/StrengthsPanel";
+import { GlanceCard, RadarCard, RankSelect, type WindowSize } from "../components/StrengthsPanel";
 import type { DeathPhase } from "../lib/deaths";
 import { HeroStrengthsTab, rankNameOf, StrengthsPage, type StrengthsTab } from "../components/StrengthsPage";
 import { RankHistory } from "../components/RankHistory";
@@ -93,8 +93,8 @@ const RECENT_MATCHES = 30;
 /** They are compared with this many of the player's matches before. */
 const BEFORE_MATCHES = 100;
 
-/** The overview's list; lower windows show fewer (.first-matches), so it ends with the window. */
-const FIRST_MATCHES = 20;
+/** The overview's list: this many end at about the height of the column beside it. */
+const FIRST_MATCHES = 15;
 /** The whole history comes in steps of this many. */
 const MORE_MATCHES = 100;
 
@@ -226,7 +226,9 @@ function PlayerProfile({
   const modeRows = useMemo(() => rows.filter((r) => inMode(r.mode, mode)), [rows, mode]);
   /** What the numbers read: a match that ended too soon is listed, but says nothing about the player. */
   const counted = useMemo(() => modeRows.filter((r) => !isEarly(r)), [modeRows]);
-  const recent = counted.slice(0, RECENT_MATCHES);
+  /** With a result: a match still being processed must not take the place of one that counts. */
+  const decided = useMemo(() => counted.filter((r) => r.won != null), [counted]);
+  const recent = decided.slice(0, RECENT_MATCHES);
   const listed = modeRows.slice(0, allMatches ?? FIRST_MATCHES);
   const nextMatches = (allMatches ?? 0) + MORE_MATCHES;
   const playSessions = useMemo(() => sessions(counted), [counted]);
@@ -267,12 +269,11 @@ function PlayerProfile({
   }, [own.readings, counted, playSessions]);
   const points = rankProgress(rank.data?.badge, rank.data?.last_match, season.data?.subrankPoints, season.data?.winGrant ?? 350);
   const rankPoints = useMemo(() => rankHistory(history.data ?? []), [history.data]);
-  const decided = recent.filter((r) => r.won != null);
-  const wins = decided.filter((r) => r.won).length;
+  const wins = recent.filter((r) => r.won).length;
   // Over all modes KDA and souls leave Street Brawl out: its short matches would move them more than the player does.
   const shape = useMemo(
-    () => form(counted.slice(0, RECENT_MATCHES), counted.slice(RECENT_MATCHES, RECENT_MATCHES + BEFORE_MATCHES), (m) => mode === "brawl" || m.mode !== "brawl"),
-    [counted, mode],
+    () => form(decided.slice(0, RECENT_MATCHES), decided.slice(RECENT_MATCHES, RECENT_MATCHES + BEFORE_MATCHES), (m) => mode === "brawl" || m.mode !== "brawl"),
+    [decided, mode],
   );
   const grades = useMemo(
     () => new Map(own.readings.flatMap((r, i) => {
@@ -392,13 +393,40 @@ function PlayerProfile({
         }
       />
 
+      {section === "overview" && history.isPending && (
+        <section className="card form-card">
+          <Skeleton rows={1} height={53} />
+        </section>
+      )}
+      {section === "overview" && recent.length > 0 && (
+        <section className="card form-card">
+          <div className="form-last">
+            <div className="form-head">
+              <h2>Last {recent.length}</h2>
+              <span className="num strong">
+                <span className="good">{wins}W</span> <span className="bad">{recent.length - wins}L</span>
+              </span>
+              {losses >= 3 && <span className="small bad form-run">{losses} losses in a row</span>}
+            </div>
+            <div className="form-strip" role="img" aria-label={`Last ${recent.length} matches: ${wins} wins, ${recent.length - wins} losses, newest first`}>
+              {recent.map((r) => (
+                <span key={r.matchId} className={`form-dot ${r.won ? "win" : "loss"}`} title={`${r.won ? "Win" : "Loss"} · ${timeAgo(r.startTime)}`} />
+              ))}
+            </div>
+          </div>
+          <FormFigure label="Win rate" form={shape.winRate} show={(v) => `${Math.round(v * 100)}%`} change={(d) => String(Math.round(d * 100))} />
+          <FormFigure label="KDA" form={shape.kda} show={(v) => v.toFixed(2)} change={(d) => d.toFixed(2)} />
+          <FormFigure label="Souls / min" form={shape.souls} show={(v) => count(Math.round(v))} change={(d) => String(Math.round(d))} />
+          <Figure
+            label={session?.active ? "This session" : "Last session"}
+            value={session && session.wins + session.losses > 0 ? `${session.wins}W ${session.losses}L` : "–"}
+            title={session ? `Started ${timeAgo(session.startedAt)}` : undefined}
+          />
+        </section>
+      )}
       {section === "overview" && (
         <div className="list-side">
-          <Panel
-            title="Matches"
-            className={allMatches == null && modeRows.length > FIRST_MATCHES ? "first-matches" : ""}
-            flush
-          >
+          <Panel title="Matches" flush>
             {isOwn && pending.length > 0 && (
               <div className="match-note">
                 <Note plain>{pendingText(pending, settings?.reportMatches ?? true)}</Note>
@@ -431,35 +459,7 @@ function PlayerProfile({
             )}
           </Panel>
           <div className="list-side-column">
-            <Panel
-              title={decided.length ? `Last ${decided.length}` : "Form"}
-              aside={
-                decided.length > 0 && (
-                  <span className="num strong">
-                    <span className="good">{wins}W</span> <span className="bad">{decided.length - wins}L</span>
-                  </span>
-                )
-              }
-            >
-              {decided.length > 0 && (
-                <div className="form-strip" role="img" aria-label={`Last ${decided.length} matches: ${wins} wins, ${decided.length - wins} losses, newest first`}>
-                  {recent.map((r) => (
-                    <span key={r.matchId} className={`form-dot ${r.won == null ? "open" : r.won ? "win" : "loss"}`} title={`${r.won == null ? "Pending" : r.won ? "Win" : "Loss"} · ${timeAgo(r.startTime)}`} />
-                  ))}
-                </div>
-              )}
-              <div className="figures">
-                <FormFigure label="Win rate" form={shape.winRate} show={(v) => `${Math.round(v * 100)}%`} change={(d) => String(Math.round(d * 100))} />
-                <FormFigure label="KDA" form={shape.kda} show={(v) => v.toFixed(2)} change={(d) => d.toFixed(2)} />
-                <FormFigure label="Souls / min" form={shape.souls} show={(v) => count(Math.round(v))} change={(d) => String(Math.round(d))} />
-                <Figure
-                  label={session?.active ? "This session" : "Last session"}
-                  value={session ? `${session.wins}W ${session.losses}L` : "–"}
-                  title={session ? `Started ${timeAgo(session.startedAt)}` : undefined}
-                />
-              </div>
-              {losses >= 3 && <ShortNote mark={losses}>losses in a row. Time for a break?</ShortNote>}
-            </Panel>
+            {mode !== "brawl" && <RadarCard state={own} rankName={rankName} />}
             {mode !== "brawl" && <GlanceCard state={own} rankName={rankName} />}
             {topMates.length > 0 && (
               <Panel title="Teammates" flush>

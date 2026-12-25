@@ -4,7 +4,7 @@
 
 - **New layout:** six entries on the left instead of folded sub-pages. Everything else is a tab on its page.
 - **Heroes:** the tier list, the matchup finder and the build pages are one place now. Pick enemies to see who does best against them, click a hero for its build, skills, items, player builds, matchups and your own matches.
-- **Profile:** name, tags, grade and rank stay on top while you switch tabs. The overview has your matches, form, strengths and teammates, and rank history and sessions are under Performance › Trend.
+- **Profile:** name, tags, grade and rank stay on top while you switch tabs. The overview has your last 30 matches in one row, below them the match list, your performance chart, strengths and teammates. Rank history and sessions are under Performance › Trend.
 - **All your matches:** the match list folds out to your whole history.
 - **Search on every page:** heroes, items and players in one field, `Ctrl+K`.
 - **Player search finds more:** players were missing even when you typed their exact name. The exact name now comes first.

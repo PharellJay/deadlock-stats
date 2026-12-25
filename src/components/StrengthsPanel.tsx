@@ -114,6 +114,18 @@ export function Radar({ now, before, results, active, onPick }: { now: Strengths
   );
 }
 
+/** The six scores as a small picture for the overview, over the same matches as the summary. */
+export function RadarCard({ state, rankName }: { state: ReadingsState; rankName: string }) {
+  const readings = useMemo(() => state.readings.slice(0, SUMMARY_MATCHES), [state.readings]);
+  const scores = useMemo(() => strengths(readings), [readings]);
+  if (!state.pending && (state.error || state.readings.length < MIN_SCORED)) return null;
+  return (
+    <Panel title="Performance" aside={!state.pending && <span title={`70 means: better than 70 of 100 players in ${rankName}`}>Last {readings.length}</span>} className="radar-card">
+      <div className="strengths-small">{!state.pending && <Radar now={scores} before={null} />}</div>
+    </Panel>
+  );
+}
+
 /** The answer for the overview: two numbers that are good, two that are weak, as scores against the own rank. */
 export function GlanceCard({ state, rankName }: { state: ReadingsState; rankName: string }) {
   const { good, weak } = useMemo(() => atAGlance(state.readings.slice(0, SUMMARY_MATCHES)), [state.readings]);
