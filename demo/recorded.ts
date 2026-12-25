@@ -2,11 +2,11 @@
 // it imports nothing.
 
 /** The API path without its time range: the recording holds one, the last two weeks. */
-export const keyOf = (path: string) =>
-  path
-    .replace(/^\/v1\//, "")
-    .replace(/[?&](min_unix_timestamp|limit)=[^&]*/g, "")
-    .replace(/&/, (and, at: number, all: string) => (all.lastIndexOf("?", at) < 0 ? "?" : and));
+export function keyOf(path: string): string {
+  const [name = "", ...query] = path.replace(/^\/v1\//, "").split(/[?&]/);
+  const kept = query.filter((part) => !/^(min_unix_timestamp|limit)=/.test(part));
+  return kept.length ? `${name}?${kept.join("&")}` : name;
+}
 
 /** One file per hero and per rank; everything else is in `general`. */
 export function fileOf(key: string): string {
