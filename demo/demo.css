@@ -1,0 +1,3 @@
+/* The recording holds the default filter only, so the menu shows it but does not open. */
+.filter-menu > .btn { pointer-events: none; }
+.filter-menu > .btn svg { display: none; }

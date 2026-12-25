@@ -59,6 +59,18 @@ This one loads the player list of a real match in progress. It spends one of the
 cargo run --manifest-path src-tauri/Cargo.toml --example roster_spike -- auto
 ```
 
+## The demo on the website
+
+[deadlockstats.app](https://deadlockstats.app) shows this app in the browser. `demo/` holds what stands in for the Rust side: made-up players and matches, and recorded numbers about heroes and items.
+
+```sh
+pnpm demo          # with live reload, on http://127.0.0.1:1431
+pnpm demo:build    # into dist-demo/
+pnpm demo:record   # records the numbers and pictures again, after a larger game update
+```
+
+A page that calls a new command or endpoint needs an answer in `demo/main.ts` or `demo/api.ts`.
+
 ## Pull requests
 
 - Open an issue first for anything larger than a fix, and before adding a dependency.
@@ -102,7 +114,7 @@ Contacts:
 ## Releasing
 
 1. Set the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, and give it a section in [CHANGELOG.md](CHANGELOG.md).
-2. Push to `main` and start the Release workflow: `gh workflow run release.yml --ref main`. GitHub Actions builds the Windows setup, `.deb`, `.rpm` and AppImage, signs the update files and creates a draft release.
+2. Push to `main` and start the Release workflow: `gh workflow run release.yml --ref main`. GitHub Actions builds the Windows setup, `.deb`, `.rpm` and AppImage, signs the update files and creates a draft release. It also adds `web-demo.tar.gz`, the demo the website shows from its next build on.
 3. Check the draft and publish it, which creates the `v*` tag. Installed apps see the update only once it is published.
 
 Signing uses the repository secret `TAURI_SIGNING_PRIVATE_KEY`. Local builds do not need it.
