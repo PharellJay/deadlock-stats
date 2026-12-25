@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.3 (2026-12-25)
 
 - **Updates show right away:** the app looks for a new version as soon as it starts, no longer after ten seconds, and tries again when the network is not ready yet.
 - **Update automatically:** new in the setup and in Settings, off at first. A new version installs when the app starts, never while Deadlock runs.
