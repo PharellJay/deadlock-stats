@@ -16,6 +16,8 @@ const FILE_NAME: &str = "local_matches.json";
 const KEEP: usize = 100;
 /// Matches older than this are no longer reported; the regular ingest has them by then.
 const REPORT_WINDOW_S: u64 = 48 * 3600;
+/// When a player never connects, the game gives up after about two minutes of waiting.
+const CANCELLED_S: u64 = 5 * 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +37,14 @@ pub struct LocalMatch {
     pub last_report_at: Option<u64>,
 }
 
+impl LocalMatch {
+    /// Cancelled before it began: over within minutes, and the log never named the player's hero.
+    /// With a hero it may be a real match the player dropped out of.
+    fn never_began(&self) -> bool {
+        self.hero_key.is_none() && self.started_at.is_some_and(|start| self.ended_at.saturating_sub(start) < CANCELLED_S)
+    }
+}
+
 pub struct LocalMatches {
     path: PathBuf,
     matches: Mutex<Vec<LocalMatch>>,
@@ -43,10 +53,12 @@ pub struct LocalMatches {
 impl LocalMatches {
     pub fn load(config_dir: &Path) -> Self {
         let path = config_dir.join(FILE_NAME);
-        let matches = std::fs::read_to_string(&path)
+        let mut matches: Vec<LocalMatch> = std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
+        // Up to 0.3.1 cancelled matches were stored too.
+        matches.retain(|m| !m.never_began());
         Self {
             path,
             matches: Mutex::new(matches),
@@ -60,6 +72,10 @@ impl LocalMatches {
     /// Records a finished match. Returns false if nothing changed. An entry recorded
     /// earlier without hero (e.g. by an older version) takes the new details.
     pub async fn record(&self, entry: LocalMatch) -> bool {
+        if entry.never_began() {
+            crate::log_line(format_args!("[matches] {} never began -> not listed", entry.match_id));
+            return false;
+        }
         let mut matches = self.matches.lock().await;
         if let Some(old) = matches.iter_mut().find(|m| m.match_id == entry.match_id) {
             if old.hero_key.is_some() || entry.hero_key.is_none() {
@@ -241,6 +257,25 @@ mod tests {
 
         let reloaded = LocalMatches::load(&dir);
         assert!(reloaded.list().await.iter().any(|m| m.match_id == 10 && m.known));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_match_that_never_began_is_not_kept() {
+        let dir = std::env::temp_dir().join(format!("dc-matches-cancelled-{}", std::process::id()));
+        let t = 1_000_000;
+        let cancelled = LocalMatch { hero_key: None, started_at: Some(t - 122), ..entry(20, t) };
+        let dropped_out = LocalMatch { started_at: Some(t - 122), ..entry(21, t) };
+        let hero_missed = LocalMatch { hero_key: None, started_at: Some(t - 1800), ..entry(22, t) };
+        std::fs::create_dir_all(&dir).unwrap();
+        let stored = serde_json::to_string(&[&cancelled, &dropped_out]).unwrap();
+        std::fs::write(dir.join(FILE_NAME), stored).unwrap();
+
+        let store = LocalMatches::load(&dir);
+        assert!(!store.record(cancelled).await);
+        assert!(store.record(hero_missed).await);
+        let ids: Vec<_> = store.list().await.iter().map(|m| m.match_id).collect();
+        assert_eq!(ids, vec![22, 21]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
