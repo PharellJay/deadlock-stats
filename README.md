@@ -77,7 +77,7 @@ For the overlay, set Deadlock to borderless window mode. On Windows, `Ctrl+Shift
 - **Your data stays with you.** Settings, matches found in the game's log, cached results and the app's own log live in one folder on your computer.
 - **Recordings only on your computer.** Recording is off until you turn it on and runs only while Deadlock is in front. Recordings and clips are saved on your computer and never uploaded.
 - **Few connections.** Match data and game images come from [deadlock-api.com](https://deadlock-api.com), profile pictures from Steam, updates and the team page from GitHub.
-- **One thing it sends, and you can turn it off.** After a match, the app gives deadlock-api.com the match ID, so the match shows up within minutes instead of up to a day. The switch is in Settings.
+- **One thing it sends, and you can turn it off.** After a match, the app gives deadlock-api.com the match ID, so the match shows up sooner. The switch is in Settings.
 - **Open source.** You can check all of this in the code.
 
 ## Fair play

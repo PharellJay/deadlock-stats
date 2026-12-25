@@ -627,7 +627,7 @@ function pendingText(pending: MatchRow[], reporting: boolean): string {
   const now = Date.now() / 1000;
   const hours = (now - Math.min(...pending.map((m) => m.endedAt ?? now))) / 3600;
   if (!reporting) return `${matches} no data yet. Reporting is off in Settings, so it can take a day.`;
-  return hours < 1 ? `${matches} no data yet, usually a few minutes.` : `${matches} no data yet. Valve does not hand out every match.`;
+  return hours < 6 ? `${matches} no data yet. It can take a few hours.` : `${matches} no data yet. Valve does not hand out every match.`;
 }
 
 /** A number of the last matches with its change against the player's own matches before; grey where it could be luck. */

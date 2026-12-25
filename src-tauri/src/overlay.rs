@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
+use crate::launchoptions::DEADLOCK_APP_ID;
 use crate::log::hitches::{HitchTally, PerfNote, View};
 use foreground::Front;
 
@@ -40,8 +41,20 @@ const TOP_SHARE: f64 = 0.2;
 /// Whether Deadlock is set to exclusive full screen. Windows then shows nothing but the game, and
 /// only a hook inside the game could draw over it, which Deadlock Stats never does.
 pub fn game_fullscreen(game: &Path) -> bool {
-    cfg!(windows)
-        && std::fs::read_to_string(crate::steam::citadel_dir(game).join("cfg").join("video.txt")).is_ok_and(|text| is_fullscreen(&text))
+    cfg!(windows) && video_settings(crate::steam::steam_root().as_deref(), game).is_some_and(|text| is_fullscreen(&text))
+}
+
+/// Deadlock's display settings. It keeps them per Steam account; up to spring 2026 they were in the
+/// game folder, where the old file stays behind. The one written last is the one that counts.
+fn video_settings(steam_root: Option<&Path>, game: &Path) -> Option<String> {
+    let accounts = steam_root.and_then(|root| std::fs::read_dir(root.join("userdata")).ok());
+    let per_account = accounts.into_iter().flatten().flatten().map(|account| account.path().join(DEADLOCK_APP_ID).join("local"));
+    per_account
+        .chain([crate::steam::citadel_dir(game)])
+        .map(|dir| dir.join("cfg").join("video.txt"))
+        .filter_map(|file| Some((file.metadata().ok()?.modified().ok()?, file)))
+        .max()
+        .and_then(|(_, file)| std::fs::read_to_string(file).ok())
 }
 
 fn is_fullscreen(video: &str) -> bool {
@@ -399,7 +412,8 @@ mod foreground {
 
 #[cfg(test)]
 mod tests {
-    use super::is_fullscreen;
+    use super::{DEADLOCK_APP_ID, is_fullscreen, video_settings};
+    use std::time::{Duration, SystemTime};
 
     #[test]
     fn only_exclusive_full_screen_counts() {
@@ -409,5 +423,26 @@ mod tests {
         assert!(is_fullscreen(&video(1)));
         assert!(!is_fullscreen(&video(0)));
         assert!(!is_fullscreen(""));
+    }
+
+    #[test]
+    fn the_display_settings_written_last_count() {
+        let dir = std::env::temp_dir().join(format!("deadlock-stats-video-{}", std::process::id()));
+        let (steam, game) = (dir.join("steam"), dir.join("game"));
+        let write = |folder: std::path::PathBuf, text: &str, age_s: u64| {
+            std::fs::create_dir_all(folder.join("cfg")).unwrap();
+            let file = std::fs::File::create(folder.join("cfg").join("video.txt")).unwrap();
+            std::io::Write::write_all(&mut &file, text.as_bytes()).unwrap();
+            file.set_modified(SystemTime::now() - Duration::from_secs(age_s)).unwrap();
+        };
+        let account = |id: &str| steam.join("userdata").join(id).join(DEADLOCK_APP_ID).join("local");
+        assert_eq!(video_settings(Some(&steam), &game), None);
+        write(crate::steam::citadel_dir(&game), "old place", 9000);
+        assert_eq!(video_settings(Some(&steam), &game).as_deref(), Some("old place"));
+        write(account("1"), "played last", 10);
+        write(account("2"), "other account", 500);
+        assert_eq!(video_settings(Some(&steam), &game).as_deref(), Some("played last"));
+        assert_eq!(video_settings(None, &game).as_deref(), Some("old place"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

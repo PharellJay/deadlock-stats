@@ -36,7 +36,7 @@ Installers land under `src-tauri/target/release/bundle`.
 
 ### API key
 
-Without a key, deadlock-api.com allows 6 live lookups per hour and IP. A key is optional. Paste it in Settings, which checks it and keeps it unencrypted in `api-key.txt` in the app's config directory, or set the environment variable `DEADLOCK_API_KEY`, which counts when no key is saved. In PowerShell:
+Without a key, deadlock-api.com allows 6 live lookups per hour and IP. A key is optional. Set it in the environment variable `DEADLOCK_API_KEY`. The field in Settings is gone for now; a key saved there before still counts first and lies unencrypted in `api-key.txt` in the app's config directory. Delete the file to remove it. In PowerShell:
 
 ```powershell
 $env:DEADLOCK_API_KEY = "<your key>"; pnpm app:dev
@@ -72,6 +72,7 @@ Reads:
 
 - `console.log` in the game folder, `gameinfo.gi`, and the game's hero name translations
 - Steam's `libraryfolders.vdf`, `loginusers.vdf`, and Deadlock's launch options in `localconfig.vdf`
+- Deadlock's display settings, `video.txt` in Steam's `userdata` folder, to warn when full screen hides the overlay
 
 Writes outside its own folder, each on the user's click and the two edits after a backup:
 

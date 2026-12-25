@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { AddonsWarning } from "../components/AddonsWarning";
 import { BuildCard } from "../components/BuildPanel";
+import { FullscreenWarning } from "../components/FullscreenWarning";
 import { LiveSoulsView } from "../components/LiveSouls";
 import { CopyBuildButton, PasteSteps } from "../components/RecommendedBuild";
-import { HeroPortrait, Icon, Note, PageHeader, Skeleton } from "../components/ui";
+import { HeroPortrait, Icon, PageHeader, Skeleton } from "../components/ui";
 import { call, type GamePhase, type GameState } from "../lib/api";
 import { useCurrentHero, useHeroById } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
@@ -97,11 +98,7 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds, onSettings }: Prop
 
       {modInstalled && <AddonsWarning />}
 
-      {settings?.gameFullscreen && settings.autoOverlay && (
-        <Note tone="warn">
-          <strong>Full screen hides the overlay.</strong> Set Deadlock to borderless window.
-        </Note>
-      )}
+      {settings?.gameFullscreen && settings.autoOverlay && <FullscreenWarning />}
 
       {inMatch && <RosterStatus live={live} expected={expected} />}
 

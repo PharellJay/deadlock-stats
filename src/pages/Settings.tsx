@@ -4,6 +4,7 @@ import { call, type LaunchStatus, type SettingsView } from "../lib/api";
 import { PageTabs } from "../components/SubjectHead";
 import { ErrorNote, Note, Panel } from "../components/ui";
 import { AddonsWarning } from "../components/AddonsWarning";
+import { FullscreenWarning } from "../components/FullscreenWarning";
 import { RecordingSettingsPanels } from "../components/RecordingSettings";
 import { HotkeyRow, useRun, type PanelProps } from "../components/settingsParts";
 import { errorText } from "../lib/format";
@@ -263,56 +264,6 @@ function TogglePanel({ title, ...props }: React.ComponentProps<typeof Toggle> & 
   );
 }
 
-/** The optional deadlock-api.com key. The backend checks and keeps it; it never comes back here. */
-function ApiKeyPanel(props: PanelProps) {
-  const [key, setKey] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const { busy, run } = useRun({ ...props, onError: setError });
-  const source = props.view?.apiKey ?? null;
-  return (
-    <Panel
-      title="API key"
-      aside={source ? <span className="tag ok">{source === "env" ? "from DEADLOCK_API_KEY" : "saved"}</span> : <span className="tag">optional</span>}
-    >
-      <div className="stack">
-        <p className="card-intro" style={{ margin: 0 }}>
-          50 instead of 6 live player lookups per hour. Free on request at deadlock-api.com.
-        </p>
-        <form
-          className="row"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (await run("set_api_key", { key })) setKey("");
-          }}
-        >
-          <input
-            className="input wide"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder={source === "saved" ? "Paste a new key to replace the saved one" : "Paste your key"}
-            aria-label="API key"
-          />
-          <button className="btn primary" type="submit" disabled={busy || !key.trim()}>
-            {busy ? "Checking…" : "Save"}
-          </button>
-          {source === "saved" && (
-            <button className="btn" type="button" disabled={busy} onClick={() => run("set_api_key", { key: null })}>
-              Remove
-            </button>
-          )}
-        </form>
-        {error && <ErrorNote error={error} />}
-        <p className="muted small" style={{ margin: 0 }}>
-          Stored unencrypted on this PC, sent only to deadlock-api.com.
-        </p>
-      </div>
-    </Panel>
-  );
-}
-
 function AutoUpdateToggle(props: PanelProps) {
   return (
     <Toggle
@@ -397,10 +348,11 @@ export function OverlayPanel(props: PanelProps) {
   return (
     <Panel title="Overlay">
       <div className="stack">
+        {props.view?.gameFullscreen && <FullscreenWarning />}
         <Toggle
           {...props}
           label="Open the overlay when a match starts"
-          hint={props.view?.gameFullscreen ? "Hidden now: Deadlock runs in full screen. Set it to borderless window." : "Not in full screen. Use borderless window."}
+          hint="Not in full screen. Use borderless window."
           checked={props.view?.autoOverlay ?? true}
           command="set_auto_overlay"
         />
@@ -446,7 +398,7 @@ export function ReportPanel(props: PanelProps) {
       {...props}
       title="Match reports"
       label="Report finished matches to deadlock-api.com"
-      hint="They show up in minutes instead of up to a day. Only the match ID is sent."
+      hint="They show up sooner. Only the match ID is sent."
       checked={props.view?.reportMatches ?? true}
       command="set_report_matches"
     />
@@ -500,7 +452,6 @@ export function SettingsPage({ section, onSection }: { section: SettingsSection;
             <div className="settings-group">
               <OverlayHotkeysPanel {...props} />
               <UpdatePanel {...props} />
-              <ApiKeyPanel {...props} />
             </div>
           </>
         )}

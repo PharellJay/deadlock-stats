@@ -1,10 +1,22 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ApiCallError } from "./lib/api";
 import { installTooltips } from "./lib/tooltip";
 import "./styles.css";
+
+// Only the page's visibility counts by default. On a second screen the window stays visible while the
+// player is in the game, so coming back to it has to count as well.
+focusManager.setEventListener((onFocus) => {
+  const changed = () => onFocus();
+  window.addEventListener("focus", changed);
+  document.addEventListener("visibilitychange", changed);
+  return () => {
+    window.removeEventListener("focus", changed);
+    document.removeEventListener("visibilitychange", changed);
+  };
+});
 
 const queryClient = new QueryClient({
   defaultOptions: {

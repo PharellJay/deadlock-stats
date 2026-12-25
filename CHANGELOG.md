@@ -5,8 +5,10 @@
 - **Updates show right away:** the app looks for a new version as soon as it starts, no longer after ten seconds, and tries again when the network is not ready yet.
 - **Update automatically:** new in the setup and in Settings, off at first. A new version installs when the app starts, never while Deadlock runs.
 - **Trend answers one question:** are you getting better? Next to your rank, a line shows your grade over your last matches, up to 100, and says whether the change is clear or can be luck. The session bars are gone.
+- **Full screen warning:** Live and Settings say again when Deadlock runs in full screen, which hides the overlay. The app was looking at an old settings file.
+- **API key:** the field in Settings is gone for now. A saved key keeps working.
 - **Player tags:** the hero pictures in them are bigger.
-- **Match details:** the note for a missing match says how long it really takes, a few hours instead of a few minutes.
+- **Missing matches:** the notes say how long it really takes, a few hours instead of a few minutes.
 
 ## 0.3.2 (2026-12-25)
 
