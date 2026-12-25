@@ -115,9 +115,9 @@ export type PlayedMatch = { startTime: number; durationS: number | null; won: bo
 /** A break longer than this between two matches starts a new play session. */
 export const SESSION_GAP_S = 90 * 60;
 /** Slots of the session chart: 1st, 2nd … and the last one for every match after. */
-export const SESSION_SLOTS = 5;
+const SESSION_SLOTS = 5;
 /** Fewer decided matches than this in a slot is noise. */
-export const MIN_SLOT_MATCHES = 5;
+const MIN_SLOT_MATCHES = 5;
 
 /** Matches grouped into play sessions, each oldest first; the newest session comes first. */
 export function sessions(matches: PlayedMatch[]): PlayedMatch[][] {

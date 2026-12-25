@@ -39,7 +39,7 @@ import {
   type FormValue,
   type ModeId,
 } from "../lib/profileStats";
-import { ShortNote, RankPoints, SessionPanel, isEternus } from "../components/ProfileExtras";
+import { ShortNote, RankPoints, isEternus } from "../components/ProfileExtras";
 import { habitTags, styleTags } from "../lib/playerTags";
 import { useRankedSeason, useStanding } from "../lib/leaderboardData";
 import { rankHistory } from "../lib/rankHistory";
@@ -235,10 +235,9 @@ function PlayerProfile({
   const listed = modeRows.slice(0, allMatches ?? FIRST_MATCHES);
   const nextMatches = (allMatches ?? 0) + MORE_MATCHES;
   const playSessions = useMemo(() => sessions(counted), [counted]);
-  const slots = useMemo(() => sessionSlots(playSessions), [playSessions]);
   const session = currentSession(playSessions, Date.now() / 1000);
   const losses = useMemo(() => losingRun(counted), [counted]);
-  const drop = useMemo(() => sessionDrop(slots), [slots]);
+  const drop = useMemo(() => sessionDrop(sessionSlots(playSessions)), [playSessions]);
 
 
   // Strengths and tags: against the player's own rank unless another one is picked.
@@ -503,22 +502,20 @@ function PlayerProfile({
           onTier={setPickedTier}
           rankReady={rankKnown || pickedTier !== undefined}
           ranks={ranks.data}
-          trend={
-            <div className="trend">
-              {rankPoints.length > 1 && (mode === "all" || mode === "ranked") && (
-                <Panel title="Rank">
-                  <RankHistory points={rankPoints} ranks={ranks.data} heroById={heroById} />
-                </Panel>
-              )}
-              <Panel title="Sessions">
-                <SessionPanel slots={slots} current={session} />
-                {drop && (
-                  <ShortNote mark={`${Math.round(drop.later * 100)}%`}>
-                    won after match {drop.after} of a session, {Math.round(drop.before * 100)}% before
-                  </ShortNote>
-                )}
+          rankPanel={
+            rankPoints.length > 1 &&
+            (mode === "all" || mode === "ranked") && (
+              <Panel title="Rank">
+                <RankHistory points={rankPoints} ranks={ranks.data} heroById={heroById} />
               </Panel>
-            </div>
+            )
+          }
+          note={
+            drop && (
+              <ShortNote mark={`${Math.round(drop.later * 100)}%`}>
+                won after match {drop.after} of a session, {Math.round(drop.before * 100)}% before
+              </ShortNote>
+            )
           }
         />
       )}

@@ -3,6 +3,7 @@ import type { ModeFilter } from "../lib/profileStats";
 import { MIN_SCORED } from "../lib/strengths";
 import type { ReadingsState } from "../lib/strengthsData";
 import { HeroStrengths } from "./HeroStrengths";
+import { PerformanceTrend } from "./PerformanceTrend";
 import { PhaseTable } from "./PhaseTable";
 import { RankGaps } from "./RankGaps";
 import { SoulsCurve } from "./SoulsCurve";
@@ -12,7 +13,7 @@ import { Empty, ErrorNote, Panel, Skeleton } from "./ui";
 
 export type StrengthsTab = "summary" | "compare" | "phases" | "trend";
 
-/** One question per tab: what now, how it changed, when in a match, and rank and sessions over time. */
+/** One question per tab: what now, how it changed, when in a match, and whether the player gets better. */
 const TABS: [StrengthsTab, string][] = [
   ["summary", "Summary"],
   ["compare", "Compare"],
@@ -62,11 +63,12 @@ type Props = {
   onTier: (tier: number | null) => void;
   rankReady: boolean;
   ranks: Rank[] | undefined;
-  /** What the Trend tab shows; it needs no scores. */
-  trend: React.ReactNode;
+  /** On the Trend tab: the rank's panel, and a line below the performance. Neither needs scores. */
+  rankPanel: React.ReactNode;
+  note: React.ReactNode;
 };
 
-export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier, next, nextTier, size, onSize, tier, onTier, rankReady, ranks, trend }: Props) {
+export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier, next, nextTier, size, onSize, tier, onTier, rankReady, ranks, rankPanel, note }: Props) {
   const rankName = rankNameOf(ranks, tier);
   const summary = tab === "summary";
   return (
@@ -86,7 +88,17 @@ export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier
           </div>
         )}
       </div>
-      {tab === "trend" ? trend : notReady(summary ? own : state, mode) ??
+      {tab === "trend" ? (
+        <div className="trend">
+          {rankPanel}
+          {notReady(own, mode) ?? (
+            <Panel title="Performance">
+              <PerformanceTrend state={own} rankName={rankNameOf(ranks, ownTier)} />
+              {note}
+            </Panel>
+          )}
+        </div>
+      ) : notReady(summary ? own : state, mode) ??
         (summary ? (
           <div className="summary">
             <StrengthsSummary readings={own.readings.slice(0, SUMMARY_MATCHES)} rankName={rankNameOf(ranks, ownTier)} />

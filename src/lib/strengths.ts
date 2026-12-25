@@ -354,6 +354,31 @@ export function trend(scatter: Scatter, now: Score | null, before: Score | null)
   return z >= 1.64 ? "up" : z <= -1.64 ? "down" : "same";
 }
 
+/** Matches behind each point of the performance line. */
+export const TREND_MATCHES = 20;
+
+/** `index` is the newest match of the point's stretch, counted in the list passed in. */
+export type PerformancePoint = { index: number; score: number; grade: Grade };
+
+/**
+ * How the overall score moved, oldest point first; `matches` come newest first. `change` compares the
+ * newer half with the older one: over so many matches it sees more than the two ends of the line.
+ */
+export function performanceTrend(matches: MatchReadings[]): { matches: number; points: PerformancePoint[]; change: Trend | null } {
+  const whole = matches.flatMap((m, index) => {
+    const percentile = overallPercentile(m);
+    return percentile == null ? [] : [{ index, percentile }];
+  });
+  if (whole.length < 2 * TREND_MATCHES) return { matches: whole.length, points: [], change: null };
+  const scored = (from: number, to: number) => scoreOf(OVERALL, whole.slice(from, to).map((m) => m.percentile));
+  const points = whole.flatMap(({ index }, i) => {
+    const score = i + TREND_MATCHES <= whole.length ? scored(i, i + TREND_MATCHES) : null;
+    return score ? [{ index, score: score.score, grade: gradeOf(score.score) }] : [];
+  });
+  const half = Math.floor(whole.length / 2);
+  return { matches: whole.length, points: points.reverse(), change: trend(OVERALL, scored(0, half), scored(half, whole.length)) };
+}
+
 /** The clearly best and the clearly weakest axis, if any stands out. */
 export function standouts(s: Strengths): { best: Axis | null; worst: Axis | null } {
   const known = AXES.flatMap((axis) => {

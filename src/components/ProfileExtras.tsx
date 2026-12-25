@@ -1,16 +1,8 @@
 import type { ReactNode } from "react";
 import type { Rank } from "../lib/api";
 import { badgeParts, rankLabel } from "../lib/assets";
-import { count, timeAgo } from "../lib/format";
-import {
-  ETERNUS_TIER,
-  MIN_SLOT_MATCHES,
-  SESSION_SLOTS,
-  type CurrentSession,
-  type RankProgress,
-  type SessionSlot,
-} from "../lib/profileStats";
-import { WinRate } from "./ui";
+import { count } from "../lib/format";
+import { ETERNUS_TIER, type RankProgress } from "../lib/profileStats";
 
 function nextBadge(badge: number): number {
   const parts = badgeParts(badge);
@@ -43,45 +35,6 @@ export function RankPoints({ progress, badge, ranks }: { progress: RankProgress;
 
 export function isEternus(badge: number | null | undefined): boolean {
   return (badgeParts(badge)?.tier ?? 0) >= ETERNUS_TIER;
-}
-
-const ORDINAL = ["1st", "2nd", "3rd", "4th", "5th"];
-
-/** Win rate by match number within a play session, and how the current session stands. */
-export function SessionPanel({ slots, current }: { slots: SessionSlot[]; current: CurrentSession | null }) {
-  const enough = slots.filter((s) => s.matches >= MIN_SLOT_MATCHES);
-  return (
-    <div className="stack tight">
-      {current && (
-        <div className="row nowrap" style={{ gap: 8 }}>
-          <span className="label">{current.active ? "This session" : "Last session"}</span>
-          <span className="small num">
-            <span className="good">{current.wins}W</span> <span className="bad">{current.losses}L</span>
-          </span>
-          <span className="small muted">started {timeAgo(current.startedAt)}</span>
-        </div>
-      )}
-      {enough.length >= 2 ? (
-        <div className="session-bars" role="list" aria-label="Win rate by match of the session" title="Win rate by match of a session. A session ends after a break of 90 minutes.">
-          {slots.map((s) => {
-            const rate = s.matches ? s.wins / s.matches : null;
-            const shown = s.matches >= MIN_SLOT_MATCHES && rate != null;
-            return (
-              <div key={s.slot} className="session-bar" role="listitem" title={`${s.wins} of ${s.matches} won`}>
-                <span className="small num">{shown ? <WinRate rate={rate} /> : <span className="muted">–</span>}</span>
-                <span className="session-bar-track">
-                  <span className={shown ? "" : "thin"} style={{ height: `${shown ? Math.max(4, rate * 100) : 4}%` }} />
-                </span>
-                <span className="small muted">{s.slot === SESSION_SLOTS ? `${ORDINAL[s.slot - 1]}+` : ORDINAL[s.slot - 1]}</span>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="small muted flat">Not enough matches yet.</p>
-      )}
-    </div>
-  );
 }
 
 /** A warning in one line, its number first. */

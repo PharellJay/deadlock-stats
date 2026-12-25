@@ -1,7 +1,7 @@
 // Run with: pnpm test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atAGlance, AXES, gapShare, gradeOf, matchGrade, matchReview, NUMBERS, normalShare, numberSummary, overallGrade, percentileIn, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
+import { atAGlance, AXES, gapShare, gradeOf, matchGrade, matchReview, NUMBERS, normalShare, numberSummary, overallGrade, percentileIn, performanceTrend, rankGaps, readMatch, scoreOf, standouts, strengths, strengthsByHero, trend } from "../src/lib/strengths.ts";
 
 const spread = (p1, p50, p99) => {
   const at = (p) => (p <= 50 ? p1 + ((p50 - p1) * (p - 1)) / 49 : p50 + ((p99 - p50) * (p - 50)) / 49);
@@ -111,6 +111,21 @@ test("the overall grade needs enough whole matches and looks at the newest", () 
   assert.equal(overallGrade(times(20, usual)).grade, "B");
   assert.ok(overallGrade(times(20, strong)).score > 90);
   assert.deepEqual(overallGrade([...times(50, usual), ...times(50, strong)]), overallGrade(times(50, usual)));
+});
+
+test("the performance line runs from old to new and skips matches without a whole reading", () => {
+  const usual = readMatch(typical, bench);
+  const strong = readMatch({ ...typical, kills: 9, deaths: 4, heroDamage: 34000, objectiveDamage: 11000, netWorth: 47000, lastHits: 140, laneSouls: 7200 }, bench);
+  const noLane = readMatch({ ...typical, laneSouls: null }, bench);
+  const times = (n, r) => Array.from({ length: n }, () => r);
+  assert.deepEqual(performanceTrend([...times(39, usual), ...times(9, noLane)]), { matches: 39, points: [], change: null });
+  const better = performanceTrend([noLane, ...times(20, strong), ...times(20, usual)]);
+  assert.equal(better.points.length, 21);
+  assert.deepEqual([better.points[0].index, better.points.at(-1).index], [21, 1]);
+  assert.ok(better.points[0].score < better.points.at(-1).score);
+  assert.equal(better.change, "up");
+  assert.equal(performanceTrend(times(40, usual)).change, "same");
+  assert.equal(performanceTrend([...times(20, usual), ...times(20, strong)]).change, "down");
 });
 
 test("a small change is luck, a large one is a trend", () => {

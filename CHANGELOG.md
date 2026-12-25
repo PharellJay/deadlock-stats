@@ -4,6 +4,7 @@
 
 - **Updates show right away:** the app looks for a new version as soon as it starts, no longer after ten seconds, and tries again when the network is not ready yet.
 - **Update automatically:** new in the setup and in Settings, off at first. A new version installs when the app starts, never while Deadlock runs.
+- **Trend answers one question:** are you getting better? Next to your rank, a line shows your grade over your last matches, up to 100, and says whether the change is clear or can be luck. The session bars are gone.
 - **Player tags:** the hero pictures in them are bigger.
 - **Match details:** the note for a missing match says how long it really takes, a few hours instead of a few minutes.
 
