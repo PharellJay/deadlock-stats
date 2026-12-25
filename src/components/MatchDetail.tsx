@@ -128,7 +128,7 @@ export function MatchDetail({
         <Skeleton rows={6} height={40} />
       ) : meta.error instanceof ApiCallError && meta.error.status === 404 ? (
         <p className="small muted" style={{ margin: 0 }}>
-          No details for this match. Right after the end it can take a few minutes; for some matches they never come.
+          No details for this match. It can take a few hours after the end; for some matches they never come.
         </p>
       ) : meta.error ? (
         <ErrorNote error={meta.error} prefix="Details not available. " />

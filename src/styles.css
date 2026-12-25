@@ -236,7 +236,7 @@ main > * + .note { margin-top: 16px; }
 .against-pick { display: flex; flex-direction: column; gap: 12px; padding: 12px 18px 16px; border-top: 1px solid var(--line); }
 
 /* The smallest window has one line for tags; the ones that do not fit are the weakest. */
-@media (max-height: 660px) { .subject .player-tags { max-height: 21px; overflow: hidden; } }
+@media (max-height: 660px) { .subject .player-tags { max-height: 23px; overflow: hidden; } }
 
 /* A long list with a narrow column beside it, at every window size. Each ends where its content does. */
 .list-side { display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: 16px; align-items: start; }
@@ -995,7 +995,8 @@ button.hero-line:focus-visible { outline: 2px solid var(--gold); outline-offset:
 .strength-detail { padding: 4px 0 12px; border-radius: var(--r-ctl); background: var(--panel-2); }
 .strength-detail p { margin: 8px 16px 0; max-width: 65ch; }
 .ledger-tags .player-tags, .player-main .player-tags { min-height: 0; }
-.player-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; min-height: 20px; }
+.player-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; min-height: 22px; }
+.player-tags .tag { height: 22px; }
 /* Good beside bad: the strengths summary and the match review. */
 .two-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 36px; }
 .two-sides h3 { margin: 0 0 10px; font-family: var(--font-display); font-size: 18px; font-weight: 700; }

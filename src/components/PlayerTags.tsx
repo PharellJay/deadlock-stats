@@ -14,7 +14,7 @@ export function PlayerTags({ tags, heroById, foe }: { tags: PlayerTag[]; heroByI
       {tags.map((t) => (
         <li key={t.id} className={`tag${tone[t.tone]}`} title={t.reason}>
           {t.label}
-          {t.heroIds?.map((id) => <HeroIcon key={id} hero={heroById.get(id)} size={14} />)}
+          {t.heroIds?.map((id) => <HeroIcon key={id} hero={heroById.get(id)} size={18} />)}
         </li>
       ))}
     </ul>
