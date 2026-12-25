@@ -1,13 +1,12 @@
 name: Release
 
 # Builds the installers: an NSIS setup for Windows, and .deb, .rpm and AppImage for Linux.
-# Push a tag such as v0.2.0, or start it by hand; the result is a draft release to check
-# and publish on GitHub. The release also carries signed update files and latest.json, which
-# the installed app reads once the release is published. Signing needs the repository secret
-# TAURI_SIGNING_PRIVATE_KEY (the private key from `pnpm tauri signer generate`, no password).
+# Started by hand; the result is a draft release to check and publish on GitHub. Publishing
+# creates the tag, so a tag must not start this again. The release also carries signed update
+# files and latest.json, which the installed app reads once the release is published. Signing
+# needs the repository secret TAURI_SIGNING_PRIVATE_KEY (the private key from
+# `pnpm tauri signer generate`, no password).
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:

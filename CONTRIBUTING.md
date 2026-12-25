@@ -102,8 +102,8 @@ Contacts:
 ## Releasing
 
 1. Set the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, and give it a section in [CHANGELOG.md](CHANGELOG.md).
-2. Push a `v*` tag. GitHub Actions builds the Windows setup, `.deb`, `.rpm` and AppImage, signs the update files and creates a draft release.
-3. Check the draft and publish it. Installed apps see the update only once it is published.
+2. Push to `main` and start the Release workflow: `gh workflow run release.yml --ref main`. GitHub Actions builds the Windows setup, `.deb`, `.rpm` and AppImage, signs the update files and creates a draft release.
+3. Check the draft and publish it, which creates the `v*` tag. Installed apps see the update only once it is published.
 
 Signing uses the repository secret `TAURI_SIGNING_PRIVATE_KEY`. Local builds do not need it.
 
