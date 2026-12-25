@@ -163,3 +163,5 @@ Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING
 ## License
 
 [GPL-3.0](LICENSE)
+
+The pictures of heroes, items, ranks and the map in [`demo/public/img`](demo/public/img) and in the screenshots belong to Valve. The license does not cover them.
