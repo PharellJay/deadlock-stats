@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
 import { ApiCallError, apiGet, deathMatchSchema, heroMetricsSchema, performancePointSchema, query, statMatchSchema, type StatMatch } from "./api";
+import { MIN_MATCH_S } from "./matchLength";
 import type { ModeFilter } from "./profileStats";
 import { MIN_CURVE_SAMPLES, rankCurve } from "./souls";
 import { LANE_END_S, readMatch, type Benchmark, type MatchReadings, type Snapshot, type StrengthMatch } from "./strengths";
@@ -67,7 +68,7 @@ function toStrengthMatch(m: StatMatch, accountId: number): StrengthMatch | null 
   };
 }
 
-/** The player's newest 6v6 matches with the numbers the strengths chart reads, newest first. */
+/** The player's newest full 6v6 matches with the numbers the strengths chart reads, newest first. */
 export function useStatMatches(accountId: number, mode: ModeFilter) {
   return useQuery({
     queryKey: ["stat-matches", accountId, mode.params.match_mode ?? ""],
@@ -82,6 +83,7 @@ export function useStatMatches(accountId: number, mode: ModeFilter) {
         extra_player_columns: COLUMNS,
         game_mode: "normal",
         match_mode: mode.params.match_mode,
+        min_duration_s: MIN_MATCH_S,
         order_by: "match_id",
         order_direction: "desc",
         limit: MATCHES,
@@ -101,7 +103,7 @@ export function useStatMatches(accountId: number, mode: ModeFilter) {
 /** How many matches the deaths page looks at. */
 export const DEATH_MATCHES = 20;
 
-/** The player's newest 6v6 matches with where everyone died, newest first. */
+/** The player's newest full 6v6 matches with where everyone died, newest first. */
 export function useDeathMatches(accountId: number, mode: ModeFilter) {
   return useQuery({
     queryKey: ["death-matches", accountId, mode.params.match_mode ?? ""],
@@ -117,6 +119,7 @@ export function useDeathMatches(accountId: number, mode: ModeFilter) {
             extra_player_columns: "hero_id,team,player_slot,assigned_lane",
             game_mode: "normal",
             match_mode: mode.params.match_mode,
+            min_duration_s: MIN_MATCH_S,
             order_by: "match_id",
             order_direction: "desc",
             limit: DEATH_MATCHES,

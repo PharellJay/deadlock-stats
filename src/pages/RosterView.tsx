@@ -4,10 +4,12 @@ import { FEW_GAMES, HeroIcon, HeroPortrait, Icon, RankBadge, SteamButton, WinRat
 import { call, type GameState, type LiveRoster, type PlayerHeroStats, type RosterPlayer } from "../lib/api";
 import { rankLabel, useHeroById, useRanks } from "../lib/assets";
 import { errorText, kda, wilsonLower } from "../lib/format";
-import { useHistoryWith, useRosterStats, useRosterTags } from "../lib/live";
+import { expectedPlayers, useHistoryWith, useParties, useRosterMatches, useRosterStats, useRosterTags } from "../lib/live";
+import { partiesTogether, partyLabel, partyTag, type Party } from "../lib/parties";
 import type { PlayerTag } from "../lib/playerTags";
+import { modeOfName } from "../lib/profileStats";
 import { averageBadge } from "../lib/rankHistory";
-import { rosterTeams } from "../lib/roster";
+import { openSeats, rosterPending, rosterTeams } from "../lib/roster";
 
 type Props = {
   game: GameState;
@@ -30,7 +32,14 @@ type PlayerView = RosterPlayer & {
   /** Their hero is known, their stats are loaded, and there is no match on it. */
   newOnHero: boolean;
   tags: PlayerTag[];
+  party: Party | undefined;
 };
+
+/** For seats and names that are still on their way. */
+const LOADING = "Loading \u2026";
+
+/** Players per team, or 0 where it can be any number (private lobbies, bots). */
+const teamSize = (game: GameState) => (modeOfName(game.matchMode) === "other" ? 0 : expectedPlayers(game) / 2);
 
 export function RosterStatus({ live, expected }: { live: LiveRoster | null; expected: number }) {
   const count = live?.roster?.players.length ?? 0;
@@ -69,7 +78,9 @@ function useRosterViews(game: GameState, live: LiveRoster | null) {
   const { players, myTeam, order } = useMemo(() => rosterTeams(live, own), [live, own]);
   const { ranks: playerRanks, heroStats, names } = useRosterStats(players.map((p) => p.accountId));
   const settled = !!live?.roster?.complete || (!!live && !live.loading && live.nextRetryS == null);
-  const tags = useRosterTags(players.map((p) => p.accountId), settled);
+  const recent = useRosterMatches(players.map((p) => p.accountId), settled);
+  const tags = useRosterTags(recent.data);
+  const parties = useParties(players, recent.data);
   const history = useHistoryWith(own);
 
   const views: PlayerView[] = useMemo(() => {
@@ -83,7 +94,10 @@ function useRosterViews(game: GameState, live: LiveRoster | null) {
       if (list) list.push(s);
       else statsOf.set(s.account_id, [s]);
     }
-    return players.map((p) => {
+    const labelOf = (p: RosterPlayer) => p.name ?? steamName.get(p.accountId) ?? (names.isPending ? LOADING : `Account ${p.accountId}`);
+    const seat = new Map(players.map((p) => [p.accountId, { label: labelOf(p), heroId: p.heroId }]));
+    return partiesTogether(players, parties).map((p) => {
+      const party = parties.find((x) => x.members.includes(p.accountId));
       const all = statsOf.get(p.accountId) ?? [];
       const total = all.reduce((acc, s) => ({ matches: acc.matches + s.matches_played, wins: acc.wins + s.wins }), { matches: 0, wins: 0 });
       const mate = p.accountId !== own ? mates.get(p.accountId) : undefined;
@@ -91,7 +105,7 @@ function useRosterViews(game: GameState, live: LiveRoster | null) {
       const onHero = all.find((s) => s.hero_id === p.heroId);
       return {
         ...p,
-        label: p.name ?? steamName.get(p.accountId) ?? (names.isPending ? "\u2026" : `Account ${p.accountId}`),
+        label: labelOf(p),
         badge: badgeOf.get(p.accountId) ?? null,
         onHero,
         newOnHero: p.heroId > 0 && heroStats.data != null && !onHero,
@@ -99,11 +113,12 @@ function useRosterViews(game: GameState, live: LiveRoster | null) {
         main: all.slice().sort((a, b) => b.matches_played - a.matches_played)[0],
         withMe: mate ? { matches: mate.matches_played, wins: mate.wins } : null,
         againstMe: enemy ? { matches: enemy.matches_played, wins: enemy.wins } : null,
-        tags: tags.get(p.accountId) ?? [],
+        tags: [...(party ? [partyTag(party, p.accountId, (id) => seat.get(id))] : []), ...(tags.get(p.accountId) ?? [])],
+        party,
       };
     });
-  }, [players, playerRanks.data, heroStats.data, names.data, names.isPending, history.mates.data, history.enemies.data, own, tags]);
-  return { own, myTeam, order, views };
+  }, [players, playerRanks.data, heroStats.data, names.data, names.isPending, history.mates.data, history.enemies.data, own, tags, parties]);
+  return { own, myTeam, order, views, parties };
 }
 
 /**
@@ -128,6 +143,8 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
     [views, myTeam],
   );
   if (enemies.length === 0) return null;
+  const seats = openSeats(live, myTeam === 0 ? 1 : 0, teamSize(game));
+  const seatText = rosterPending(live) ? LOADING : "No data";
   return (
     <section className="card">
       <div className="card-head">
@@ -174,17 +191,42 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
             </li>
           );
         })}
+        {Array.from({ length: seats }, (_, i) => (
+          <li key={`seat-${i}`} className="ledger-cell">
+            <div className="ledger-open">
+              <HeroPortrait hero={undefined} height={64} />
+              <span className="ledger-hero muted">{seatText}</span>
+            </div>
+          </li>
+        ))}
       </ol>
     </section>
   );
 }
 
 export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }: Props) {
-  const { own, myTeam, order, views } = useRosterViews(game, live);
+  const { own, myTeam, order, views, parties } = useRosterViews(game, live);
   const rankAssets = useRanks();
   const heroById = useHeroById();
 
   if (views.length === 0) return null;
+  const seatText = rosterPending(live) ? LOADING : "No data";
+
+  /** A seat whose player is not known yet, as tall as a player. */
+  const openSeat = (key: string) =>
+    compact ? (
+      <div key={key} className="player-compact open">
+        <HeroIcon hero={undefined} size={22} />
+        <span className="name muted">{seatText}</span>
+      </div>
+    ) : (
+      <div key={key} className="player-row open">
+        <HeroPortrait hero={undefined} height={56} />
+        <div className="player-main">
+          <span className="name muted">{seatText}</span>
+        </div>
+      </div>
+    );
 
   const teamAverage = (team: PlayerView[]) => {
     // Every game counts once, so two lost games of a newcomer do not drag the whole team down.
@@ -254,6 +296,12 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
 
   /** One line per player for the overlay; what does not fit is in the tooltip. */
   const anyRank = views.some((p) => p.badge);
+  /** A bracket joins the rows of a party: there is no room for its tag. */
+  const partyEdge = (p: PlayerView) => {
+    const members = p.party?.members;
+    if (!members) return "";
+    return ` party${members[0] === p.accountId ? " first" : ""}${members[members.length - 1] === p.accountId ? " last" : ""}`;
+  };
   const compactRow = (p: PlayerView) => {
     const hero = heroById.get(p.heroId);
     const games = p.onHero?.matches_played ?? 0;
@@ -266,7 +314,7 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
     ];
     const streak = p.tags.find((t) => t.id === "win-streak" || t.id === "losing-streak");
     return (
-      <div key={p.accountId} className={`player-compact${p.accountId === own ? " me" : ""}`} title={facts.filter(Boolean).join("\n")}>
+      <div key={p.accountId} className={`player-compact${p.accountId === own ? " me" : ""}${partyEdge(p)}`} title={facts.filter(Boolean).join("\n")}>
         <HeroIcon hero={hero} size={22} />
         {anyRank && (
           <span className="compact-rank">
@@ -295,10 +343,12 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
       {teams.map((team) => {
         const members = views.filter((p) => p.team === team);
         const avg = teamAverage(members);
+        const partyNames = parties.filter((x) => members.some((p) => p.accountId === x.members[0])).map((x) => partyLabel(x.members.length));
         const title = myTeam == null ? `Team ${team + 1}` : team === myTeam ? "Your team" : "Enemy team";
         const head = (
           <>
             <h2>{title}</h2>
+            {compact && partyNames.length > 0 && <span className="compact-parties">{partyNames.join(" \u00b7 ")}</span>}
             <span className="team-avg">
               {avg.avgBadge != null && (
                 <>
@@ -317,6 +367,7 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
           <div key={team} className={`${compact ? "" : "card "}team team-t${team}`}>
             <div className="team-head">{head}</div>
             {members.map(compact ? compactRow : fullRow)}
+            {Array.from({ length: openSeats(live, team, teamSize(game)) }, (_, i) => openSeat(`seat-${i}`))}
           </div>
         );
       })}

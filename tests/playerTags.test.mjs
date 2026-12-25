@@ -28,7 +28,7 @@ test("one hero most of the time is a one-trick, many heroes are flexible", () =>
   const wl = "WL".repeat(15);
   const [one] = habitTags(list(wl, (i) => (i % 10 < 7 ? 25 : i)), 1, NOW);
   assert.equal(one.id, "one-trick");
-  assert.equal(one.heroId, 25);
+  assert.deepEqual(one.heroIds, [25]);
   assert.deepEqual(ids(habitTags(list(wl, (i) => i % 12), 1, NOW)), ["flexible"]);
   assert.deepEqual(ids(habitTags(list("WLWLWL", () => 25), 1, NOW)), []);
 });

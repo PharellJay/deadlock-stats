@@ -77,9 +77,8 @@ test("fewer deaths are better, and more", () => {
   assert.ok(safe.laneDeaths.percentile > 75);
 });
 
-test("matches without a benchmark, too short ones and missing parts stay out", () => {
+test("matches without a benchmark and missing parts stay out", () => {
   assert.equal(readMatch({ ...typical, heroId: 99 }, bench), null);
-  assert.equal(readMatch({ ...typical, durationS: 600 }, bench), null);
   const noShots = readMatch({ ...typical, shotsHit: 0, shotsMissed: 0, laneSouls: null }, bench);
   assert.equal(noShots.accuracy, null);
   const s = strengths(Array.from({ length: 20 }, () => noShots));

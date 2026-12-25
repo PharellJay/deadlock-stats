@@ -9,6 +9,7 @@ import { defaultFilters } from "../lib/filters";
 import { useMatchTeams } from "../lib/enemies";
 import { expectedPlayers, isMatchPhase, settingsViewKey, useGameState, useLiveRoster, useSettingsView, useTauriEvent } from "../lib/live";
 import { WINDOWS } from "../lib/platform";
+import { rosterPending } from "../lib/roster";
 import { RosterStatus, RosterView } from "./RosterView";
 
 /** Wide enough for both teams side by side, so the overlay stays low (same number in `overlay.rs`). */
@@ -96,7 +97,8 @@ export function OverlayPage() {
       {!folded && <div className="overlay-body">
         {inMatch ? (
           <>
-            <RosterStatus live={live} expected={expected} />
+            {/* Once the first players are there, the open seats say what is missing. */}
+            {!(live?.roster?.players.length && rosterPending(live)) && <RosterStatus live={live} expected={expected} />}
             <RosterView game={game} live={live} compact />
             {myHero && <CompactBuild heroId={myHero.id} enemyIds={enemies} filters={defaultFilters} />}
           </>

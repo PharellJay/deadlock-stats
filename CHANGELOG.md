@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **New layout:** six entries on the left instead of folded sub-pages. Everything else is a tab on its page.
+- **Heroes:** the tier list, the matchup finder and the build pages are one place now. Pick enemies to see who does best against them, click a hero for its build, skills, items, player builds, matchups and your own matches.
+- **Profile:** name, tags, grade and rank stay on top while you switch tabs. The overview fits on one screen, teammates have their own tab, and rank history and sessions are under Performance › Trend.
+- **All your matches:** the match list opens up to your whole history, 50 at a time.
+- **Search on every page:** heroes, items and players in one field, `Ctrl+K`.
+- **Player search finds more:** players were missing even when you typed their exact name. The exact name now comes first.
+- **Duo, Trio and more:** Live and the overlay show who plays together: three or more matches on the same team in the last two days.
+- **Players still loading** keep their place in the overlay and on Live as "Loading …", so a team no longer looks one player short.
+- **Matches that ended too soon** no longer count: under 15 minutes, or under 5 in Street Brawl, someone almost always left or never connected. They stay in the list, marked "Early", and are out of win rates, KDA, form, streaks, deaths, heroes and teammates.
+- **Grade:** no more `\u2026` while it loads.
+
 ## 0.3.1 (2026-12-24)
 
 - **GitHub button:** opens the organization page with all our projects.

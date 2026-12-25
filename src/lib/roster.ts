@@ -1,5 +1,18 @@
 import type { LiveRoster } from "./api";
 
+/** More players can still come: nobody has given up on the list yet. */
+export function rosterPending(live: LiveRoster | null): boolean {
+  if (live?.roster?.complete) return false;
+  return !live || live.loading || live.nextRetryS != null || live.attempts === 0;
+}
+
+/** Seats of a team without a player yet, so a team that is still loading does not look smaller than it is. */
+export function openSeats(live: LiveRoster | null, team: number, teamSize: number): number {
+  const players = live?.roster?.players ?? [];
+  if (players.length === 0 || live?.roster?.complete) return 0;
+  return Math.max(0, teamSize - players.filter((p) => p.team === team).length);
+}
+
 /** Players split into teams, the local player's team first. */
 export function rosterTeams(live: LiveRoster | null, ownAccountId: number | null) {
   const players = live?.roster?.players ?? [];

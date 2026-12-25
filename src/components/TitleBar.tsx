@@ -1,9 +1,9 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "./ui";
 
-/** Replaces the native Windows title bar: a drag strip with minimize, maximize and close. */
-export function TitleBar() {
+/** Replaces the native Windows title bar: a drag strip with minimize, maximize and close. The main window puts its search field in it. */
+export function TitleBar({ children }: { children?: ReactNode }) {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -24,6 +24,7 @@ export function TitleBar() {
   const win = getCurrentWindow();
   return (
     <div className="titlebar" data-tauri-drag-region>
+      {children}
       <div className="window-controls">
         <button type="button" aria-label="Minimize" title="Minimize" onClick={() => win.minimize()}>
           <Icon name="minimize" size={15} />

@@ -29,11 +29,12 @@ A free, open source companion app for Windows and Linux.
 - **Straight into the game:** copy the build and paste it in the shop, or let the optional build loader load it for you.
 - **Overlay:** both teams, your build, and how many souls you are ahead of or behind your rank, on top of the game. It opens when a match starts and hides when you leave Deadlock.
 - **Performance:** a grade from S+ to D, what you are good at and what to work on, against players of your rank, on each hero and in each phase of a match.
-- **Player tags:** see at a glance who is on a losing streak, dies early or plays one hero only, in your match and on every profile.
+- **Player tags:** see at a glance who is on a losing streak, dies early, plays one hero only or queued as a duo or trio, in your match and on every profile.
 - **Profiles:** rank progress, form, match history with a map replay of each regular match, heroes, teammates, a map of where you die, and the numbers that separate you from the next rank.
-- **Builds:** explore any hero against any team, or browse the published builds that win most, also from high ranks only.
+- **Heroes:** a tier list, the best picks against the enemies you choose, and a page for every hero with its build, skills, items and matchups, plus the published builds that win most.
 - **Recordings (optional):** record your matches, jump to every kill, death and objective, and save clips. Videos from other programs work too.
-- **Meta:** tier lists for heroes and items, plus a matchup finder that ranks every hero against the enemy team you pick.
+- **Items:** a tier list that compares each item with others of the same price.
+- **Search:** find any hero, item or player from every page with `Ctrl+K`.
 
 Most pages filter by rank and time range, and show how many matches a number rests on.
 

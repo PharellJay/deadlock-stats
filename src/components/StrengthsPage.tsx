@@ -10,13 +10,14 @@ import { RankSelect, StrengthsPanel, SUMMARY_MATCHES, WindowTabs, type WindowSiz
 import { StrengthsSummary } from "./StrengthsSummary";
 import { Empty, ErrorNote, Panel, Skeleton } from "./ui";
 
-export type StrengthsTab = "summary" | "compare" | "phases";
+export type StrengthsTab = "summary" | "compare" | "phases" | "trend";
 
-/** One question per tab: what now, how it changed, when in a match. */
+/** One question per tab: what now, how it changed, when in a match, and rank and sessions over time. */
 const TABS: [StrengthsTab, string][] = [
   ["summary", "Summary"],
   ["compare", "Compare"],
   ["phases", "Phases"],
+  ["trend", "Trend"],
 ];
 
 export const rankNameOf = (ranks: Rank[] | undefined, tier: number | null) =>
@@ -61,9 +62,11 @@ type Props = {
   onTier: (tier: number | null) => void;
   rankReady: boolean;
   ranks: Rank[] | undefined;
+  /** What the Trend tab shows; it needs no scores. */
+  trend: React.ReactNode;
 };
 
-export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier, next, nextTier, size, onSize, tier, onTier, rankReady, ranks }: Props) {
+export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier, next, nextTier, size, onSize, tier, onTier, rankReady, ranks, trend }: Props) {
   const rankName = rankNameOf(ranks, tier);
   const summary = tab === "summary";
   return (
@@ -76,14 +79,14 @@ export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier
             </button>
           ))}
         </div>
-        {!summary && (
+        {!summary && tab !== "trend" && (
           <div className="strengths-controls">
             <RankSelect tier={tier} onTier={onTier} ranks={ranks} />
             <WindowTabs size={size} onSize={onSize} />
           </div>
         )}
       </div>
-      {notReady(summary ? own : state, mode) ??
+      {tab === "trend" ? trend : notReady(summary ? own : state, mode) ??
         (summary ? (
           <div className="summary">
             <StrengthsSummary readings={own.readings.slice(0, SUMMARY_MATCHES)} rankName={rankNameOf(ranks, ownTier)} />

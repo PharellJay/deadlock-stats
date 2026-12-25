@@ -41,7 +41,7 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-/** The build card on Live and Builds: the build first, everything around it one tab away. */
+/** The build card on Live: the build first, everything around it one tab away. */
 export function BuildCard({ aside, ...props }: Props & { aside: ReactNode }) {
   const { heroId, enemyIds, filters, heroById } = props;
   const [picked, setPicked] = useState<TabId>("build");
@@ -102,7 +102,7 @@ function MatchupStrip({ heroId, enemyIds, allyIds, filters, heroById }: Props) {
 }
 
 /** Every item that does well in a phase, compared with items of the same price. */
-function PhaseItems({ heroId, filters }: Props) {
+export function PhaseItems({ heroId, filters }: Pick<Props, "heroId" | "filters">) {
   const build = usePhaseBuild(heroId, filters);
   const { targets } = useImbueTargets(heroId, filters);
   if (build.isPending)
@@ -141,7 +141,7 @@ function PhaseItems({ heroId, filters }: Props) {
 }
 
 /** Items that win more than usual against this enemy team, together and enemy by enemy. */
-function CounterItems({ heroId, enemyIds, filters, heroById }: Props) {
+export function CounterItems({ heroId, enemyIds, filters, heroById }: Omit<Props, "allyIds">) {
   const counter = useCounterItems(heroId, enemyIds, filters);
   if (counter.isPending) return <Skeleton rows={3} height={44} />;
   if (counter.error) return <ErrorNote error={counter.error} prefix="Counters could not be loaded. " />;

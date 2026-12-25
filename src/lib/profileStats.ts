@@ -3,7 +3,7 @@
 // Pure functions, so they are tested (tests/profileStats.test.mjs).
 
 export type ModeId = "all" | "ranked" | "normal" | "brawl";
-/** A match's mode: private lobbies, bot matches and the like are "other" and only count in Overall. */
+/** A match's mode: private lobbies, bot matches and the like are "other" and only count in All modes. */
 export type MatchModeKind = Exclude<ModeId, "all"> | "other";
 
 export type ModeFilter = {
@@ -14,7 +14,7 @@ export type ModeFilter = {
 };
 
 export const MODES: ModeFilter[] = [
-  { id: "all", label: "Overall", params: { game_mode: "normal,street_brawl" } },
+  { id: "all", label: "All modes", params: { game_mode: "normal,street_brawl" } },
   { id: "ranked", label: "Ranked", params: { game_mode: "normal", match_mode: "ranked" } },
   { id: "normal", label: "Normal", params: { game_mode: "normal", match_mode: "unranked" } },
   { id: "brawl", label: "Street Brawl", params: { game_mode: "street_brawl" } },
@@ -191,44 +191,13 @@ export function sessionDrop(slots: SessionSlot[]): { after: number; before: numb
   return best && { after: best.after, before: best.before, later: best.later };
 }
 
-// ---------------------------------------------------------------- notes
+// ---------------------------------------------------------------- form
 
-export type HeroRecord = { heroId: number; matches: number; wins: number };
-
-export type Insight =
-  | { kind: "streak"; n: number }
-  | { kind: "comfort"; heroId: number; rate: number; matches: number; overall: number }
-  | { kind: "trap"; heroId: number; rate: number; matches: number; overall: number }
-  | { kind: "session"; after: number; before: number; later: number };
-
-/** Heroes need this many matches before a note calls them a comfort pick or a trap. */
-export const MIN_HERO_MATCHES = 15;
-
-/**
- * Up to four notes worth a glance, strongest first: three or more losses in a row, the hero that wins most and the often played hero that loses most
- * (against the player's own win rate), and a drop over a session.
- */
-export function insights(matches: PlayedMatch[], heroes: HeroRecord[], slots: SessionSlot[]): Insight[] {
-  const out: Insight[] = [];
-  // The tags show wins in a row already; a losing run gets a note with advice.
+/** Losses in a row up to the newest match. The tags show wins in a row. */
+export function losingRun(matches: PlayedMatch[]): number {
   const decided = matches.filter((m) => m.won != null);
   const lastWin = decided.findIndex((m) => m.won);
-  const losses = lastWin < 0 ? decided.length : lastWin;
-  if (losses >= 3) out.push({ kind: "streak", n: losses });
-  const totalMatches = heroes.reduce((a, h) => a + h.matches, 0);
-  const overall = totalMatches ? heroes.reduce((a, h) => a + h.wins, 0) / totalMatches : null;
-  if (overall != null) {
-    const played = heroes.filter((h) => h.matches >= MIN_HERO_MATCHES).map((h) => ({ ...h, rate: h.wins / h.matches }));
-    const comfort = played.filter((h) => h.rate >= overall + 0.04).sort((a, b) => b.rate - a.rate)[0];
-    if (comfort) out.push({ kind: "comfort", heroId: comfort.heroId, rate: comfort.rate, matches: comfort.matches, overall });
-    const trap = played
-      .filter((h) => h.rate <= overall - 0.05 && h.heroId !== comfort?.heroId)
-      .sort((a, b) => b.matches - a.matches)[0];
-    if (trap) out.push({ kind: "trap", heroId: trap.heroId, rate: trap.rate, matches: trap.matches, overall });
-  }
-  const drop = sessionDrop(slots);
-  if (drop) out.push({ kind: "session", ...drop });
-  return out.slice(0, 4);
+  return lastWin < 0 ? decided.length : lastWin;
 }
 
 export type FormMatch = { won: boolean | null; kills: number | null; deaths: number | null; assists: number | null; netWorth: number | null; durationS: number | null };

@@ -23,7 +23,7 @@ export function PlayerGrade({ state, rankName, onDetails }: { state: ReadingsSta
     : `Needs ${MIN_SCORED} matches`;
   return (
     <button className="player-grade" type="button" disabled={!overall} title={title} aria-label={overall ? `Grade ${overall.grade}. ${title}` : "Grade loading"} onClick={onDetails}>
-      {overall ? <GradeText grade={overall.grade} /> : <span className="grade">\u2026</span>}
+      {overall ? <GradeText grade={overall.grade} /> : <span className="grade">…</span>}
       <span className="small muted">vs {rankName}</span>
     </button>
   );

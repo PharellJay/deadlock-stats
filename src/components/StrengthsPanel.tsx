@@ -17,7 +17,7 @@ import {
   type Strengths,
 } from "../lib/strengths";
 import type { ReadingsState } from "../lib/strengthsData";
-import { Panel } from "./ui";
+import { Panel, Skeleton } from "./ui";
 
 export const WINDOWS = [10, 20, 50] as const;
 export type WindowSize = (typeof WINDOWS)[number];
@@ -114,40 +114,34 @@ export function Radar({ now, before, results, active, onPick }: { now: Strengths
   );
 }
 
-/** The chart alone for the profile overview, with the way to everything behind it. */
-export function StrengthsCard({ state, onDetails }: { state: ReadingsState; onDetails: () => void }) {
-  const recent = useMemo(() => state.readings.slice(0, SUMMARY_MATCHES), [state.readings]);
-  const now = useMemo(() => strengths(recent), [recent]);
-  const { good, weak } = useMemo(() => atAGlance(recent), [recent]);
-  // Too few matches or no answer: the page itself says why, the overview just leaves the card out.
-  if (!state.pending && (state.error || state.readings.length < MIN_SCORED)) return null;
+/** The answer for the overview: two numbers that are good, two that are weak, as scores against the own rank. */
+export function GlanceCard({ state, rankName }: { state: ReadingsState; rankName: string }) {
+  const { good, weak } = useMemo(() => atAGlance(state.readings.slice(0, SUMMARY_MATCHES)), [state.readings]);
+  if (state.pending)
+    return (
+      <Panel title="Good at">
+        <Skeleton rows={5} height={20} />
+      </Panel>
+    );
+  // Too few matches or no answer: the Performance tab says why, the overview just leaves the card out.
+  if (state.error || state.readings.length < MIN_SCORED || good.length + weak.length === 0) return null;
+  const list = (title: string, numbers: typeof good) =>
+    numbers.length > 0 && (
+      <div className="glance">
+        <h2>{title}</h2>
+        {numbers.map((n) => (
+          <div key={n.id} className="glance-line" title={`Better than ${n.score} of 100 players in ${rankName}`}>
+            <span>{NUMBERS[n.id].label}</span>
+            <strong className={`num ${title === "Good at" ? "good" : "bad"}`}>{n.score}</strong>
+          </div>
+        ))}
+      </div>
+    );
   return (
-    <Panel
-      title="Performance"
-      aside={
-        <button className="btn ghost tiny" type="button" onClick={onDetails}>
-          Details
-        </button>
-      }
-    >
-      <div className="strengths-small">{!state.pending && <Radar now={now} before={null} />}</div>
-      {(good.length > 0 || weak.length > 0) && (
-        <dl className="strengths-short">
-          {good.length > 0 && (
-            <>
-              <dt className="good">Good at</dt>
-              <dd>{good.map((n) => NUMBERS[n.id].label).join(", ")}</dd>
-            </>
-          )}
-          {weak.length > 0 && (
-            <>
-              <dt className="bad">Work on</dt>
-              <dd>{weak.map((n) => NUMBERS[n.id].label).join(", ")}</dd>
-            </>
-          )}
-        </dl>
-      )}
-    </Panel>
+    <section className="card glance-card">
+      {list("Good at", good)}
+      {list("Work on", weak)}
+    </section>
   );
 }
 

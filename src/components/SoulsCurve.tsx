@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import type { ModeFilter } from "../lib/profileStats";
 import { ownCurve, signedSouls, shortSouls, soulsAt } from "../lib/souls";
-import { MIN_MATCH_S } from "../lib/strengths";
 import { useSoulsCurve, useStatMatches } from "../lib/strengthsData";
 import { Empty, ErrorNote, Panel, Skeleton } from "./ui";
 
@@ -27,7 +26,7 @@ export function SoulsCurve({
 }) {
   const matches = useStatMatches(accountId, mode);
   const curve = useSoulsCurve(tier, ready);
-  const own = useMemo(() => ownCurve((matches.data ?? []).filter((m) => m.durationS >= MIN_MATCH_S).slice(0, size)), [matches.data, size]);
+  const own = useMemo(() => ownCurve((matches.data ?? []).slice(0, size)), [matches.data, size]);
   const points = own.flatMap((p) => {
     const usual = soulsAt(curve.data, p.timeS);
     return usual == null ? [] : [{ ...p, usual }];

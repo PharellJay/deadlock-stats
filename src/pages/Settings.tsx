@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { call, type LaunchStatus, type SettingsView } from "../lib/api";
-import { ErrorNote, Note, PageHeader, Panel } from "../components/ui";
+import { PageTabs } from "../components/SubjectHead";
+import { ErrorNote, Note, Panel } from "../components/ui";
 import { AddonsWarning } from "../components/AddonsWarning";
 import { RecordingSettingsPanels } from "../components/RecordingSettings";
 import { HotkeyRow, useRun, type PanelProps } from "../components/settingsParts";
@@ -435,24 +436,28 @@ export function useSettingsPanel() {
   return { view: settings.data ?? null, setView, error: error ?? (settings.error ? errorText(settings.error) : null), setError };
 }
 
-/** The settings pages in the sidebar. */
-export type SettingsSection = "general" | "game" | "recording";
-const TITLES: Record<SettingsSection, string> = { general: "Settings", game: "Game", recording: "Recording" };
+const TABS = [
+  { id: "general", label: "General" },
+  { id: "game", label: "Game" },
+  { id: "recording", label: "Recording" },
+] as const;
+export type SettingsSection = (typeof TABS)[number]["id"];
 
-export function SettingsPage({ section }: { section: SettingsSection }) {
+export function SettingsPage({ section, onSection }: { section: SettingsSection; onSection: (section: SettingsSection) => void }) {
   const { view, setView, error, setError } = useSettingsPanel();
   const props = { view, onView: setView, onError: setError };
 
   return (
     <>
-      <PageHeader
-        title={TITLES[section]}
-        actions={
-          section === "general" && (
-            <button className="btn ghost" type="button" onClick={() => window.dispatchEvent(new Event("deadlock-stats:setup"))}>
-              Run setup again
-            </button>
-          )
+      <PageTabs
+        tabs={TABS}
+        value={section}
+        onChange={onSection}
+        label="Settings"
+        aside={
+          <button className="btn ghost tiny" type="button" onClick={() => window.dispatchEvent(new Event("deadlock-stats:setup"))}>
+            Run setup again
+          </button>
         }
       />
       {error && <ErrorNote error={error} />}

@@ -31,7 +31,8 @@ export type TagId =
   | "split-pusher"
   | "glass-cannon"
   | "ignores-objectives"
-  | "low-income";
+  | "low-income"
+  | "party";
 
 export type PlayerTag = {
   id: TagId;
@@ -41,8 +42,8 @@ export type PlayerTag = {
   reason: string;
   /** For the overlay: "4W", "3L". */
   short?: string;
-  /** Hero the tag is about, if any. */
-  heroId?: number;
+  /** Heroes the tag is about, shown as pictures. */
+  heroIds?: number[];
 };
 
 /** Newest first. */
@@ -126,7 +127,7 @@ export function habitTags(matches: TagMatch[], sessionLength: number, now: numbe
   if (top && window.length >= MIN_HERO_WINDOW) {
     const [heroId, games] = top;
     if (games / window.length >= 0.6) {
-      out.push({ id: "one-trick", label: "One-trick", tone: "style", heroId, reason: `Played the same hero in ${games} of the last ${window.length} matches.` });
+      out.push({ id: "one-trick", label: "One-trick", tone: "style", heroIds: [heroId], reason: `Played the same hero in ${games} of the last ${window.length} matches.` });
     } else if (heroes.size >= 10 && games / window.length <= 0.25) {
       out.push({ id: "flexible", label: "Flexible", tone: "good", reason: `Played ${heroes.size} heroes in the last ${window.length} matches.` });
     }

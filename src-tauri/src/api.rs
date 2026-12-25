@@ -307,7 +307,8 @@ pub fn ttl_for(path: &str) -> Duration {
         60 * MIN
     } else if path.starts_with("/v1/matches/active") {
         20
-    } else if path.starts_with("/v1/info/") {
+    } else if path.starts_with("/v1/info/") || path.contains("/steam-search") {
+        // A player search answers with about 1 MB, so it does not stay in memory for long.
         MIN
     } else if path.contains("/match-history") || path.contains("/rank") {
         5 * MIN

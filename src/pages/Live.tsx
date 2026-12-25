@@ -135,7 +135,7 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds, onSettings }: Prop
                 title="Change enemies, rank or period"
                 onClick={() => onOpenBuilds({ heroId: hero.id, enemyIds: enemies, allyIds: allies })}
               >
-                Open in Builds
+                Hero page
               </button>
             }
           />

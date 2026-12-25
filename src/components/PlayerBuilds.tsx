@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
-import { filterHeroes, HeroGrid, HeroSearch } from "../components/HeroSearch";
-import { AbilityOrderGrid } from "../components/RecommendedBuild";
-import { AbilityIcon, CopyIdButton, Empty, ErrorNote, HeroIcon, Icon, ItemIcon, PageHeader, Panel, Skeleton, WinRate } from "../components/ui";
+import { AbilityOrderGrid } from "./RecommendedBuild";
+import { AbilityIcon, CopyIdButton, Empty, ErrorNote, Icon, ItemIcon, Panel, Skeleton, WinRate } from "./ui";
 import type { Hero, Item } from "../lib/api";
 import { heroAbilities } from "../lib/abilityOrder";
-import { indexById, useHeroById, useHeroes, useItems } from "../lib/assets";
+import { indexById, useItems } from "../lib/assets";
 import { useCommunityBuilds, type CommunityBuild, type CommunityBuildCategory } from "../lib/builds";
 import { orderFromCurrencyChanges } from "../lib/buildOrder";
 import { compact, timeAgo } from "../lib/format";
@@ -28,51 +27,7 @@ function categoryName(name: string): string {
  * opens into the whole build: categories with the author's notes, imbue targets and the
  * skill order.
  */
-export function CommunityBuildsPage({ highElo, heroId, onHero }: { highElo: boolean; heroId: number | null; onHero: (id: number) => void }) {
-  const heroes = useHeroes();
-  const heroById = useHeroById();
-  const [picking, setPicking] = useState(heroId == null);
-  const [search, setSearch] = useState("");
-  const shown = useMemo(() => filterHeroes(heroes.data ?? [], search), [heroes.data, search]);
-  const choose = (id: number) => {
-    onHero(id);
-    setSearch("");
-    setPicking(false);
-  };
-  const hero = heroId != null ? heroById.get(heroId) : undefined;
-
-  return (
-    <>
-      <PageHeader
-        title={highElo ? "High elo builds" : "Best builds"}
-        subtitle={highElo ? "Phantom and up, 30 days" : "All ranks, 14 days"}
-      />
-
-      <Panel>
-        {hero && !picking ? (
-          <div className="row between">
-            <span className="inline">
-              <HeroIcon hero={hero} size={34} />
-              <strong style={{ fontSize: "var(--fs-lg)" }}>{hero.name}</strong>
-            </span>
-            <button className="btn" type="button" onClick={() => setPicking(true)}>
-              Change hero
-            </button>
-          </div>
-        ) : (
-          <div className="stack">
-            <HeroSearch value={search} onChange={setSearch} onEnter={() => shown[0] && choose(shown[0].id)} placeholder="Type a hero's name" />
-            <HeroGrid heroes={shown} search={search} label="Pick a hero" stateOf={(id) => (id === heroId ? "hero" : "")} onPick={choose} />
-          </div>
-        )}
-      </Panel>
-
-      {hero ? <BuildList hero={hero} highElo={highElo} /> : <Empty>Pick a hero.</Empty>}
-    </>
-  );
-}
-
-function BuildList({ hero, highElo }: { hero: Hero; highElo: boolean }) {
+export function PlayerBuilds({ hero, highElo }: { hero: Hero; highElo: boolean }) {
   const { builds, isPending, detailsPending, error } = useCommunityBuilds(hero.id, highElo);
   const items = useItems();
   const itemById = useMemo(() => indexById(items.data), [items.data]);

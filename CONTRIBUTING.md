@@ -105,3 +105,5 @@ Contacts:
 3. Check the draft and publish it. Installed apps see the update only once it is published.
 
 Signing uses the repository secret `TAURI_SIGNING_PRIVATE_KEY`. Local builds do not need it.
+
+**Goal for later:** sign the Windows setup and the app through [SignPath Foundation](https://signpath.org/), which is free for open source projects, so SmartScreen stops warning. They ask for a project people already use and trust, so we apply once there are more stars and downloads.

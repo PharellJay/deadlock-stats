@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test:web": "node --test tests/buildCode.test.mjs tests/abilityOrder.test.mjs tests/counterPick.test.mjs tests/rankHistory.test.mjs tests/matchDetail.test.mjs tests/followedBuild.test.mjs tests/replay.test.mjs tests/profileStats.test.mjs tests/roster.test.mjs tests/strengths.test.mjs tests/playerTags.test.mjs tests/souls.test.mjs tests/deaths.test.mjs tests/recordings.test.mjs tests/phases.test.mjs tests/tooltip.test.mjs tests/accountId.test.mjs tests/itemName.test.mjs",
+    "test:web": "node --test tests/buildCode.test.mjs tests/abilityOrder.test.mjs tests/counterPick.test.mjs tests/rankHistory.test.mjs tests/matchDetail.test.mjs tests/followedBuild.test.mjs tests/replay.test.mjs tests/profileStats.test.mjs tests/roster.test.mjs tests/strengths.test.mjs tests/playerTags.test.mjs tests/souls.test.mjs tests/deaths.test.mjs tests/recordings.test.mjs tests/phases.test.mjs tests/tooltip.test.mjs tests/accountId.test.mjs tests/itemName.test.mjs tests/search.test.mjs tests/matchLength.test.mjs tests/parties.test.mjs",
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",

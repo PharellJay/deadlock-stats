@@ -33,7 +33,7 @@ Deadlock Stats is a Deadlock companion app without Overwolf: live roster with ra
 
 Key directories:
 
-- `src/` — React frontend. `pages/` one file per page (Live, Profile, Builds, Meta, Recordings, Settings, Overlay, RosterView), `components/` shared UI, `lib/` data hooks, schemas and pure logic.
+- `src/` — React frontend. `pages/` one file per page (Live, Profile, Heroes, Hero, Items, Recordings, Settings, Overlay, RosterView), `components/` shared UI, `lib/` data hooks, schemas and pure logic.
 - `src-tauri/src/` — Rust backend. `api.rs` HTTP client with cache and rate limiting, `log/` console.log watcher, parser and game state, `roster.rs` live roster from the broadcast, `matches.rs` local matches and match reporting, `steam.rs` game folder detection, `settings.rs`, `buildmod.rs` the in-game build loader mod (packed from `src-tauri/buildmod/`), `gameinfo.rs` the addons line in gameinfo.gi, `logfile.rs` the app's own log file with times, `matchcache.rs` finished matches' metadata on disk, `clipboard.rs`, `recording/` match recording, clips and automatic deletion, `autoload.rs` copying the live build and putting the player's clipboard back, `lib.rs` commands, events and windows.
 - `src-tauri/tests/` — fixture tests against a recorded `console.log`.
 - `tests/` — Node tests for the build-code encoder.
@@ -132,7 +132,7 @@ Read [Tauri conventions](.claude/context/TAURI.md) before changing commands, win
 - **Builds are computed in the frontend** from analytics endpoints (`src/lib/builds.ts`, `abilityOrder.ts`) and encoded to the game's paste format in `buildCode.ts` (protobuf, zstd stored frame, base64). Changing the encoder needs a golden test checked with protoc.
 - **Settings** are a small JSON file in the app config dir (`settings.rs`).
 - For a change that crosses layers, trace the command, the event, the schema and the UI together, and check both windows.
-- **Hit every surface.** A change to the build, the roster or the game state shows up on Live, Builds and the overlay; check each one.
+- **Hit every surface.** A change to the build, the roster or the game state shows up on Live, the hero page and the overlay; check each one.
 
 ## Agent Workflows
 

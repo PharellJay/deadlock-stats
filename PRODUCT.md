@@ -37,11 +37,12 @@ Deadlock Stats shows public Deadlock statistics where they help a decision: the 
 
 ## Capabilities and Constraints
 
-- Pages: Live, Profile, Builds, Meta, Settings, plus the overlay window.
+- Pages: Live, Profile, Heroes, Items, Recordings, Settings, plus the overlay window.
 - Live: game phase, own hero, recommended build (Lane, Mid game, Late game, Counter, Optional), matchup win rates, skill order, copy to clipboard, closest published build, both teams with rank, win rate and KDA on hero, main hero, games played with or against the user.
-- Builds: hero, enemy and ally picker, items per phase (core and situational), counter items against the team and per enemy, matchups, skill order, community builds.
-- Profile: own profile opens automatically; search by Steam name, account ID, SteamID64 or profile link; tiles, form strip, recent matches (including local matches not yet on the API), per-match scoreboard, most played heroes, frequent teammates, Steam link.
-- Meta: hero tier list by Wilson lower bound with rank and period filters; per hero core items, matchups and partners.
+- Search field on every page (Ctrl+K): heroes, items, and players by Steam name, account ID, SteamID64 or profile link.
+- Heroes: tier list by Wilson lower bound with rank and period filters, or the best picks against the enemies chosen. Each hero has its own page: recommended build, skill order, items per phase and against the team, player builds, matchups and partners, the user's own matches.
+- Profile: own profile opens automatically; name, tags, grade and rank stay on top of every tab. Overview (matches, including local ones not yet on the API, and form), Performance, Heroes, Deaths, Teammates; per-match scoreboard, Steam link.
+- Items: tier list against items of the same price, with the heroes that buy each item.
 - UI language is English. The user speaks German; that does not change the UI.
 - Statistics carry sample sizes; small samples and known biases are stated, not hidden.
 

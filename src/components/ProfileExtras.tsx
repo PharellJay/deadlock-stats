@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { z } from "zod";
-import { apiGet, rankedSeasonSchema, type Hero, type Rank } from "../lib/api";
+import { apiGet, rankedSeasonSchema, type Rank } from "../lib/api";
 import { badgeParts, rankLabel } from "../lib/assets";
 import { count, timeAgo } from "../lib/format";
 import {
@@ -8,26 +9,10 @@ import {
   MIN_SLOT_MATCHES,
   SESSION_SLOTS,
   type CurrentSession,
-  type Insight,
-  type ModeFilter,
-  type ModeId,
   type RankProgress,
   type SessionSlot,
 } from "../lib/profileStats";
-import { HeroIcon, WinRate } from "./ui";
-
-/** Overall, Ranked, Normal, Street Brawl. */
-export function ModeTabs({ modes, value, onChange }: { modes: ModeFilter[]; value: ModeId; onChange: (id: ModeId) => void }) {
-  return (
-    <div className="tabs" role="tablist" aria-label="Game mode">
-      {modes.map((m) => (
-        <button key={m.id} type="button" role="tab" className="tab" aria-selected={value === m.id} onClick={() => onChange(m.id)}>
-          {m.label}
-        </button>
-      ))}
-    </div>
-  );
-}
+import { WinRate } from "./ui";
 
 /** Subrank sizes and the points a win gives, from the current normal ranked season. */
 export function useRankedSeason() {
@@ -51,25 +36,25 @@ function nextBadge(badge: number): number {
   return parts.subrank >= 6 ? (parts.tier + 1) * 10 + 1 : badge + 1;
 }
 
-/** "640 / 1000 to Ascendant 5 · about 2 wins", with a bar; placement and demotion protection below. */
+/** "640 / 1,000 · 2 wins" below a bar; the tooltip has the next rank, placement and demotion protection. */
 export function RankPoints({ progress, badge, ranks }: { progress: RankProgress; badge: number; ranks: Rank[] | undefined }) {
-  const share = progress.into / progress.size;
+  const { into, size, winsToNext, calibrationLeft, protectionLeft } = progress;
+  const next = rankLabel(ranks, nextBadge(badge));
+  const title = [
+    `${count(into)} of ${count(size)} points to ${next}`,
+    winsToNext != null && `About ${winsToNext} ${winsToNext === 1 ? "win" : "wins"} to go`,
+    calibrationLeft > 0 && `${calibrationLeft} placement ${calibrationLeft === 1 ? "match" : "matches"} left`,
+    protectionLeft > 0 && `Protected for ${protectionLeft} ${protectionLeft === 1 ? "loss" : "losses"}`,
+  ].filter(Boolean);
   return (
-    <div className="rank-points">
-      <div className="rank-points-bar" role="img" aria-label={`${progress.into} of ${progress.size} points to ${rankLabel(ranks, nextBadge(badge))}`}>
-        <span style={{ width: `${Math.max(2, share * 100)}%` }} />
+    <div className="rank-points" title={title.join("\n")}>
+      <div className="rank-points-bar" role="img" aria-label={title[0] || undefined}>
+        <span style={{ width: `${Math.max(2, (into / size) * 100)}%` }} />
       </div>
       <span className="small muted num">
-        {count(progress.into)} / {count(progress.size)} to {rankLabel(ranks, nextBadge(badge))}
-        {progress.winsToNext != null && ` · about ${progress.winsToNext} ${progress.winsToNext === 1 ? "win" : "wins"}`}
+        {count(into)} / {count(size)}
+        {winsToNext != null && ` · ${winsToNext} ${winsToNext === 1 ? "win" : "wins"}`}
       </span>
-      {(progress.calibrationLeft > 0 || progress.protectionLeft > 0) && (
-        <span className="small muted">
-          {progress.calibrationLeft > 0 && `${progress.calibrationLeft} placement ${progress.calibrationLeft === 1 ? "match" : "matches"} left`}
-          {progress.calibrationLeft > 0 && progress.protectionLeft > 0 && " · "}
-          {progress.protectionLeft > 0 && `protected for ${progress.protectionLeft} ${progress.protectionLeft === 1 ? "loss" : "losses"}`}
-        </span>
-      )}
     </div>
   );
 }
@@ -117,60 +102,12 @@ export function SessionPanel({ slots, current }: { slots: SessionSlot[]; current
   );
 }
 
-/** Short notes on streaks, form and heroes. */
-export function InsightList({ items, heroById }: { items: Insight[]; heroById: Map<number, Hero> }) {
-  if (!items.length) return null;
+/** A warning in one line, its number first. */
+export function ShortNote({ mark, children }: { mark: ReactNode; children: ReactNode }) {
   return (
-    <ul className="insights">
-      {items.map((i) => (
-        <li key={i.kind} className="insight">
-          <InsightText insight={i} heroById={heroById} />
-        </li>
-      ))}
-    </ul>
+    <p className="insight">
+      <span className="insight-mark bad">{mark}</span>
+      <span>{children}</span>
+    </p>
   );
-}
-
-function InsightText({ insight: i, heroById }: { insight: Insight; heroById: Map<number, Hero> }) {
-  const pct = (x: number) => `${Math.round(x * 100)}%`;
-  switch (i.kind) {
-    case "streak":
-      return (
-        <>
-          <span className="insight-mark bad">{i.n}</span>
-          <span>losses in a row. Time for a break?</span>
-        </>
-      );
-    case "comfort": {
-      const hero = heroById.get(i.heroId);
-      return (
-        <>
-          <HeroIcon hero={hero} size={24} />
-          <span>
-            Best hero: <strong>{hero?.name ?? "Unknown"}</strong>, {pct(i.rate)} over {count(i.matches)}
-          </span>
-        </>
-      );
-    }
-    case "trap": {
-      const hero = heroById.get(i.heroId);
-      return (
-        <>
-          <HeroIcon hero={hero} size={24} />
-          <span>
-            Weakest hero: <strong>{hero?.name ?? "Unknown"}</strong>, {pct(i.rate)} over {count(i.matches)}
-          </span>
-        </>
-      );
-    }
-    case "session":
-      return (
-        <>
-          <span className="insight-mark bad">{pct(i.later)}</span>
-          <span>
-            won after match {i.after} of a session, {pct(i.before)} before
-          </span>
-        </>
-      );
-  }
 }

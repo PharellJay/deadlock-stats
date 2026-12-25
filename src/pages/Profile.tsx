@@ -1,19 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
-import { Empty, ErrorNote, HeroIcon, Icon, Note, PageHeader, Panel, RankBadge, Skeleton, SteamButton, WinRate } from "../components/ui";
+import { Empty, ErrorNote, HeroIcon, Icon, Note, Panel, RankBadge, Skeleton, WinRate } from "../components/ui";
 import {
   ApiCallError,
   apiGet,
   bulkMatchSchema,
   call,
-  playerHeroStatsSchema,
   playerRankSchema,
   query,
-  steamProfileSchema,
-  type MatchHistoryEntry,
 } from "../lib/api";
-import { parseAccountId } from "../lib/accountId";
 import { badgeParts, heroByCodename, rankLabel, useHeroById, useHeroes, useRanks } from "../lib/assets";
 import { count, errorText, formatNumber, kda, timeAgo } from "../lib/format";
 import {
@@ -34,33 +30,40 @@ import {
   currentSession,
   form,
   inMode,
-  insights,
-  modeOfHistory,
   modeOfName,
   rankProgress,
+  losingRun,
+  sessionDrop,
   sessionSlots,
   sessions,
   type FormValue,
   type ModeId,
 } from "../lib/profileStats";
-import { InsightList, ModeTabs, RankPoints, SessionPanel, isEternus, useRankedSeason } from "../components/ProfileExtras";
+import { ShortNote, RankPoints, SessionPanel, isEternus, useRankedSeason } from "../components/ProfileExtras";
 import { habitTags, styleTags } from "../lib/playerTags";
 import { rankHistory } from "../lib/rankHistory";
 import { matchGrade, NUMBERS, numberSummary, type NumberId } from "../lib/strengths";
 import { useReadings } from "../lib/strengthsData";
 import { PlayerGrade } from "../components/PlayerGrade";
 import { PlayerTags } from "../components/PlayerTags";
-import { RankSelect, StrengthsCard, type WindowSize } from "../components/StrengthsPanel";
+import { GlanceCard, RankSelect, type WindowSize } from "../components/StrengthsPanel";
 import type { DeathPhase } from "../lib/deaths";
 import { HeroStrengthsTab, rankNameOf, StrengthsPage, type StrengthsTab } from "../components/StrengthsPage";
 import { RankHistory } from "../components/RankHistory";
+import { HeroFocus } from "../components/HeroFocus";
+import { PageTabs, SubjectHead } from "../components/SubjectHead";
 import { DeathsPanel } from "../components/DeathsPanel";
 import { MatchDetail } from "../components/MatchDetail";
-import { MatchTable, type MatchRow } from "../components/MatchTable";
+import { fromHistory, isEarly, MatchTable, type MatchRow } from "../components/MatchTable";
 
-/** The profile's pages in the sidebar. */
-export type ProfileSection = "overview" | "strengths" | "heroes" | "deaths";
-const TITLES: Record<ProfileSection, string> = { overview: "Profile", strengths: "Performance", heroes: "Heroes", deaths: "Deaths" };
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "strengths", label: "Performance" },
+  { id: "heroes", label: "Heroes" },
+  { id: "deaths", label: "Deaths" },
+  { id: "mates", label: "Teammates" },
+] as const;
+export type ProfileSection = (typeof TABS)[number]["id"];
 
 type Props = {
   accountId: number | null;
@@ -71,106 +74,9 @@ type Props = {
 };
 
 export function ProfilePage({ accountId, section, onSection, onSelect, ownAccountId }: Props) {
-  const [text, setText] = useState("");
-  const [search, setSearch] = useState("");
   const shown = accountId ?? ownAccountId;
-
-  const results = useQuery({
-    queryKey: ["steam-search", search],
-    enabled: search.length >= 2,
-    queryFn: async () => {
-      try {
-        return await apiGet(`/v1/players/steam-search${query({ search_query: search, limit: 10 })}`, z.array(steamProfileSchema));
-      } catch (error) {
-        // The API answers "no profile found" with a 404: that is an empty result, not a failure.
-        if (error instanceof ApiCallError && error.status === 404) return [];
-        throw error;
-      }
-    },
-  });
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const direct = parseAccountId(text);
-    if (direct != null) {
-      setSearch("");
-      onSelect(direct);
-    } else setSearch(text.trim());
-  };
-
-  return (
-    <>
-      <PageHeader
-        title={TITLES[section]}
-        actions={
-          <form className="row nowrap" onSubmit={submit}>
-            {ownAccountId != null && shown !== ownAccountId && (
-              <button className="btn" type="button" onClick={() => onSelect(ownAccountId)}>
-                My profile
-              </button>
-            )}
-            <div className="search">
-              <Icon name="search" size={16} />
-              <input
-                className="input"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="Steam name, ID or link"
-                aria-label="Search players"
-              />
-            </div>
-            <button className="btn" type="submit" disabled={!text.trim()}>
-              Search
-            </button>
-          </form>
-        }
-      />
-
-      {search && (
-        <Panel title={`Players matching “${search}”`} flush>
-          {results.isPending ? (
-            <Skeleton rows={3} height={30} />
-          ) : results.error ? (
-            <ErrorNote error={results.error} prefix="Search failed. " />
-          ) : results.data.length === 0 ? (
-            <Empty>No players found. Try a profile link.</Empty>
-          ) : (
-            <table>
-              <tbody>
-                {results.data.map((p) => (
-                  <tr
-                    key={p.account_id}
-                    className="clickable"
-                    onClick={() => {
-                      setSearch("");
-                      onSelect(p.account_id);
-                    }}
-                  >
-                    <td>
-                      <button
-                        type="button"
-                        className="link inline strong"
-                      >
-                        {p.avatar ? <img className="hero-icon" src={p.avatar} alt="" decoding="async" /> : <span className="hero-icon" />}
-                        {p.personaname ?? p.account_id}
-                      </button>
-                    </td>
-                    <td className="n muted">{p.matches_played_last_30d ?? 0} matches in 30 days</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Panel>
-      )}
-
-      {shown != null ? (
-        <PlayerProfile key={shown} section={section} onSection={onSection} accountId={shown} isOwn={shown === ownAccountId} onSelect={onSelect} />
-      ) : (
-        <Note>Start Deadlock once, so your account is known. Until then, search for a player.</Note>
-      )}
-    </>
-  );
+  if (shown == null) return <Note>Start Deadlock once, so your account is known. Until then, search for a player at the top.</Note>;
+  return <PlayerProfile key={shown} section={section} onSection={onSection} accountId={shown} ownAccountId={ownAccountId} onSelect={onSelect} />;
 }
 
 /** Beside twelve heroes this many matches on one of them end at about the same height. */
@@ -180,30 +86,18 @@ const HERO_MATCHES = 10;
 /** Style tags look at this many matches: enough to be more than luck, few enough to be about now. */
 const TAG_MATCHES = 20;
 
-/** The form strip and the tiles look at this many matches. */
+/** The teammates played with most. */
+const MATES = 24;
+
+/** The form strip and the figures beside it look at this many matches. */
 const RECENT_MATCHES = 30;
-/** The tiles compare them with this many of the player's matches before. */
+/** They are compared with this many of the player's matches before. */
 const BEFORE_MATCHES = 100;
 
-/** The overview starts with these many matches; one click shows more. */
+/** The overview's list; lower windows show fewer (.first-matches), so it ends with the window. */
 const FIRST_MATCHES = 20;
+/** The whole history comes in steps of this many. */
 const MORE_MATCHES = 50;
-
-function fromHistory(m: MatchHistoryEntry): MatchRow {
-  return {
-    matchId: m.match_id,
-    heroId: m.hero_id,
-    startTime: m.start_time,
-    durationS: m.match_duration_s,
-    won: m.match_result === m.player_team,
-    kills: m.player_kills,
-    deaths: m.player_deaths,
-    assists: m.player_assists,
-    netWorth: m.net_worth,
-    mode: modeOfHistory(m.match_mode, m.game_mode),
-    source: "history",
-  };
-}
 
 function utc(text: string): number {
   return Math.floor(Date.parse(`${text.replace(" ", "T")}Z`) / 1000);
@@ -213,9 +107,10 @@ function PlayerProfile({
   accountId,
   section,
   onSection,
-  isOwn,
+  ownAccountId,
   onSelect,
-}: Pick<Props, "section" | "onSection"> & { accountId: number; isOwn: boolean; onSelect: (id: number) => void }) {
+}: Omit<Props, "accountId"> & { accountId: number }) {
+  const isOwn = accountId === ownAccountId;
   const heroes = useHeroes();
   const ranks = useRanks();
   const heroById = useHeroById();
@@ -233,8 +128,15 @@ function PlayerProfile({
   }, []);
   const [refetchMsg, setRefetchMsg] = useState<string | null>(null);
   const [refetching, setRefetching] = useState(false);
+  // The note stands in place of the tags for a moment.
+  useEffect(() => {
+    if (!refetchMsg) return;
+    const timer = window.setTimeout(() => setRefetchMsg(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [refetchMsg]);
   useEffect(() => setOpenMatch(null), [section]);
-  const [allMatches, setAllMatches] = useState(false);
+  /** Null: the short list. Else this many of all matches. */
+  const [allMatches, setAllMatches] = useState<number | null>(null);
   // The hero picked on the heroes page; until then the one played most.
   const [pickedHero, setPickedHero] = useState<number | null>(null);
   const [mode, setMode] = useState<ModeId>("all");
@@ -247,7 +149,7 @@ function PlayerProfile({
   });
   const history = useMatchHistory(accountId);
   const heroStats = usePlayerHeroStats([accountId], modeFilter.params);
-  const mates = useMateStats(accountId, modeFilter.params);
+  const mates = useMateStats(section === "mates" ? accountId : null, modeFilter.params);
   const season = useRankedSeason();
   const settings = useSettingsView();
 
@@ -323,16 +225,16 @@ function PlayerProfile({
   }, [history.data, fresh.data, missing, accountId, heroes.data]);
 
   const modeRows = useMemo(() => rows.filter((r) => inMode(r.mode, mode)), [rows, mode]);
-  const recent = modeRows.slice(0, RECENT_MATCHES);
-  const listable = modeRows.slice(0, MORE_MATCHES);
-  const listed = allMatches ? listable : listable.slice(0, FIRST_MATCHES);
-  const playSessions = useMemo(() => sessions(modeRows), [modeRows]);
+  /** What the numbers read: a match that ended too soon is listed, but says nothing about the player. */
+  const counted = useMemo(() => modeRows.filter((r) => !isEarly(r)), [modeRows]);
+  const recent = counted.slice(0, RECENT_MATCHES);
+  const listed = modeRows.slice(0, allMatches ?? FIRST_MATCHES);
+  const playSessions = useMemo(() => sessions(counted), [counted]);
   const slots = useMemo(() => sessionSlots(playSessions), [playSessions]);
   const session = currentSession(playSessions, Date.now() / 1000);
-  const notes = useMemo(
-    () => insights(modeRows, (heroStats.data ?? []).map((h) => ({ heroId: h.hero_id, matches: h.matches_played, wins: h.wins })), slots),
-    [modeRows, heroStats.data, slots],
-  );
+  const losses = useMemo(() => losingRun(counted), [counted]);
+  const drop = useMemo(() => sessionDrop(slots), [slots]);
+
 
   // Strengths and tags: against the player's own rank unless another one is picked.
   const [size, setSize] = useState<WindowSize>(20);
@@ -356,21 +258,21 @@ function PlayerProfile({
     const last = own.readings.slice(0, TAG_MATCHES);
     const numbers = Object.fromEntries((Object.keys(NUMBERS) as NumberId[]).map((id) => [id, numberSummary(id, last)]));
     return [
-      ...habitTags(modeRows, playSessions[0]?.length ?? 0, Date.now() / 1000),
+      ...habitTags(counted, playSessions[0]?.length ?? 0, Date.now() / 1000),
       ...styleTags(numbers, (id, value, usual) => {
         const { label, kind } = NUMBERS[id];
         return `${label}: ${formatNumber(kind, value)}, usual is ${formatNumber(kind, usual)}`;
       }),
     ];
-  }, [own.readings, modeRows, playSessions]);
+  }, [own.readings, counted, playSessions]);
   const points = rankProgress(rank.data?.badge, rank.data?.last_match, season.data?.subrankPoints, season.data?.winGrant ?? 350);
   const rankPoints = useMemo(() => rankHistory(history.data ?? []), [history.data]);
   const decided = recent.filter((r) => r.won != null);
   const wins = decided.filter((r) => r.won).length;
   // Over all modes KDA and souls leave Street Brawl out: its short matches would move them more than the player does.
   const shape = useMemo(
-    () => form(modeRows.slice(0, RECENT_MATCHES), modeRows.slice(RECENT_MATCHES, RECENT_MATCHES + BEFORE_MATCHES), (m) => mode === "brawl" || m.mode !== "brawl"),
-    [modeRows, mode],
+    () => form(counted.slice(0, RECENT_MATCHES), counted.slice(RECENT_MATCHES, RECENT_MATCHES + BEFORE_MATCHES), (m) => mode === "brawl" || m.mode !== "brawl"),
+    [counted, mode],
   );
   const grades = useMemo(
     () => new Map(own.readings.flatMap((r, i) => {
@@ -381,15 +283,13 @@ function PlayerProfile({
     [own.readings, own.matches],
   );
   const gradeProps = { grades: mode === "brawl" ? undefined : grades, rankName: rankNameOf(ranks.data, ownTier) };
-  const totalMatches = (heroStats.data ?? []).reduce((a, s) => a + s.matches_played, 0);
-  const totalWins = (heroStats.data ?? []).reduce((a, s) => a + s.wins, 0);
   // A hero tried once or twice says nothing, unless there is nothing else.
   const byMatches = (heroStats.data ?? []).slice().sort((a, b) => b.matches_played - a.matches_played);
   const often = byMatches.filter((h) => h.matches_played >= 3);
   const topHeroes = (often.length ? often : byMatches).slice(0, 12);
   const focusStats = topHeroes.find((s) => s.hero_id === pickedHero) ?? topHeroes[0];
   const focusRows = modeRows.filter((r) => r.heroId === focusStats?.hero_id).slice(0, HERO_MATCHES);
-  const topMates = (mates.data ?? []).filter((m) => m.matches_played >= 3).sort((a, b) => b.matches_played - a.matches_played).slice(0, 5);
+  const topMates = (mates.data ?? []).filter((m) => m.matches_played >= 3).sort((a, b) => b.matches_played - a.matches_played).slice(0, MATES);
 
   const mateProfiles = useSteamProfiles(topMates.map((m) => m.mate_id));
   const mateName = new Map((mateProfiles.data ?? []).map((p) => [p.account_id, p]));
@@ -425,294 +325,303 @@ function PlayerProfile({
     }
   };
 
-  const modeTabs = <ModeTabs modes={MODES} value={mode} onChange={setMode} />;
-  const name = (
-    <div className="row nowrap" style={{ gap: 8, minWidth: 0 }}>
-      <h1 className="ellipsis">{steam?.personaname ?? `Account ${accountId}`}</h1>
-      {isOwn && <span className="tag accent">You</span>}
-    </div>
-  );
-  const avatar = steam?.avatarmedium ? <img className="avatar" src={steam.avatarmedium} alt="" /> : <span className="avatar" />;
-
   if (openMatch != null)
     return <MatchDetail key={openMatch.id} matchId={openMatch.id} replayAt={openMatch.at} review={reviewed} heroById={heroById} highlight={accountId} onClose={closeMatch} onSelect={openPlayer} />;
 
-  if (section !== "overview")
-    return (
-      <div className="stack">
-        <div className="card profile-head slim">
-          {avatar}
-          {name}
-          <RankBadge ranks={ranks.data} badge={rank.data?.badge} size={28} label />
-          <span className="profile-modes">{modeTabs}</span>
-        </div>
-        {section === "strengths" ? (
-          <StrengthsPage
-            tab={strengthsTab}
-            onTab={setStrengthsTab}
-            accountId={accountId}
-            mode={modeFilter}
-            state={compared}
-            own={own}
-            ownTier={ownTier}
-            next={nextRank}
-            nextTier={nextTier}
-            size={size}
-            onSize={setSize}
-            tier={shownTier}
-            onTier={setPickedTier}
-            rankReady={rankKnown || pickedTier !== undefined}
-            ranks={ranks.data}
-          />
-        ) : section === "deaths" ? (
-          <DeathsPanel
-            accountId={accountId}
-            mode={modeFilter}
-            state={compared}
-            phase={deathPhase}
-            onPhase={setDeathPhase}
-            tier={shownTier}
-            onTier={setPickedTier}
-            ranks={ranks.data}
-            heroById={heroById}
-            onOpen={(id, at) => setOpenMatch({ id, at })}
-          />
-        ) : (
-          <>
-            <div className="row between">
-              <div className="tabs" role="tablist" aria-label="Heroes">
-                <button type="button" role="tab" className="tab" aria-selected={heroesTab === "stats"} onClick={() => setHeroesTab("stats")}>
-                  Stats
-                </button>
-                <button type="button" role="tab" className="tab" aria-selected={heroesTab === "strengths"} onClick={() => setHeroesTab("strengths")}>
-                  Performance
-                </button>
-              </div>
-              {heroesTab === "strengths" && (
-                <div className="strengths-controls">
-                  <RankSelect tier={shownTier} onTier={setPickedTier} ranks={ranks.data} />
-                </div>
-              )}
-            </div>
-            {heroesTab === "strengths" ? (
-              <HeroStrengthsTab state={compared} mode={modeFilter} heroById={heroById} />
-            ) : (
-              <div className="grid-even hero-stats">
-                <Panel flush>
-                  {heroStats.isPending ? (
-                    <Skeleton rows={8} height={30} />
-                  ) : heroStats.error ? (
-                    <ErrorNote error={heroStats.error} prefix="Hero stats could not be loaded. " />
-                  ) : topHeroes.length === 0 ? (
-                    <Empty>No hero stats yet.</Empty>
-                  ) : (
-                    <table className="table-tight">
-                      <thead>
-                        <tr>
-                          <th>Hero</th>
-                          <th className="n">Matches</th>
-                          <th className="n">Win rate</th>
-                          <th className="n">KDA</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {topHeroes.map((s) => {
-                          const h = heroById.get(s.hero_id);
-                          const on = focusStats?.hero_id === s.hero_id;
-                          return (
-                            <tr key={s.hero_id} className={`clickable${on ? " selected" : ""}`} onClick={() => setPickedHero(s.hero_id)}>
-                              <td>
-                                <button type="button" className="link inline strong" aria-pressed={on}>
-                                  <HeroIcon hero={h} />
-                                  {h?.name ?? s.hero_id}
-                                </button>
-                              </td>
-                              <td className="n">{s.matches_played}</td>
-                              <td className="n">
-                                <WinRate rate={s.wins / s.matches_played} digits={1} games={s.matches_played} />
-                              </td>
-                              <td className="n">{kda(s)}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-                </Panel>
-                {focusStats && (
-                  <Panel
-                    title={
-                      <>
-                        <HeroIcon hero={heroById.get(focusStats.hero_id)} size={36} />
-                        {heroById.get(focusStats.hero_id)?.name ?? "Hero"}
-                      </>
-                    }
-                    aside={<span className="num">{count(focusStats.matches_played)} matches</span>}
-                    flush
-                  >
-                    <HeroFocus stats={focusStats} />
-                    {focusRows.length > 0 && <MatchTable rows={focusRows} heroById={heroById} oneHero {...gradeProps} onOpen={showMatch} />}
-                  </Panel>
-                )}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    );
+  const rankName = rankNameOf(ranks.data, ownTier);
+  const badge = rank.data?.badge;
 
   return (
     <div className="stack">
-      <div className="card profile-head">
-        {avatar}
-        <div className="stack tight" style={{ flex: "1 1 260px", minWidth: 0 }}>
-          <div className="row" style={{ gap: "6px 10px" }}>
-            {name}
-            <SteamButton accountId={accountId} />
-            <button className="btn ghost tiny" type="button" disabled={refetching} onClick={refresh} title="Loads name, rank and new matches again">
-              <Icon name="refresh" size={13} />
-              {refetching ? "Refreshing …" : "Refresh"}
-            </button>
-            {refetchMsg && <span className="small muted" role="status">{refetchMsg}</span>}
-          </div>
-          <PlayerTags tags={tags} heroById={heroById} />
-        </div>
-        <div className="profile-marks">
-          {mode !== "brawl" && (
-            <PlayerGrade
-              state={own}
-              rankName={rankNameOf(ranks.data, ownTier)}
-              onDetails={() => onSection("strengths")}
-            />
-          )}
-          <div className="profile-rank">
-            <RankBadge ranks={ranks.data} badge={rank.data?.badge} size={52} />
-            <div>
-              <div className="strong" style={{ fontSize: "var(--fs-lg)" }} title={isEternus(rank.data?.badge) ? "Eternus subranks go by percentile" : undefined}>
-                {rank.isPending ? "…" : rankLabel(ranks.data, rank.data?.badge)}
-              </div>
-              {points && rank.data?.badge && <RankPoints progress={points} badge={rank.data.badge} ranks={ranks.data} />}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="row between">
-        {modeTabs}
-        {decided.length > 0 && (
-          <span className="row" style={{ gap: 10 }}>
-            <span className="small num">
-              <span className="muted">Last {decided.length}</span> <span className="good">{wins}W</span> <span className="bad">{decided.length - wins}L</span>
+      <SubjectHead
+        picture={steam?.avatarmedium ? <img className="subject-avatar" src={steam.avatarmedium} alt="" /> : <span className="subject-avatar" />}
+        back={!isOwn && ownAccountId != null ? { label: "My profile", onClick: () => openPlayer(ownAccountId) } : undefined}
+        name={
+          <>
+            <h1 className="ellipsis" title={steam?.personaname ?? undefined}>{steam?.personaname ?? `Account ${accountId}`}</h1>
+            {isOwn && <span className="tag accent">You</span>}
+            <span className="subject-tools">
+              <button className="icon-btn" type="button" title="Open the Steam profile in your browser" onClick={() => call("open_steam_profile", { accountId }).catch(() => {})}>
+                <Icon name="external" size={14} />
+              </button>
+              <button className="icon-btn" type="button" disabled={refetching} title={refetching ? "Refreshing …" : "Load name, rank and new matches again"} onClick={refresh}>
+                <Icon name="refresh" size={14} />
+              </button>
             </span>
-            <span className="form-strip" role="img" aria-label={`Last ${decided.length} matches: ${wins} wins, ${decided.length - wins} losses, newest first`}>
-              {recent.map((r) => (
-                <span key={r.matchId} className={`form-dot ${r.won == null ? "open" : r.won ? "win" : "loss"}`} title={`${r.won == null ? "pending" : r.won ? "Win" : "Loss"} · ${timeAgo(r.startTime)}`} />
-              ))}
+          </>
+        }
+        below={
+          refetchMsg ? (
+            <span className="small muted ellipsis" role="status">
+              {refetchMsg}
             </span>
-          </span>
-        )}
-      </div>
-
-      <div className="tiles">
-        <FormTile label="Win rate" form={shape.winRate} show={(v) => `${Math.round(v * 100)}%`} change={(d) => String(Math.round(d * 100))} />
-        <FormTile label="KDA" form={shape.kda} show={(v) => v.toFixed(2)} change={(d) => d.toFixed(2)} />
-        <FormTile label="Souls / min" form={shape.souls} show={(v) => count(Math.round(v))} change={(d) => String(Math.round(d))} />
-        <Tile
-          label="Matches"
-          value={totalMatches ? count(totalMatches) : "–"}
-          sub={totalMatches ? <><WinRate rate={totalWins / totalMatches} digits={1} /> won</> : undefined}
-        />
-      </div>
-
-      <InsightList items={notes} heroById={heroById} />
-
-      <div className="grid-2 profile-grid">
-        <Panel
-          title="Matches"
-          flush
-        >
-          {isOwn && pending.length > 0 && (
-            <div className="match-note">
-              <Note plain>{pendingText(pending, settings?.reportMatches ?? true)}</Note>
-            </div>
-          )}
-          {history.isPending ? (
-            <Skeleton rows={8} height={30} />
-          ) : history.error ? (
-            <ErrorNote error={history.error} prefix="Match history could not be loaded. " />
-          ) : listed.length === 0 ? (
-            <Empty>No stored matches.</Empty>
           ) : (
-            <MatchTable rows={listed} heroById={heroById} {...gradeProps} onOpen={showMatch} />
-          )}
-          {listable.length > FIRST_MATCHES && (
-            <button className={`more${allMatches ? " open" : ""}`} type="button" aria-expanded={allMatches} onClick={() => setAllMatches((a) => !a)}>
-              {allMatches ? "Show less" : `Show ${listable.length}`}
-              <Icon name="chevron" size={15} />
-            </button>
-          )}
-        </Panel>
-
-        <div className="profile-side">
-          {mode !== "brawl" && <StrengthsCard state={own} onDetails={() => onSection("strengths")} />}
-          {topMates.length > 0 && (
-            <Panel title="Teammates" flush>
-              <div className="mates">
-                {topMates.map((m) => {
-                  const p = mateName.get(m.mate_id);
-                  return (
-                    <button key={m.mate_id} type="button" className="mate-row" title="Open the profile" onClick={() => openPlayer(m.mate_id)}>
-                      {p?.avatar ? <img className="mate-avatar" src={p.avatar} alt="" /> : <span className="mate-avatar" />}
-                      <span className="ellipsis">{p?.personaname ?? `Account ${m.mate_id}`}</span>
-                      <span className="muted num">{m.matches_played}×</span>
-                      <WinRate rate={m.wins / m.matches_played} games={m.matches_played} />
-                    </button>
-                  );
-                })}
+            <PlayerTags tags={tags} heroById={heroById} />
+          )
+        }
+        marks={
+          <>
+            {mode !== "brawl" && <PlayerGrade state={own} rankName={rankName} onDetails={() => onSection("strengths")} />}
+            <div className="mark subject-rank">
+              <RankBadge ranks={ranks.data} badge={badge} size={46} />
+              <div>
+                <div className="strong" title={isEternus(badge) ? "Eternus subranks go by percentile" : undefined}>
+                  {rank.isPending ? "…" : rankLabel(ranks.data, badge)}
+                </div>
+                {points && badge && <RankPoints progress={points} badge={badge} ranks={ranks.data} />}
               </div>
-            </Panel>
-          )}
-          <Panel title="Sessions">
-            <SessionPanel slots={slots} current={session} />
-          </Panel>
-          {rankPoints.length > 1 && (mode === "all" || mode === "ranked") && (
-            <Panel title="Rank">
-              <RankHistory points={rankPoints} ranks={ranks.data} heroById={heroById} />
-            </Panel>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
+            </div>
+          </>
+        }
+        tabs={
+          <PageTabs
+            tabs={TABS}
+            value={section}
+            onChange={onSection}
+            label="Profile"
+            aside={
+              <select className="select quiet" value={mode} aria-label="Game mode" onChange={(e) => setMode(MODES.find((m) => m.id === e.target.value)?.id ?? "all")}>
+                {MODES.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+        }
+      />
 
-/** A player's numbers on one hero, from the hero stats the profile already loaded. */
-function HeroFocus({ stats }: { stats: z.infer<typeof playerHeroStatsSchema> }) {
-  const n = (key: string) => {
-    const v = (stats as Record<string, unknown>)[key];
-    return typeof v === "number" && Number.isFinite(v) ? v : null;
-  };
-  const games = stats.matches_played;
-  const fixed = (v: number | null, digits = 0) => (v == null ? "–" : v.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits }));
-  const share = (v: number | null) => (v == null ? "–" : `${(v * 100).toFixed(1)}%`);
-  const cells: [string, React.ReactNode][] = [
-    ["Win rate", <WinRate rate={stats.wins / Math.max(1, games)} digits={1} />],
-    ["KDA", kda(stats)],
-    ["Souls / min", fixed(n("networth_per_min"))],
-    ["Damage / min", fixed(n("damage_per_min"))],
-    ["Last hits / min", fixed(n("last_hits_per_min"), 1)],
-    ["Accuracy", share(n("accuracy"))],
-    ["Crit shots", share(n("crit_shot_rate"))],
-    ["Deaths / match", fixed(stats.deaths / Math.max(1, games), 1)],
-  ];
-  return (
-    <div className="hero-focus">
-      {cells.map(([label, value]) => (
-        <div key={label} className="hero-focus-cell">
-          <span className="num strong">{value}</span>
-          <span className="small muted">{label}</span>
+      {section === "overview" && (
+        <div className={allMatches ? undefined : "list-side"}>
+          <Panel
+            title="Matches"
+            aside={
+              modeRows.length > FIRST_MATCHES && (
+                <button className="btn ghost tiny" type="button" aria-expanded={allMatches != null} onClick={() => setAllMatches(allMatches ? null : MORE_MATCHES)}>
+                  {allMatches ? "Show less" : `All ${count(modeRows.length)}`}
+                </button>
+              )
+            }
+            className={allMatches ? "" : "first-matches"}
+            flush
+          >
+            {isOwn && pending.length > 0 && (
+              <div className="match-note">
+                <Note plain>{pendingText(pending, settings?.reportMatches ?? true)}</Note>
+              </div>
+            )}
+            {history.isPending ? (
+              <Skeleton rows={8} height={30} />
+            ) : history.error ? (
+              <ErrorNote error={history.error} prefix="Match history could not be loaded. " />
+            ) : listed.length === 0 ? (
+              <Empty>No stored matches.</Empty>
+            ) : (
+              <MatchTable rows={listed} heroById={heroById} {...gradeProps} onOpen={showMatch} />
+            )}
+            {allMatches != null && modeRows.length > allMatches && (
+              <button className="more" type="button" onClick={() => setAllMatches(allMatches + MORE_MATCHES)}>
+                Show {Math.min(MORE_MATCHES, modeRows.length - allMatches)} more
+                <Icon name="chevron" size={15} />
+              </button>
+            )}
+          </Panel>
+          {allMatches == null && (
+            <div className="list-side-column">
+              <Panel
+                title={decided.length ? `Last ${decided.length}` : "Form"}
+                aside={
+                  decided.length > 0 && (
+                    <span className="num strong">
+                      <span className="good">{wins}W</span> <span className="bad">{decided.length - wins}L</span>
+                    </span>
+                  )
+                }
+              >
+                {decided.length > 0 && (
+                  <div className="form-strip" role="img" aria-label={`Last ${decided.length} matches: ${wins} wins, ${decided.length - wins} losses, newest first`}>
+                    {recent.map((r) => (
+                      <span key={r.matchId} className={`form-dot ${r.won == null ? "open" : r.won ? "win" : "loss"}`} title={`${r.won == null ? "Pending" : r.won ? "Win" : "Loss"} · ${timeAgo(r.startTime)}`} />
+                    ))}
+                  </div>
+                )}
+                <div className="figures">
+                  <FormFigure label="Win rate" form={shape.winRate} show={(v) => `${Math.round(v * 100)}%`} change={(d) => String(Math.round(d * 100))} />
+                  <FormFigure label="KDA" form={shape.kda} show={(v) => v.toFixed(2)} change={(d) => d.toFixed(2)} />
+                  <FormFigure label="Souls / min" form={shape.souls} show={(v) => count(Math.round(v))} change={(d) => String(Math.round(d))} />
+                  <Figure
+                    label={session?.active ? "This session" : "Last session"}
+                    value={session ? `${session.wins}W ${session.losses}L` : "–"}
+                    title={session ? `Started ${timeAgo(session.startedAt)}` : undefined}
+                  />
+                </div>
+                {losses >= 3 && <ShortNote mark={losses}>losses in a row. Time for a break?</ShortNote>}
+              </Panel>
+              {mode !== "brawl" && <GlanceCard state={own} rankName={rankName} />}
+            </div>
+          )}
         </div>
-      ))}
+      )}
+
+      {section === "strengths" && (
+        <StrengthsPage
+          tab={strengthsTab}
+          onTab={setStrengthsTab}
+          accountId={accountId}
+          mode={modeFilter}
+          state={compared}
+          own={own}
+          ownTier={ownTier}
+          next={nextRank}
+          nextTier={nextTier}
+          size={size}
+          onSize={setSize}
+          tier={shownTier}
+          onTier={setPickedTier}
+          rankReady={rankKnown || pickedTier !== undefined}
+          ranks={ranks.data}
+          trend={
+            <div className="trend">
+              {rankPoints.length > 1 && (mode === "all" || mode === "ranked") && (
+                <Panel title="Rank">
+                  <RankHistory points={rankPoints} ranks={ranks.data} heroById={heroById} />
+                </Panel>
+              )}
+              <Panel title="Sessions">
+                <SessionPanel slots={slots} current={session} />
+                {drop && (
+                  <ShortNote mark={`${Math.round(drop.later * 100)}%`}>
+                    won after match {drop.after} of a session, {Math.round(drop.before * 100)}% before
+                  </ShortNote>
+                )}
+              </Panel>
+            </div>
+          }
+        />
+      )}
+
+      {section === "deaths" && (
+        <DeathsPanel
+          accountId={accountId}
+          mode={modeFilter}
+          state={compared}
+          phase={deathPhase}
+          onPhase={setDeathPhase}
+          tier={shownTier}
+          onTier={setPickedTier}
+          ranks={ranks.data}
+          heroById={heroById}
+          onOpen={(id, at) => setOpenMatch({ id, at })}
+        />
+      )}
+
+      {section === "mates" &&
+        (mates.isPending ? (
+          <Skeleton rows={8} height={34} />
+        ) : mates.error ? (
+          <ErrorNote error={mates.error} prefix="Teammates could not be loaded. " />
+        ) : topMates.length === 0 ? (
+          <Empty>Nobody played with three times or more.</Empty>
+        ) : (
+          <Panel title="Played with most" aside="Matches and win rate together" flush>
+            <div className="mates">
+              {topMates.map((m) => {
+                const p = mateName.get(m.mate_id);
+                return (
+                  <button key={m.mate_id} type="button" className="mate-row" title="Open the profile" onClick={() => openPlayer(m.mate_id)}>
+                    {p?.avatar ? <img className="mate-avatar" src={p.avatar} alt="" loading="lazy" decoding="async" /> : <span className="mate-avatar" />}
+                    <span className="ellipsis">{p?.personaname ?? `Account ${m.mate_id}`}</span>
+                    <span className="muted num">{count(m.matches_played)}×</span>
+                    <WinRate rate={m.wins / m.matches_played} games={m.matches_played} />
+                  </button>
+                );
+              })}
+            </div>
+          </Panel>
+        ))}
+
+      {section === "heroes" && (
+        <>
+          <div className="row between">
+            <div className="tabs" role="tablist" aria-label="Heroes">
+              <button type="button" role="tab" className="tab" aria-selected={heroesTab === "stats"} onClick={() => setHeroesTab("stats")}>
+                Stats
+              </button>
+              <button type="button" role="tab" className="tab" aria-selected={heroesTab === "strengths"} onClick={() => setHeroesTab("strengths")}>
+                Performance
+              </button>
+            </div>
+            {heroesTab === "strengths" && (
+              <div className="strengths-controls">
+                <RankSelect tier={shownTier} onTier={setPickedTier} ranks={ranks.data} />
+              </div>
+            )}
+          </div>
+          {heroesTab === "strengths" ? (
+            <HeroStrengthsTab state={compared} mode={modeFilter} heroById={heroById} />
+          ) : (
+            <div className="grid-even hero-stats">
+              <Panel flush>
+                {heroStats.isPending ? (
+                  <Skeleton rows={8} height={30} />
+                ) : heroStats.error ? (
+                  <ErrorNote error={heroStats.error} prefix="Hero stats could not be loaded. " />
+                ) : topHeroes.length === 0 ? (
+                  <Empty>No hero stats yet.</Empty>
+                ) : (
+                  <table className="table-tight">
+                    <thead>
+                      <tr>
+                        <th>Hero</th>
+                        <th className="n">Matches</th>
+                        <th className="n">Win rate</th>
+                        <th className="n">KDA</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {topHeroes.map((s) => {
+                        const h = heroById.get(s.hero_id);
+                        const on = focusStats?.hero_id === s.hero_id;
+                        return (
+                          <tr key={s.hero_id} className={`clickable${on ? " selected" : ""}`} onClick={() => setPickedHero(s.hero_id)}>
+                            <td>
+                              <button type="button" className="link inline strong" aria-pressed={on}>
+                                <HeroIcon hero={h} />
+                                {h?.name ?? s.hero_id}
+                              </button>
+                            </td>
+                            <td className="n">{s.matches_played}</td>
+                            <td className="n">
+                              <WinRate rate={s.wins / s.matches_played} digits={1} games={s.matches_played} />
+                            </td>
+                            <td className="n">{kda(s)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </Panel>
+              {focusStats && (
+                <Panel
+                  title={
+                    <>
+                      <HeroIcon hero={heroById.get(focusStats.hero_id)} size={36} />
+                      {heroById.get(focusStats.hero_id)?.name ?? "Hero"}
+                    </>
+                  }
+                  aside={<span className="num">{count(focusStats.matches_played)} matches</span>}
+                  flush
+                >
+                  <HeroFocus stats={focusStats} />
+                  {focusRows.length > 0 && <MatchTable rows={focusRows} heroById={heroById} oneHero {...gradeProps} onOpen={showMatch} />}
+                </Panel>
+              )}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -728,22 +637,22 @@ function pendingText(pending: MatchRow[], reporting: boolean): string {
 }
 
 /** A number of the last matches with its change against the player's own matches before; grey where it could be luck. */
-function FormTile({ label, form: f, show, change }: { label: string; form: FormValue | null; show: (value: number) => string; change: (diff: number) => string }) {
-  if (!f) return <Tile label={label} value="–" />;
+function FormFigure({ label, form: f, show, change }: { label: string; form: FormValue | null; show: (value: number) => string; change: (diff: number) => string }) {
+  if (!f) return <Figure label={label} value="–" />;
   const { value, before, diff, real } = f;
   const size = diff == null ? "" : change(Math.abs(diff));
   return (
-    <Tile
+    <Figure
       label={label}
       value={
         <>
           {show(value)}
           {diff != null && Number(size) !== 0 && (
             <span
-              className={`tile-change ${real ? (diff > 0 ? "good" : "bad") : "muted"}`}
-              title={before ? `${show(before.value)} in your ${before.matches} matches before${real ? "" : ". Could be luck"}` : undefined}
+              className={`figure-change ${real ? (diff > 0 ? "good" : "bad") : "muted"}`}
+              title={before ? `${show(before.value)} in the ${before.matches} matches before${real ? "" : ". Could be luck"}` : undefined}
             >
-              {diff > 0 ? "+" : "\u2212"}
+              {diff > 0 ? "+" : "−"}
               {size}
             </span>
           )}
@@ -753,14 +662,11 @@ function FormTile({ label, form: f, show, change }: { label: string; form: FormV
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
+function Figure({ label, value, title }: { label: string; value: React.ReactNode; title?: string }) {
   return (
-    <div className="tile">
-      <span className="tile-value">{value}</span>
-      <span className="tile-label">
-        {label}
-        {sub && <> · {sub}</>}
-      </span>
+    <div className="figure" title={title}>
+      <span className="figure-value">{value}</span>
+      <span className="small muted">{label}</span>
     </div>
   );
 }

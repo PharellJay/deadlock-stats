@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useMemo, useState } from "react";
-import { FilterBar } from "../components/FilterBar";
+import { FilterMenu } from "../components/FilterMenu";
 import { FEW_TIER_MATCHES, TierBoard, ViewSwitch, type TierId } from "../components/TierBoard";
 import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ItemIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import type { Hero, Item, ItemStatsRow } from "../lib/api";
@@ -110,14 +110,15 @@ function useItemsByHero(filters: Filters) {
   });
 }
 
-export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters: (filters: Filters) => void }) {
+/** All items as a tier list, one of them in detail beside it. `openItem` is the one to start on. */
+export function ItemsPage({ openItem, filters, onFilters }: { openItem: number | null; filters: Filters; onFilters: (filters: Filters) => void }) {
   const heroById = useHeroById();
   const { rows, isPending, error } = useItemTable(filters);
   const [slot, setSlot] = useState<Slot>("all");
   const [tier, setTier] = useState<number>(0);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortKey>("score");
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(openItem);
   const [view, setView] = useState<"tiers" | "list">("tiers");
   // The list follows the search box a beat later, so typing stays smooth while ~150 rows re-render.
   const query = useDeferredValue(search);
@@ -154,7 +155,7 @@ export function ItemsPage({ filters, onFilters }: { filters: Filters; onFilters:
     <>
       <PageHeader
         title="Items"
-        actions={<FilterBar filters={filters} onChange={onFilters} />}
+        actions={<FilterMenu filters={filters} onChange={onFilters} />}
       />
 
       <div className="item-filters">

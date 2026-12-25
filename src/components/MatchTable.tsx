@@ -1,6 +1,7 @@
-import type { Hero } from "../lib/api";
+import type { Hero, MatchHistoryEntry } from "../lib/api";
 import { duration, timeAgo } from "../lib/format";
-import type { MatchModeKind } from "../lib/profileStats";
+import { endedEarly } from "../lib/matchLength";
+import { modeOfHistory, type MatchModeKind } from "../lib/profileStats";
 import type { MatchGrade } from "../lib/strengths";
 import { GradeText } from "./PlayerGrade";
 import { HeroIcon } from "./ui";
@@ -23,6 +24,26 @@ export type MatchRow = {
   reports?: number;
   endedAt?: number;
 };
+
+/** Over so soon that it says nothing about the player. The log's own length of a pending match ends when the player leaves. */
+export const isEarly = (m: MatchRow) => m.source !== "pending" && endedEarly(m.durationS, m.mode);
+
+/** A match of the stored history as a row. */
+export function fromHistory(m: MatchHistoryEntry): MatchRow {
+  return {
+    matchId: m.match_id,
+    heroId: m.hero_id,
+    startTime: m.start_time,
+    durationS: m.match_duration_s,
+    won: m.match_result === m.player_team,
+    kills: m.player_kills,
+    deaths: m.player_deaths,
+    assists: m.player_assists,
+    netWorth: m.net_worth,
+    mode: modeOfHistory(m.match_mode, m.game_mode),
+    source: "history",
+  };
+}
 
 /** After a day without data a match is no longer being processed: Valve rarely hands it out later. */
 const DAY_S = 24 * 60 * 60;
@@ -47,7 +68,7 @@ export function MatchTable({
   oneHero?: boolean;
   /** By match id, against the rank `rankName`; the column is left out where no listed match has one. */
   grades?: Map<number, MatchGrade>;
-  rankName: string;
+  rankName?: string;
   onOpen: (matchId: number) => void;
 }) {
   const grades = all && rows.some((m) => all.has(m.matchId)) ? all : undefined;
@@ -72,6 +93,7 @@ export function MatchTable({
         {rows.map((m) => {
           const h = m.heroId != null ? heroById.get(m.heroId) : undefined;
           const pending = m.source === "pending";
+          const early = isEarly(m);
           const outcome = m.won == null ? "open" : m.won ? "win" : "loss";
           const resultName = m.won == null ? "No result" : m.won ? "Win" : "Loss";
           const result = <span className="outcome-bar" role="img" aria-label={resultName} />;
@@ -90,7 +112,7 @@ export function MatchTable({
               key={m.matchId}
               className={pending ? undefined : "clickable"}
               onClick={() => !pending && onOpen(m.matchId)}
-              title={pending ? pendingTitle(m) : "Show details"}
+              title={pending ? pendingTitle(m) : early ? `Over after ${duration(m.durationS ?? 0)}, most likely because someone left. Not in the stats.` : "Show details"}
             >
               <td className={`outcome ${outcome}`} title={resultName}>{result}</td>
               <td>
@@ -98,6 +120,7 @@ export function MatchTable({
                   <>
                     <HeroIcon hero={h} />
                     {!oneHero && (h?.name ?? "Unknown hero")}
+                    {early && <span className="tag">Early</span>}
                   </>,
                 )}
               </td>

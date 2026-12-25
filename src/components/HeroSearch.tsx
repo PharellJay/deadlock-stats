@@ -51,17 +51,17 @@ export function toggleCapped(list: number[], id: number, max: number): number[] 
 }
 
 /** A team's picked heroes as slots, empty slots up to `max`; a click on a hero takes it out. */
-export function HeroSlots({ ids, max, heroById, onRemove }: { ids: number[]; max: number; heroById: Map<number, Hero>; onRemove: (id: number) => void }) {
+export function HeroSlots({ ids, max, heroById, size, onRemove }: { ids: number[]; max: number; heroById: Map<number, Hero>; size: number; onRemove: (id: number) => void }) {
   return (
     <div className="slots">
       {Array.from({ length: max }, (_, i) => {
         const id = ids[i];
         return id != null ? (
           <button key={i} type="button" className="slot filled" title={`Remove ${heroById.get(id)?.name ?? ""}`} onClick={() => onRemove(id)}>
-            <HeroIcon hero={heroById.get(id)} size={36} />
+            <HeroIcon hero={heroById.get(id)} size={size} title="" />
           </button>
         ) : (
-          <span key={i} className="slot" />
+          <span key={i} className="slot" style={{ width: size, height: size }} />
         );
       })}
     </div>

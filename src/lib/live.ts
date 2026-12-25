@@ -18,6 +18,8 @@ import {
   type LiveRoster,
   type ModTeam,
 } from "./api";
+import { addHeroStats, endedEarly, fullMatchParams, mergeCounts, type StatsModeParams } from "./matchLength";
+import { findParties, type Party } from "./parties";
 import { modeOfName, sessions } from "./profileStats";
 import { levelOf } from "./souls";
 import { rosterTags, type PlayerTag, type TagMatch } from "./playerTags";
@@ -97,16 +99,6 @@ export function useMatchHistory(accountId: number | null) {
   });
 }
 
-/** The hero of the player's newest stored match. */
-export function useLastHero(accountId: number | null): number | null {
-  const history = useMatchHistory(accountId);
-  return useMemo(() => {
-    let newest: { start_time: number; hero_id: number } | null = null;
-    for (const m of history.data ?? []) if (!newest || m.start_time > newest.start_time) newest = m;
-    return newest?.hero_id ?? null;
-  }, [history.data]);
-}
-
 export const settingsViewKey = ["settings-view"];
 
 /**
@@ -142,8 +134,6 @@ const TEN_MIN = 10 * 60 * 1000;
 /** Account ids as one cache key part: sorted as numbers, so every caller with the same players shares the entry. */
 const idList = (ids: number[]) => [...new Set(ids)].sort((a, b) => a - b).join(",");
 export const steamProfilesKey = (ids: number[]) => ["steam-profile", idList(ids)];
-/** A game and match mode filter for the player stats endpoints; none means the API's default. */
-export type StatsModeParams = { game_mode?: string; match_mode?: string };
 export const playerHeroStatsKey = (ids: number[], mode?: StatsModeParams) =>
   mode ? ["player-hero-stats", idList(ids), mode.game_mode ?? "", mode.match_mode ?? ""] : ["player-hero-stats", idList(ids)];
 export const mateStatsKey = (id: number | null, mode?: StatsModeParams) =>
@@ -160,13 +150,17 @@ export function useSteamProfiles(accountIds: number[]) {
   });
 }
 
-/** Every hero each player has played, one batched request. */
+/** One request per game mode of the filter, without the matches that ended too soon. */
+const perGameMode = <T>(path: string, params: Record<string, string>, mode: StatsModeParams | undefined, schema: z.ZodType<T[]>) =>
+  Promise.all(fullMatchParams(mode).map((part) => apiGet(`${path}${query({ ...params, ...part })}`, schema)));
+
+/** Every hero each player has played, batched for all of them. */
 export function usePlayerHeroStats(accountIds: number[], mode?: StatsModeParams) {
   const ids = idList(accountIds);
   return useQuery({
     queryKey: playerHeroStatsKey(accountIds, mode),
     enabled: ids.length > 0,
-    queryFn: () => apiGet(`/v1/players/hero-stats${query({ account_ids: ids, ...mode })}`, z.array(playerHeroStatsSchema)),
+    queryFn: async () => mergeCounts(await perGameMode("/v1/players/hero-stats", { account_ids: ids }, mode, z.array(playerHeroStatsSchema)), (h) => `${h.account_id}:${h.hero_id}`, addHeroStats),
     staleTime: TEN_MIN,
   });
 }
@@ -176,7 +170,7 @@ export function useMateStats(accountId: number | null, mode?: StatsModeParams) {
   return useQuery({
     queryKey: mateStatsKey(accountId, mode),
     enabled: accountId != null,
-    queryFn: () => apiGet(`/v1/players/${accountId}/mate-stats${query({ ...mode })}`, z.array(mateStatsSchema)),
+    queryFn: async () => mergeCounts(await perGameMode(`/v1/players/${accountId}/mate-stats`, {}, mode, z.array(mateStatsSchema)), (m) => m.mate_id),
     staleTime: TEN_MIN,
   });
 }
@@ -204,12 +198,12 @@ export function useRosterStats(accountIds: number[]) {
 const DAY_S = 24 * 60 * 60;
 
 /**
- * Tags for everyone in a match (streaks, KDA, one-trick …) from their last two weeks: one request
- * of about 100 KB for all twelve. `ready` waits for the whole roster, so it is asked only once.
+ * The last two weeks of everyone in a match, for their tags and who plays together: one request of
+ * about 100 KB for all twelve. `ready` waits for the whole roster, so it is asked only once.
  */
-export function useRosterTags(accountIds: number[], ready: boolean): Map<number, PlayerTag[]> {
+export function useRosterMatches(accountIds: number[], ready: boolean) {
   const ids = idList(accountIds);
-  const matches = useQuery({
+  return useQuery({
     queryKey: ["roster-matches", ids],
     enabled: ready && ids.length > 0,
     staleTime: 30 * 60 * 1000,
@@ -237,12 +231,27 @@ export function useRosterTags(accountIds: number[], ready: boolean): Map<number,
       }
     },
   });
+}
+
+export type RosterMatches = z.infer<typeof bulkMatchSchema>[];
+const startOf = (m: RosterMatches[number]) => Date.parse(`${m.start_time.replace(" ", "T")}Z`) / 1000;
+
+/** Who of the roster plays together lately, by team. */
+export function useParties(players: { accountId: number; team: number }[], matches: RosterMatches | undefined): Party[] {
+  return useMemo(() => {
+    const shared = (matches ?? []).map((m) => ({ startTime: startOf(m), players: (m.players ?? []).map((p) => ({ accountId: p.account_id, team: p.team })) }));
+    return findParties(players, shared, Date.now() / 1000);
+  }, [players, matches]);
+}
+
+/** Tags for everyone in a match: streaks, KDA, one-trick … */
+export function useRosterTags(matches: RosterMatches | undefined): Map<number, PlayerTag[]> {
   return useMemo(() => {
     const byPlayer = new Map<number, TagMatch[]>();
-    for (const m of matches.data ?? []) {
+    for (const m of matches ?? []) {
       const mode = modeOfName(m.match_mode, m.game_mode);
-      if (mode === "other") continue;
-      const startTime = Date.parse(`${m.start_time.replace(" ", "T")}Z`) / 1000;
+      if (mode === "other" || endedEarly(m.duration_s, mode)) continue;
+      const startTime = startOf(m);
       for (const p of m.players ?? []) {
         const list = byPlayer.get(p.account_id) ?? [];
         byPlayer.set(p.account_id, list);
@@ -264,14 +273,14 @@ export function useRosterTags(accountIds: number[], ready: boolean): Map<number,
         return [id, rosterTags(list, sessions(played)[0]?.length ?? 0, now)];
       }),
     );
-  }, [matches.data]);
+  }, [matches]);
 }
 
 function useEnemyStats(accountId: number | null) {
   return useQuery({
     queryKey: ["enemy-stats", accountId],
     enabled: accountId != null,
-    queryFn: () => apiGet(`/v1/players/${accountId}/enemy-stats`, z.array(enemyStatsSchema)),
+    queryFn: async () => (await perGameMode(`/v1/players/${accountId}/enemy-stats`, {}, undefined, z.array(enemyStatsSchema))).flat(),
     staleTime: TEN_MIN,
   });
 }

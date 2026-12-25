@@ -115,8 +115,6 @@ export type Benchmark = {
   lane: { souls: AverageSpread; deaths: AverageSpread } | null;
 };
 
-/** Shorter matches end before the numbers mean anything (early surrender, leavers). */
-export const MIN_MATCH_S = 15 * 60;
 /** The game writes a snapshot at 9:00, about when the lanes break up. */
 export const LANE_END_S = 540;
 /** Fewer matches than this say more about luck than about the player. */
@@ -166,10 +164,10 @@ function mean(values: number[]): number {
 export type Reading = { value: number; usual: number; percentile: number; played?: { value: number; usual: number } };
 export type MatchReadings = Record<NumberId, Reading | null>;
 
-/** A match's numbers against its hero and rank, or null when the hero has no benchmark or it was too short. */
+/** A match's numbers against its hero and rank, or null when the hero has no benchmark. */
 export function readMatch(m: StrengthMatch, bench: Benchmark): MatchReadings | null {
   const hero = bench.heroes.get(m.heroId);
-  if (!hero || m.durationS < MIN_MATCH_S) return null;
+  if (!hero) return null;
   const minutes = m.durationS / 60;
   const read = (id: NumberId, key: string, value: number | null): Reading | null => {
     const spread = hero[key];

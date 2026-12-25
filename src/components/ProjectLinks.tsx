@@ -12,20 +12,20 @@ const PAGES = [
   { id: "github", label: "GitHub" },
 ] as const;
 
-/** Website, Discord and GitHub, small and side by side. */
-export function ProjectLinks() {
+/** Website, Discord and GitHub, small and side by side. The sidebar has room for the icons only. */
+export function ProjectLinks({ iconsOnly = false }: { iconsOnly?: boolean }) {
   return (
     <div className="project-links">
-      <button type="button" className="project-link" title="deadlockstats.app" onClick={() => openProjectPage("website")}>
+      <button type="button" className="project-link" title="deadlockstats.app" aria-label="Website" onClick={() => openProjectPage("website")}>
         <Icon name="globe" size={13} />
-        Web
+        {!iconsOnly && "Web"}
       </button>
       {PAGES.map((page) => (
-        <button key={page.id} type="button" className="project-link" onClick={() => openProjectPage(page.id)}>
+        <button key={page.id} type="button" className="project-link" title={iconsOnly ? page.label : undefined} aria-label={page.label} onClick={() => openProjectPage(page.id)}>
           <svg className="icon" viewBox="0 0 24 24" width={13} height={13} fill="currentColor" aria-hidden="true">
             <path d={LOGOS[page.id]} />
           </svg>
-          {page.label}
+          {!iconsOnly && page.label}
         </button>
       ))}
     </div>

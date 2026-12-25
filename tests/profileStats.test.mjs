@@ -5,7 +5,7 @@ import {
   currentSession,
   form,
   inMode,
-  insights,
+  losingRun,
   modeOfHistory,
   modeOfName,
   rankProgress,
@@ -81,20 +81,10 @@ test("a session drop needs enough matches on both sides", () => {
   assert.equal(sessionDrop([slot(1, 6, 8), slot(2, 1, 4), slot(3, 0, 0), slot(4, 0, 0), slot(5, 0, 0)]), null);
 });
 
-test("notes: losing run, form, comfort hero and trap", () => {
-  const recent = [m(30, false), m(29, false), m(28, false), ...Array.from({ length: 17 }, (_, i) => m(27 - i, false))];
-  const heroes = [
-    { heroId: 1, matches: 100, wins: 50 },
-    { heroId: 2, matches: 40, wins: 26 },
-    { heroId: 3, matches: 60, wins: 24 },
-    { heroId: 4, matches: 5, wins: 5 },
-  ];
-  const notes = insights(recent, heroes, []);
-  assert.deepEqual(notes.map((n) => n.kind), ["streak", "comfort", "trap"]);
-  assert.equal(notes.find((n) => n.kind === "comfort").heroId, 2);
-  assert.equal(notes.find((n) => n.kind === "trap").heroId, 3);
-  // A winning run is the streak tile's job, not a note.
-  assert.ok(!insights([m(3, true), m(2, true), m(1, true)], [], []).some((n) => n.kind === "streak"));
+test("a losing run ends at the last win and skips matches without a result", () => {
+  assert.equal(losingRun([m(5, false), m(4, null), m(3, false), m(2, true), m(1, false)]), 2);
+  assert.equal(losingRun([m(3, true), m(2, false), m(1, false)]), 0);
+  assert.equal(losingRun([]), 0);
 });
 
 test("the recent matches beside the own ones before them", () => {
