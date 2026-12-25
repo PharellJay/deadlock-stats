@@ -581,5 +581,7 @@ export type SettingsView = {
   /** Where recordings go right now. */
   recordingFolder: string;
   autostart: boolean;
+  /** Install a new version when the app starts. */
+  autoUpdate: boolean;
   setupDone: boolean;
 };

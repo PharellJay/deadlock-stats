@@ -316,6 +316,7 @@ struct SettingsView {
     /// Whether Windows' multiplane overlays are off; None outside Windows.
     mpo: Option<mpo::MpoView>,
     autostart: bool,
+    auto_update: bool,
     setup_done: bool,
     hotkey_overlay: String,
     hotkeys: Vec<hotkeys::HotkeyStatus>,
@@ -343,6 +344,7 @@ fn settings_view(state: &AppState) -> SettingsView {
         game_fullscreen,
         mpo: mpo::view(stored.mpo),
         autostart: autostart::is_enabled(),
+        auto_update: stored.auto_update,
         setup_done: stored.setup_done,
         hotkey_overlay: stored.hotkey_overlay.unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_TOGGLE.into()),
         hotkeys: state.hotkey_status.lock().expect("lock").clone(),
@@ -526,6 +528,30 @@ async fn set_api_key(state: State<'_, AppState>, key: Option<String>) -> Result<
     }
     state.api.set_api_key(apikey::load(&state.config_dir).map(|(key, _)| key).as_deref());
     Ok(settings_view(&state))
+}
+
+#[tauri::command]
+async fn set_auto_update(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
+    settings::update(&state.config_dir, |s| s.auto_update = enabled)?;
+    Ok(settings_view(&state))
+}
+
+/// Whether the new `version` found at the start is to be installed without a click. A yes is
+/// noted, so each version gets one try.
+#[tauri::command]
+async fn begin_auto_update(state: State<'_, AppState>, version: String) -> Result<bool, String> {
+    let stored = settings::load(&state.config_dir);
+    if !stored.auto_update {
+        return Ok(false);
+    }
+    let game_running = tauri::async_runtime::spawn_blocking(launchoptions::game_running).await.map_err(|e| e.to_string())?;
+    let install = stored.may_auto_update(&version, game_running);
+    if install {
+        settings::update(&state.config_dir, |s| s.auto_update_tried = Some(version.clone()))?;
+    }
+    let result = if install { "installing" } else if game_running { "left for later, Deadlock runs" } else { "left to the user, tried before" };
+    crate::log_line(format_args!("[update] {version} at the start -> {result}"));
+    Ok(install)
 }
 
 /// The first-start setup is done (or skipped) and is not shown again.
@@ -883,6 +909,8 @@ pub fn run() {
             get_settings,
             set_game_path,
             set_report_matches,
+            set_auto_update,
+            begin_auto_update,
             set_autostart,
             finish_setup,
             set_api_key,

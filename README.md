@@ -56,7 +56,7 @@ Download the file for your system from the [releases page](https://github.com/de
 
 On Ubuntu, profiles, builds and meta work. Live, overlay, build loader and recording have not been tested with the game on Linux. If you try them, [tell us how it went](https://github.com/deadlock-stats/deadlock-stats/issues/new).
 
-The Windows setup is not code-signed, so SmartScreen may warn you the first time you run it. Updates install from inside the app when you click the button, and only if they are signed by this project.
+The Windows setup is not code-signed, so SmartScreen may warn you the first time you run it. Updates install from inside the app when you click the button, or by themselves at the start if you turn that on. Either way only if they are signed by this project.
 
 ## First start
 

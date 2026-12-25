@@ -3,7 +3,7 @@ import { RecordingSwitchPanel } from "../components/RecordingSettings";
 import { ErrorNote, LogoMark } from "../components/ui";
 import { call, type SettingsView } from "../lib/api";
 import { errorText } from "../lib/format";
-import { BuildLoaderPanel, CondebugPanel, GameFolderPanel, ReportPanel, StartupPanel, useSettingsPanel } from "./Settings";
+import { BuildLoaderPanel, CondebugPanel, GameFolderPanel, ReportPanel, StartPanel, useSettingsPanel } from "./Settings";
 
 type Step = { title: string; intro: string; done: (v: SettingsView) => boolean };
 
@@ -30,7 +30,7 @@ const steps: Step[] = [
   },
   {
     title: "Start and data",
-    intro: "You can change both in Settings.",
+    intro: "You can change all of this in Settings.",
     done: () => false,
   },
 ];
@@ -93,7 +93,7 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
           {index === 3 && <RecordingSwitchPanel {...props} />}
           {index === 4 && (
             <div className="stack">
-              <StartupPanel {...props} />
+              <StartPanel {...props} />
               <ReportPanel {...props} />
             </div>
           )}

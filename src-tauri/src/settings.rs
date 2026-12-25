@@ -19,6 +19,13 @@ pub struct Settings {
     /// Open the overlay when a match starts and hide it afterwards. None = on.
     #[serde(default)]
     pub auto_overlay: Option<bool>,
+    /// Install a new version when the app starts; off unless the user turned it on.
+    #[serde(default)]
+    pub auto_update: bool,
+    /// The version last installed without a click. It is not tried again, so an update that does
+    /// not work cannot restart the app over and over.
+    #[serde(default)]
+    pub auto_update_tried: Option<String>,
     /// The first-start setup was finished or skipped.
     #[serde(default)]
     pub setup_done: bool,
@@ -47,6 +54,11 @@ impl Settings {
 
     pub fn auto_overlay(&self) -> bool {
         self.auto_overlay.unwrap_or(true)
+    }
+
+    /// Whether `version` may be installed without a click.
+    pub fn may_auto_update(&self, version: &str, game_running: bool) -> bool {
+        self.auto_update && !game_running && self.auto_update_tried.as_deref() != Some(version)
     }
 
     /// The hotkeys to register, by id; off ones are left out.
@@ -159,6 +171,18 @@ mod tests {
         assert!(!take_over_old_dir(&new).unwrap());
         assert_eq!(std::fs::read_to_string(new.join("matches/1.json")).unwrap(), "one");
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_version_installs_by_itself_only_once_and_never_beside_the_game() {
+        let mut settings = Settings::default();
+        assert!(!settings.may_auto_update("1.0.0", false), "off by default");
+        settings.auto_update = true;
+        assert!(settings.may_auto_update("1.0.0", false));
+        assert!(!settings.may_auto_update("1.0.0", true));
+        settings.auto_update_tried = Some("1.0.0".into());
+        assert!(!settings.may_auto_update("1.0.0", false));
+        assert!(settings.may_auto_update("1.0.1", false));
     }
 
     #[test]

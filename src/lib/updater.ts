@@ -1,10 +1,11 @@
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useEffect, useSyncExternalStore } from "react";
+import { call } from "./api";
 import { errorText } from "./format";
 
 // Updates come from the latest GitHub release (latest.json, signed with the project's key).
-// Deadlock Stats only looks; installing is always the user's click.
+// Installing is the user's click, or happens at the start when Settings says so.
 
 export type UpdateState = {
   phase: "idle" | "checking" | "none" | "available" | "downloading" | "error";
@@ -78,18 +79,33 @@ export function useUpdateState(): UpdateState {
   );
 }
 
-const FIRST_CHECK_MS = 10_000;
+const RETRY_MS = 60_000;
 const EVERY_MS = 6 * 3600_000;
+let startChecked = false;
 
-/** Looks for a new version shortly after the start and every six hours. Main window only. */
+/** Right after signing in to Windows the network can be missing, so a failed check gets a second try. */
+async function checkAtStart() {
+  await checkForUpdate();
+  if (state.phase === "error") {
+    await new Promise((resolve) => window.setTimeout(resolve, RETRY_MS));
+    await checkForUpdate();
+  }
+  // The backend knows the setting, whether Deadlock runs and which version was tried before.
+  if (state.phase !== "available" || !state.version) return;
+  if (await call<boolean>("begin_auto_update", { version: state.version })) await installUpdate();
+}
+
+/** Looks for a new version at the start and every six hours. Main window only. */
 export function useUpdateChecks() {
   useEffect(() => {
     if (import.meta.env.DEV) return;
-    const first = window.setTimeout(() => void checkForUpdate(), FIRST_CHECK_MS);
+    // The window comes back after "Run setup again"; that is not a start.
+    if (!startChecked) {
+      startChecked = true;
+      // An update that did not begin stays on offer in the sidebar.
+      checkAtStart().catch(() => {});
+    }
     const every = window.setInterval(() => void checkForUpdate(), EVERY_MS);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(every);
-    };
+    return () => window.clearInterval(every);
   }, []);
 }

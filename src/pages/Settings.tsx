@@ -313,8 +313,32 @@ function ApiKeyPanel(props: PanelProps) {
   );
 }
 
-/** The installed version and the newest release; installing is the user's click. */
-function UpdatePanel() {
+function AutoUpdateToggle(props: PanelProps) {
+  return (
+    <Toggle
+      {...props}
+      label="Update automatically"
+      hint={`Installs when the app starts and restarts it. Never while Deadlock runs.${WINDOWS ? "" : " May ask for your password."}`}
+      checked={props.view?.autoUpdate}
+      command="set_auto_update"
+    />
+  );
+}
+
+/** What happens when the app starts, in one panel for the setup. */
+export function StartPanel(props: PanelProps) {
+  return (
+    <Panel title="Start">
+      <div className="stack">
+        <AutostartToggle {...props} />
+        <AutoUpdateToggle {...props} />
+      </div>
+    </Panel>
+  );
+}
+
+/** The installed version, the newest release and whether it installs by itself. */
+function UpdatePanel(props: PanelProps) {
   const update = useUpdateState();
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
@@ -349,18 +373,20 @@ function UpdatePanel() {
           </button>
         )}
       </div>
+      <div style={{ marginTop: 12 }}>
+        <AutoUpdateToggle {...props} />
+      </div>
     </Panel>
   );
 }
 
-export function StartupPanel(props: PanelProps) {
+function AutostartToggle(props: PanelProps) {
   return (
-    <TogglePanel
+    <Toggle
       {...props}
-      title="Autostart"
       label="Start minimized when you sign in"
       hint="Ready before Deadlock is."
-      checked={props.view?.autostart ?? false}
+      checked={props.view?.autostart}
       command="set_autostart"
     />
   );
@@ -465,13 +491,15 @@ export function SettingsPage({ section, onSection }: { section: SettingsSection;
         {section === "general" && (
           <>
             <div className="settings-group">
-              <StartupPanel {...props} />
+              <Panel title="Autostart">
+                <AutostartToggle {...props} />
+              </Panel>
               <OverlayPanel {...props} />
               <ReportPanel {...props} />
             </div>
             <div className="settings-group">
               <OverlayHotkeysPanel {...props} />
-              <UpdatePanel />
+              <UpdatePanel {...props} />
               <ApiKeyPanel {...props} />
             </div>
           </>
