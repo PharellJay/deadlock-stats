@@ -1,0 +1,27 @@
+name: Change you want to build
+description: Agree on a larger change before you write the code. For ideas alone, use Discord.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is missing or annoying today, and when you notice it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: plan
+    attributes:
+      label: Your plan
+      description: What you would change. Name new dependencies and API requests.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Hard rules
+      options:
+        - label: My plan fits the [hard rules](https://github.com/deadlock-stats/deadlock-stats/blob/main/AGENTS.md#hard-rules).
+          required: true

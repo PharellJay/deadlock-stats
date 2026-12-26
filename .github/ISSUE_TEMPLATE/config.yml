@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
   - name: Question or idea
     url: https://discord.gg/Wf2VBpGdZR
     about: Ask or suggest on the Deadlock Stats Discord server.
+  - name: Security problem
+    url: https://github.com/deadlock-stats/deadlock-stats/security/advisories/new
+    about: Report it privately. Only the maintainers see it.

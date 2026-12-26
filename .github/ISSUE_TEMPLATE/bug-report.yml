@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in the app is broken, crashes or shows wrong numbers.
+labels: [bug]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the open issues and did not find this one.
+          required: true
+        - label: I saw this myself.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Live page
+        - Overlay
+        - Build loader
+        - Profile and matches
+        - Heroes, items or leaderboard
+        - Recordings
+        - Settings, setup or updates
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: At the bottom of the sidebar.
+      placeholder: 0.3.3
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: On Linux, also how you installed the app and whether you use Wayland or X11.
+      placeholder: Windows 11 / Ubuntu 26.04, .deb, Wayland
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      placeholder: |
+        1. Open ...
+        2. Click ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log and screenshots
+      description: |
+        The app's log helps most: `logs/deadlock-stats.log` in `%APPDATA%\io.github.deadlock-stats` on Windows or `~/.config/io.github.deadlock-stats` on Linux.
+
+        This issue is public. The log can contain match IDs and account IDs, so read it first, and leave other players' names out of screenshots.

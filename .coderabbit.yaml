@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: en-US
+tone_instructions: >-
+  Friendly and short. Report real bugs, broken hard rules and unclear behavior. Skip praise, style
+  nits and long explanations.
+reviews:
+  profile: chill
+  # Comments only: a maintainer decides about the merge.
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  in_progress_fortune: false
+  sequence_diagrams: false
+  suggested_reviewers: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/pnpm-lock.yaml"
+    - "!**/Cargo.lock"
+    - "!demo/public/**"
+    - "!.claude/skills/**"
+  path_instructions:
+    - path: "**"
+      instructions: >-
+        The section "Hard Rules" in AGENTS.md is binding, and a break of it is the most important thing
+        to report: no access to the game process (memory reading, injection, hooking, input simulation,
+        opening its process), no Overwolf or other overlay SDK, no telemetry, account, login or backend,
+        no keys or tokens in the code, no new writes into game or Steam files, no upload of recordings.
+        Report every new dependency and every new host the app contacts. Other conventions in AGENTS.md
+        and .claude/context are guidelines.
+    - path: "src-tauri/src/**"
+      instructions: >-
+        Tauri 2 backend in Rust. Look for panics outside tests, blocking work on the async runtime, and
+        commands that open or write a path or URL the caller supplied. Every request to
+        deadlock-api.com goes through api.rs with its cache and rate limits. Logs must not contain the
+        API key.
+    - path: "src-tauri/buildmod/**"
+      instructions: >-
+        Panorama JavaScript that runs inside the game's own UI. It may only read what the HUD shows and
+        press the game's own build buttons. It has to be cheap: no work every frame.
+    - path: "src/**"
+      instructions: >-
+        React and strict TypeScript. API answers are validated with zod in src/lib/api.ts. No `any`.
+        Remote data goes through TanStack Query. The overlay stays cheap: no animation, no polling of
+        its own.
+    - path: ".github/workflows/**"
+      instructions: >-
+        Actions are pinned to a commit SHA, permissions are as small as possible, and nothing from a
+        pull request runs with secrets.

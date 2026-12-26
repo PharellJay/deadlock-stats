@@ -2,11 +2,11 @@
 
 Bug reports, ideas and pull requests are welcome. This file covers building, testing and releasing Deadlock Stats, and the technical behavior behind the short version in the [README](README.md).
 
-Questions and ideas are easiest on [Discord](https://discord.gg/Wf2VBpGdZR).
+Questions and ideas are easiest on [Discord](https://discord.gg/Wf2VBpGdZR). The [Code of Conduct](CODE_OF_CONDUCT.md) applies everywhere.
 
 ## Reporting a bug
 
-Open an [issue](https://github.com/deadlock-stats/deadlock-stats/issues) with what you did, what you expected and what happened, plus your app version (bottom of the sidebar) and operating system.
+Fill in the [bug form](https://github.com/deadlock-stats/deadlock-stats/issues/new?template=bug-report.yml), one problem per report. Report only what you saw yourself, and search the open issues first.
 
 The app's own log helps most: `logs/deadlock-stats.log` in `%APPDATA%\io.github.deadlock-stats` on Windows or `~/.config/io.github.deadlock-stats` on Linux. It can contain match IDs and account IDs, so read it before you attach it to a public issue.
 
@@ -73,10 +73,21 @@ A page that calls a new command or endpoint needs an answer in `demo/main.ts` or
 
 ## Pull requests
 
-- Open an issue first for anything larger than a fix, and before adding a dependency.
+- **Small fixes** can come straight as a pull request.
+- **Anything larger**, a new dependency or a new API request starts with an [issue](https://github.com/deadlock-stats/deadlock-stats/issues/new?template=change.yml). Build it once a maintainer has given it the `Planned` label, so your work is not for nothing.
 - The hard rules in [AGENTS.md](AGENTS.md#hard-rules) apply to everyone: no access to the game process, no Overwolf, no telemetry, no account, no secrets in the code.
-- Keep one topic per pull request, and add a before and after screenshot for UI changes. Leave other players' names out of screenshots.
+- Keep one topic per pull request. The title follows `type(scope): description`, for example `fix(overlay): keep its place after a restart`.
+- Say how you checked the change and what you saw. "Tests pass" alone is not enough. UI changes need a before and after screenshot, without other players' names.
+- CI has to be green. CodeRabbit comments on pull requests; its comments are hints, and a maintainer decides.
 - Conventions for code, API requests, tests and Tauri are in [.claude/context](.claude/context); structure, endpoints and data flow in [ARCHITECTURE.md](ARCHITECTURE.md) (German).
+
+### AI help
+
+AI tools are welcome. [AGENTS.md](AGENTS.md) has the instructions for them. For contributions from outside the team:
+
+- Understand every line you send in, and try the change yourself.
+- If AI did a good part of the work, name the tool and what it did in the pull request. Autocomplete does not count.
+- We close pull requests and bug reports that nobody has read or tested.
 
 ## What the app touches
 
