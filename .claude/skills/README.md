@@ -4,7 +4,7 @@ Skills for coding agents (Claude Code reads `.claude/skills/<name>/SKILL.md`). T
 
 ## Origin
 
-All skills except `api-endpoints` and `react-best-practices` come from the `.agents/skills` folder of [deadlock-mod-manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0), copied on 2026-12-16 and adapted to this repository: paths, commands, commit scopes and project rules. `api-endpoints` is new and is modeled on that repo's `stats-dashboard-endpoints` skill.
+All skills except `api-endpoints`, `code-cleanup` and `react-best-practices` come from the `.agents/skills` folder of [deadlock-mod-manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0), copied on 2026-12-16 and adapted to this repository: paths, commands, commit scopes and project rules. `api-endpoints` is new and is modeled on that repo's `stats-dashboard-endpoints` skill. `code-cleanup` is our own.
 
 Some skills carry their own upstream license, kept in the skill folder:
 
