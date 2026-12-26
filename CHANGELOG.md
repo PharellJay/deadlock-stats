@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Match list:** a match that was called off before it began no longer stays on "Processing".
+- **Build loader:** uses the shop layout from the game update of December 24. An installed loader is updated by itself once Deadlock is closed.
 
 ## 0.3.3 (2026-12-25)
 
