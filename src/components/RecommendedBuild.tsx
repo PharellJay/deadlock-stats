@@ -4,16 +4,14 @@ import { shopItemIndex, useHeroById, useItems } from "../lib/assets";
 import { buildCode, type GameBuild, type GameBuildCategory } from "../lib/buildCode";
 import {
   abilityCurrencyChanges,
-  BUILD_SECTIONS,
   useAbilityOrder,
   useClosestBuilds,
   useImbueTargets,
   useRecommendedBuild,
   type AbilityOrder,
-  type BuildEntry,
   type ImbueTarget,
-  type RecommendedBuild,
 } from "../lib/builds";
+import { BUILD_SECTIONS, hasItems, type BuildEntry, type RecommendedBuild } from "../lib/buildSelection";
 import type { Filters } from "../lib/filters";
 import { aboutMinutes, compact, percent, signedPoints } from "../lib/format";
 import { AbilityIcon, buyTime, copyText, CopyIdButton, Delta, Empty, ErrorNote, HeroIcon, Icon, ImbueLine, ItemIcon, Sample, Skeleton, WinRate } from "./ui";
@@ -71,10 +69,10 @@ function SectionHead({ id }: { id: SectionId }) {
 
 /** The build for this hero against this enemy team, laid out like an in-game build. */
 export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Props) {
-  const { build, isPending, countersPending, error } = useRecommendedBuild(heroId, enemyIds, filters);
+  const { build, error, countersPending, countersError } = useRecommendedBuild(heroId, enemyIds, filters);
   const { targets } = useImbueTargets(heroId, filters);
-  if (error && !build) return <ErrorNote error={error} prefix="Build could not be loaded. " />;
-  if (isPending || !build)
+  if (error) return <ErrorNote error={error} prefix="Build could not be loaded. " />;
+  if (!build)
     return (
       <div className="build-grid">
         {BUILD_COLUMNS.map((column) => (
@@ -93,7 +91,9 @@ export function RecommendedBuildView({ heroId, enemyIds, filters, heroById }: Pr
         ? "Needs the enemy team."
         : countersPending
           ? "Loading counters …"
-          : "Nothing stands out.";
+          : countersError
+            ? "Could not be loaded."
+            : "Nothing stands out.";
     if (id === "ahead") return "Nothing stands out.";
     return "Not enough matches.";
   };
@@ -189,7 +189,8 @@ export function toGameBuild(
 
 /**
  * The recommended build as the text of the game's "paste build" button. `code` is null until
- * the build, ability order and imbue targets are loaded; counter items may still be pending.
+ * the build, ability order and imbue targets are loaded, and stays null when the hero has too few
+ * matches for a build. Counter items may still be pending.
  */
 export function useGameBuildCode(heroId: number, enemyIds: number[], filters: Filters) {
   const heroById = useHeroById();
@@ -197,7 +198,7 @@ export function useGameBuildCode(heroId: number, enemyIds: number[], filters: Fi
   const abilities = useAbilityOrder(heroId, filters);
   const imbue = useImbueTargets(heroId, filters);
   const hero = heroById.get(heroId);
-  const ready = build != null && hero != null && !abilities.isPending && !imbue.isPending;
+  const ready = build != null && hasItems(build) && hero != null && !abilities.isPending && !imbue.isPending;
   const code = useMemo(
     () => (ready ? buildCode(toGameBuild(build, hero, enemyIds, heroById, abilities.order, imbue.targets)) : null),
     [ready, build, hero, enemyIds, heroById, abilities.order, imbue.targets],
@@ -263,7 +264,7 @@ export function PasteSteps() {
 
 /** Published in-game builds closest to the recommendation, ready to pick by ID. */
 export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroById">) {
-  const { build } = useRecommendedBuild(heroId, enemyIds, filters);
+  const { build, error: buildError } = useRecommendedBuild(heroId, enemyIds, filters);
   const { closest, isPending, error } = useClosestBuilds(heroId, build);
   const items = useItems();
   const itemById = shopItemIndex(items.data);
@@ -271,7 +272,9 @@ export function ClosestBuilds({ heroId, enemyIds, filters }: Omit<Props, "heroBy
 
   return (
     <div className="stack">
-      {isPending || !build ? (
+      {buildError ? (
+        <ErrorNote error={buildError} prefix="Build could not be loaded. " />
+      ) : isPending || !build ? (
         <Skeleton rows={2} height={92} />
       ) : error ? (
         <ErrorNote error={error} prefix="Published builds could not be searched. " />
@@ -413,9 +416,9 @@ function stepTitle(s: AbilityOrder["steps"][number], fromStats: boolean) {
 
 /** The overlay's build, same as on the Live page: the three phases on the left, what depends on the match on the right. */
 export function CompactBuild({ heroId, enemyIds, filters }: { heroId: number; enemyIds: number[]; filters: Filters }) {
-  const { build, isPending } = useRecommendedBuild(heroId, enemyIds, filters);
+  const { build, error } = useRecommendedBuild(heroId, enemyIds, filters);
   const { order } = useAbilityOrder(heroId, filters);
-  if (isPending || !build) return <span className="muted small">Loading build …</span>;
+  if (!build) return <span className="muted small">{error ? "Build could not be loaded." : "Loading build …"}</span>;
   const row = (id: (typeof BUILD_SECTIONS)[number]["id"]) =>
     build[id].length > 0 && (
       <div key={id} className="compact-row">

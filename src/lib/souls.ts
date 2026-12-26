@@ -1,5 +1,6 @@
 // Souls over a match against the usual of a rank: the curve between the game's snapshot times, for
 // the overlay's live comparison and the profile's chart. Pure, tested in tests/souls.test.mjs.
+import type { LiveBoard, LivePlayer } from "./api";
 
 /** Average souls (net worth) at a moment of the match. */
 export type SoulsPoint = { timeS: number; souls: number };
@@ -8,7 +9,7 @@ export type SoulsPoint = { timeS: number; souls: number };
  * Everyone starts with these, and nobody can earn more before the first troopers meet: in 60 matches
  * from 2026-12-24 the earliest player had souls to spend at 0:44, the first death came at 0:46.
  */
-const START: SoulsPoint = { timeS: 45, souls: 600 };
+export const START: SoulsPoint = { timeS: 45, souls: 600 };
 
 /** The game takes its snapshots at these times (and at the end of the match). */
 export const SNAPSHOT_TIMES_S = [180, 540, 900, 1500, 2100, 2700] as const;
@@ -73,4 +74,22 @@ export function ownCurve(matches: { snapshots: Map<number, { souls: number }> }[
     const values = matches.map((m) => m.snapshots.get(timeS)?.souls).filter((v): v is number => v != null);
     return values.length < minMatches ? [] : [{ timeS, souls: values.reduce((a, b) => a + b, 0) / values.length, matches: values.length }];
   });
+}
+
+/** Both teams' souls, the own team first; null while anyone's are missing. */
+export function teamSouls(board: LiveBoard | null): { own: number; enemy: number } | null {
+  if (!board) return null;
+  let [own, enemy] = [0, 0];
+  for (const p of board.players) {
+    if (p.souls == null) return null;
+    if (p.side === "enemy") enemy += p.souls;
+    else own += p.souls;
+  }
+  return own > 0 && enemy > 0 ? { own, enemy } : null;
+}
+
+/** The enemy with the most souls. */
+export function richestEnemy(board: LiveBoard | null): LivePlayer | null {
+  const enemies = (board?.players ?? []).filter((p) => p.side === "enemy" && p.souls != null);
+  return enemies.sort((a, b) => (b.souls ?? 0) - (a.souls ?? 0))[0] ?? null;
 }

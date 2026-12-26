@@ -16,6 +16,7 @@ export function SoulsCurve({
   tier,
   rankName,
   ready,
+  who,
 }: {
   accountId: number;
   mode: ModeFilter;
@@ -23,6 +24,7 @@ export function SoulsCurve({
   tier: number | null;
   rankName: string;
   ready: boolean;
+  who: string;
 }) {
   const matches = useStatMatches(accountId, mode);
   const curve = useSoulsCurve(tier, ready);
@@ -66,7 +68,7 @@ export function SoulsCurve({
         <polyline className="souls-own" points={line(points)} />
         {points.map((p) => (
           <g key={p.timeS}>
-            <title>{`${p.timeS / 60} min: you ${shortSouls(p.souls)}, ${rankName} ${shortSouls(p.usual)} (${p.matches} matches)`}</title>
+            <title>{`${p.timeS / 60} min: ${who} ${shortSouls(p.souls)}, ${rankName} ${shortSouls(p.usual)} (${p.matches} matches)`}</title>
             <rect x={x(p.timeS) - 16} y={PAD.top} width={32} height={H - PAD.top} fill="transparent" />
             <circle className="radar-dot" cx={x(p.timeS)} cy={y(p.souls)} r={3.5} />
             <text className="chart-tick" x={x(p.timeS)} y={H - 20} textAnchor="middle">
@@ -92,7 +94,7 @@ export function SoulsCurve({
             <svg width="18" height="10" aria-hidden="true">
               <line className="souls-own" x1="0" x2="18" y1="5" y2="5" />
             </svg>
-            You
+            {who}
           </span>
           <span>
             <svg width="18" height="10" aria-hidden="true">

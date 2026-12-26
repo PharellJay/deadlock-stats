@@ -2,7 +2,24 @@
 
 ## Unreleased
 
+- **Recordings, new:** your matches by day, with a picture, the result and a strip of your kills, deaths and marks. Clips and added videos have their own tabs.
+- **Video and map in sync:** the match runs on the map right beside your video. Click a kill and both jump there. Swap them, hide the map, or watch both in full screen.
+- **Everyone's numbers, live:** souls, level and K/D/A of all 12 players on Live and in the overlay, the souls of both teams, and the richest enemy in gold. Needs the build loader.
+- **Live grade:** how your match is going, compared with your hero in your rank. From minute 5.
+- **Match details on one page:** both teams on the left; your review, the souls lead and the lanes beside them.
+- **Places 1 to 12:** every player is ranked by how they played, compared with others on the same hero.
+- **Map replay, new:** both teams with K/D and souls at every moment, one timeline with kills, deaths, objectives and fights, and controls like the recordings player. Click a player to follow them.
+- **Grades for heroes without a gun:** their matches had none.
+- **Profile** in the sidebar leads back to your profile when a match is open.
+- **Keep running when closed:** new in the setup and in Settings, off at first. The app stays next to the clock. Windows only.
+- **Live when a match starts:** the app shows the Live page on your second screen. With one screen it stays behind Deadlock.
+- **Close the overlay** with `Ctrl+Shift+X`, press it again to open it. You can change the keys in Settings.
+- **Loading into a match:** the overlay and the recording start only once the match has loaded.
+- **Team:** GitHub and Ko-fi of each team member, in "Team & contributors".
 - **Match list:** a match that was called off before it began no longer stays on "Processing".
+- **Without internet:** recordings and settings still open, and the other pages say what is wrong instead of loading forever.
+- **Overlay closed by you** stays closed, also after a reconnect in the same match.
+- **Build:** when item data cannot be loaded, the app says so and no longer copies an empty build.
 - **Build loader:** uses the shop layout from the game update of December 24. An installed loader is updated by itself once Deadlock is closed.
 
 ## 0.3.3 (2026-12-25)

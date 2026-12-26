@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https://assets-bucket.deadlock-api.com https://api.deadlock-api.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://steamcdn-a.akamaihd.net https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; media-src 'self' recording: http://recording.localhost; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data: recording: http://recording.localhost https://assets-bucket.deadlock-api.com https://api.deadlock-api.com https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com https://avatars.cloudflare.steamstatic.com https://steamcdn-a.akamaihd.net https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; media-src 'self' recording: http://recording.localhost; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {

@@ -2,6 +2,9 @@
 // Positions come from the match metadata, made compact by `matchcache.rs`. Pure functions, so they
 // are tested.
 
+import type { Moment } from "./recordings";
+import { soulsAt, START, type SoulsPoint } from "./souls.ts";
+
 export type ReplayData = {
   /** Half the side of the map square, in game units. */
   radius: number;
@@ -231,4 +234,51 @@ export function fightEvents(kills: KillEvent[]): FightEvent[] {
         slots: [...new Set(g.flatMap((k) => (k.killer == null ? [k.victim] : [k.killer, k.victim])))],
       };
     });
+}
+
+/**
+ * What the timeline shows, in match seconds: one player's kills and deaths, or with `slot` null those of
+ * the home team; objectives and fights always, seen from that side.
+ */
+export function replayMoments(players: ReplayPlayer[], kills: KillEvent[], objectives: ObjectiveEvent[], fights: FightEvent[], slot: number | null, homeTeam: number): Moment[] {
+  const heroOf = (of: number | null) => players.find((p) => of != null && p.player_slot === of)?.hero_id ?? null;
+  const team = players.find((p) => slot != null && p.player_slot === slot)?.team ?? homeTeam;
+  const moment = (kind: Moment["kind"], at: number, ours: boolean, rest: Partial<Moment> = {}): Moment => ({ kind, at, heroId: null, label: null, ours, marker: null, ...rest });
+  const own = kills.flatMap((k): Moment[] => {
+    if (slot == null ? k.team === team : k.killer === slot) return [moment("kill", k.time, true, { heroId: heroOf(k.victim) })];
+    if (slot == null || k.victim === slot) return [moment("death", k.time, false, { heroId: heroOf(k.killer) })];
+    return [];
+  });
+  const taken = objectives.map((o) => moment("objective", o.time, o.team === team, { label: o.label }));
+  const fought = fights.map((f) => {
+    const [us, them] = team === 0 ? f.kills : [f.kills[1], f.kills[0]];
+    return moment("fight", f.time, us >= them, { label: `${us} : ${them}` });
+  });
+  return [...own, ...taken, ...fought].sort((a, b) => a.at - b.at);
+}
+
+type SnapshotSouls = { time_stamp_s: number; net_worth: number };
+
+/** Everyone's souls over the match, in the order of `players`. */
+export function soulsCurves(players: { stats?: SnapshotSouls[] | null }[]): SoulsPoint[][] {
+  return players.map((p) => [START, ...(p.stats ?? []).filter((s) => s.time_stamp_s > START.timeS).map((s) => ({ timeS: s.time_stamp_s, souls: s.net_worth })).sort((a, b) => a.timeS - b.timeS)]);
+}
+
+/** One player at a moment; `back` counts the seconds until the respawn, null while alive. */
+export type PlayerState<P> = { player: P; kills: number; deaths: number; souls: number | null; back: number | null };
+
+export function statesAt<P extends ReplayPlayer>(players: P[], kills: KillEvent[], curves: SoulsPoint[][], time: number): PlayerState<P>[] {
+  const so = kills.filter((k) => k.time <= time);
+  return players.map((player, i) => {
+    const died = so.filter((k) => k.victim === player.player_slot);
+    const until = died.at(-1)?.until ?? 0;
+    const curve = curves[i] ?? [];
+    return {
+      player,
+      kills: so.filter((k) => k.killer != null && k.killer === player.player_slot).length,
+      deaths: died.length,
+      souls: time < START.timeS ? START.souls : (soulsAt(curve, time) ?? curve.at(-1)?.souls ?? null),
+      back: until > time ? Math.ceil(until - time) : null,
+    };
+  });
 }

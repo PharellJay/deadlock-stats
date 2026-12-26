@@ -1,6 +1,6 @@
 # Match recording
 
-Built on 2026-12-23, after the research from 2026-12-22. It works without Overwolf, OBS or ffmpeg, with what Windows ships. **Tested with a stand-in game window, not yet in Deadlock itself.** The Linux path compiles and has not run on a Linux machine.
+Built on 2026-12-23, after the research from 2026-12-22. It works without Overwolf, OBS or ffmpeg, with what Windows ships. Tested in Deadlock matches on 2026-12-24: picture and sound, the timeline, marks, clips, and joining a match again. The Linux path compiles and has not run on a Linux machine.
 
 ## Fixed conditions
 
@@ -13,7 +13,7 @@ Built on 2026-12-23, after the research from 2026-12-22. It works without Overwo
 
 | Part | Choice | Notes |
 | --- | --- | --- |
-| Start and end | Log state plus foreground window | Starts when a match runs and Deadlock is in front, ends 5 s after the match. Needs 5 GB of free space, and stops below 1 GB. |
+| Start and end | Log state plus foreground window | Starts when a match has loaded and Deadlock is in front, ends 5 s after the match. Needs 5 GB of free space, and stops below 1 GB. |
 | Picture | DXGI desktop duplication | The monitor's image from Windows, cut to the game's window. While another window is in front, the last picture stays and the sound is silent. |
 | Video | Media Foundation, hardware H.264 | Scaled and encoded on the graphics card. No software fallback: it would cost the game too much. |
 | File | Fragmented MP4 while recording, finished in place afterwards | If the app or PC dies, the next start repairs the file. |
@@ -21,6 +21,8 @@ Built on 2026-12-23, after the research from 2026-12-22. It works without Overwo
 | Overlay | `WDA_EXCLUDEFROMCAPTURE` | Only set while recording, and only when the user wants the overlay left out. |
 | Clips | Cut at keyframes, no re-encoding | Almost instant. A clip can start up to about 2 s early. |
 | Playback | Own `recording` protocol | Hands the page parts of at most 2 MB, and only files the app has in its list. |
+| Pictures in the list | One JPEG per video, 480 px wide, made by the page | Made when the list opens, one after the other, never while recording. Kept beside the recording's JSON and deleted with the video. |
+| Map beside the video | Match metadata and the match clock | The video sets the time, the map follows. Missing until deadlock-api.com has the match, and for Street Brawl and old maps. |
 | Linux | `gpu-screen-recorder`, installed by the user | X11: the game's window. Wayland: the desktop asks once which window to share. |
 
 ## Performance
@@ -46,7 +48,7 @@ Test PC: RX 6600 XT, i5-11400F, 32 GB RAM, Windows 10 (19045), 1920 × 1080 at 1
 | Moment | Source | Available |
 | --- | --- | --- |
 | Marks | Hotkey during the match (`Ctrl+Shift+M`), or M while watching | At once |
-| Kills, deaths, assists | Build loader mod (v22), from the HUD's top bar | At once; not tested in a match |
+| Kills, deaths, assists | Build loader mod (v22), from the HUD's top bar | At once |
 | Kills and deaths with names, objectives, mid boss | Match metadata | After deadlock-api.com has the match |
 
 Once the metadata is there, it replaces the kills and deaths from the HUD. Assists have no times in it and always come from the mod. Street Brawl shows no objectives, because its buildings return every round.
@@ -74,7 +76,6 @@ Decided on 2026-12-23. Three rules, each turned on by itself: keep the last X re
 ## Still to measure
 
 - The cost in Deadlock itself, and on NVIDIA, Intel and weaker graphics cards.
-- Kills, deaths and assists from the mod in a real match.
 - The 44 s in regular matches.
 - Recording on Linux.
 - Valve's position. We found no statement on screen capture. This way does not touch the game process, but that is not a guarantee.

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useLayoutEffect, useRef, useState } from "react";
-import { LiveSoulsView } from "../components/LiveSouls";
+import { LiveSoulsView, TeamSouls } from "../components/LiveSouls";
 import { CompactBuild, CopyBuildButton } from "../components/RecommendedBuild";
 import { HeroIcon, Icon, LogoMark } from "../components/ui";
 import { useCurrentHero } from "../lib/assets";
@@ -9,7 +9,7 @@ import { defaultFilters } from "../lib/filters";
 import { useMatchTeams } from "../lib/enemies";
 import { expectedPlayers, isMatchPhase, settingsViewKey, useGameState, useLiveRoster, useSettingsView, useTauriEvent } from "../lib/live";
 import { WINDOWS } from "../lib/platform";
-import { rosterPending } from "../lib/roster";
+import { rosterPending, rosterTeams } from "../lib/roster";
 import { RosterStatus, RosterView } from "./RosterView";
 
 /** Wide enough for both teams side by side, so the overlay stays low (same number in `overlay.rs`). */
@@ -32,6 +32,7 @@ export function OverlayPage() {
   const [folded, setFolded] = useState(false);
   const settings = useSettingsView();
   const foldKey = WINDOWS ? (settings?.hotkeyOverlay ?? "") : "";
+  const closeKey = WINDOWS ? (settings?.hotkeyOverlayClose ?? "") : "";
 
   const queries = useQueryClient();
   useTauriEvent<null>("hotkeys-changed", () => void queries.invalidateQueries({ queryKey: settingsViewKey }));
@@ -89,7 +90,7 @@ export function OverlayPage() {
           >
             <Icon name="pin" size={14} />
           </button>
-          <button type="button" className="icon-btn" title="Close overlay" onClick={() => getCurrentWindow().close()}>
+          <button type="button" className="icon-btn" title={`Close overlay${closeKey ? ` (${closeKey})` : ""}`} onClick={() => getCurrentWindow().close()}>
             <Icon name="close" size={14} />
           </button>
         </span>
@@ -99,6 +100,7 @@ export function OverlayPage() {
           <>
             {/* Once the first players are there, the open seats say what is missing. */}
             {!(live?.roster?.players.length && rosterPending(live)) && <RosterStatus live={live} expected={expected} />}
+            <TeamSouls ownTeam={rosterTeams(live, game.localAccountId).myTeam ?? 0} />
             <RosterView game={game} live={live} compact />
             {myHero && <CompactBuild heroId={myHero.id} enemyIds={enemies} filters={defaultFilters} />}
           </>

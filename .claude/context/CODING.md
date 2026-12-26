@@ -21,7 +21,7 @@ Read [AGENTS.md](../../AGENTS.md) for the hard rules and [testing](TESTING.md) b
 
 - All styles live in `src/styles.css`, built on the custom properties at its top. Use the tokens; do not hard-code a colour, radius or size a token already names. [DESIGN.md](../../DESIGN.md) describes the system.
 - Inline `style` only for values computed at runtime (sizes passed as props, grid column counts).
-- The overlay has its own rules: no transitions, no animation, fixed 400 px width.
+- The overlay has its own rules: no transitions, no animation, fixed 440 px width.
 
 ## Rust
 

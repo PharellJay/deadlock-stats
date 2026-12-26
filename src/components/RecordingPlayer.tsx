@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiCallError, apiGet, call, matchMetadataSchema, query, type Hero } from "../lib/api";
 import { duration, errorText } from "../lib/format";
-import { changeRecording } from "../lib/recordingData";
-import { fileSize, moments, type Moment, type MomentKind, type Recording } from "../lib/recordings";
-import { objectiveEvents, REGULAR_MODE } from "../lib/replay";
-import { ErrorNote, HeroIcon, Icon, Note } from "./ui";
+import { changeRecording, videoSrc } from "../lib/recordingData";
+import { gameTime, moments, type Moment, type MomentKind, type Recording } from "../lib/recordings";
+import { killEvents, objectiveEvents, REGULAR_MODE } from "../lib/replay";
+import { MomentLanes } from "./MomentStrip";
+import { ReplayMap, useReplayMap } from "./ReplayMap";
+import { ErrorNote, Icon, Note } from "./ui";
 
 const SPEEDS = [0.5, 1, 2];
 /** A click on a moment starts this long before it. */
@@ -15,6 +16,7 @@ const LEAD_IN_S = 8;
 /** What a new clip takes in around the current moment. */
 const CLIP_BEFORE_S = 15;
 const CLIP_AFTER_S = 5;
+const NOT_THERE_YET = "Map and objectives follow once the match is on deadlock-api.com.";
 const KINDS: { kind: MomentKind; label: string }[] = [
   { kind: "mark", label: "Marks" },
   { kind: "kill", label: "Kills" },
@@ -22,13 +24,14 @@ const KINDS: { kind: MomentKind; label: string }[] = [
   { kind: "assist", label: "Assists" },
   { kind: "objective", label: "Objectives" },
 ];
-/** Kept for the next video of this session: the volume, and the one to go back to after muting. */
+/** Kept for the next video of this session: the volume, the one to go back to after muting, and the map. */
 let lastVolume = 1;
 let lastAudible = 1;
+let lastMap = { on: true, large: false };
 
 export type MatchChoice = { matchId: number; label: string; shiftS: number };
 
-/** One video with its timeline, the match's moments, and cutting clips. */
+/** One video and the match's map at the same moment, with one timeline for both, and cutting clips. */
 export function RecordingPlayer({
   video,
   accountId,
@@ -53,6 +56,7 @@ export function RecordingPlayer({
   const [speed, setSpeed] = useState(1);
   const [volume, setVolume] = useState(lastVolume);
   const [failed, setFailed] = useState(false);
+  const [mapView, setMapView] = useState(lastMap);
   const [hidden, setHidden] = useState<ReadonlySet<MomentKind>>(new Set());
   const [clip, setClip] = useState<{ from: number; to: number } | null>(null);
   const [saved, setSaved] = useState<Recording | null>(null);
@@ -75,6 +79,36 @@ export function RecordingPlayer({
   }, [video, match, accountId]);
   const shown = useMemo(() => all.filter((m) => !hidden.has(m.kind)), [all, hidden]);
 
+  const { map, missing } = useReplayMap(match);
+  const players = match?.players;
+  const kills = useMemo(() => killEvents(players ?? [], match?.replay?.radius ?? 1), [players, match]);
+  const mapTime = useRef(0);
+  const drawMap = useRef<() => void>(() => {});
+  const mapLoads = video.matchId != null && (meta.isPending || (match != null && !missing && !map));
+  const withMap = mapView.on && map != null;
+  /** Moves the map to the picture on screen. */
+  const follow = useCallback(() => {
+    if (!match || !el.current) return;
+    mapTime.current = Math.min(match.duration_s, Math.max(0, gameTime(video, match, el.current.currentTime)));
+    drawMap.current();
+  }, [video, match]);
+  useEffect(() => {
+    if (!withMap) return;
+    follow();
+    if (!playing) return;
+    let frame = 0;
+    const step = () => {
+      follow();
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [withMap, playing, follow]);
+  const changeMap = (next: typeof mapView) => {
+    lastMap = next;
+    setMapView(next);
+  };
+
   const seek = useCallback(
     (at: number) => {
       const time = Math.min(end, Math.max(0, at));
@@ -96,6 +130,9 @@ export function RecordingPlayer({
     },
     [seek],
   );
+  // A little room, so pressing again while it plays leads on and not to the same moment.
+  const next = shown.find((m) => m.at - LEAD_IN_S > now + 1);
+  const previous = shown.filter((m) => m.at - LEAD_IN_S < now - 3).at(-1);
   const change = async (update: Parameters<typeof changeRecording>[1]) => {
     setError(null);
     try {
@@ -123,13 +160,13 @@ export function RecordingPlayer({
   // The element fills the app's window; the window has to fill the screen as well.
   useEffect(() => {
     let full = false;
-    const follow = () => {
+    const fill = () => {
       full = document.fullscreenElement != null;
       void getCurrentWindow().setFullscreen(full).catch(() => {});
     };
-    document.addEventListener("fullscreenchange", follow);
+    document.addEventListener("fullscreenchange", fill);
     return () => {
-      document.removeEventListener("fullscreenchange", follow);
+      document.removeEventListener("fullscreenchange", fill);
       // Taking the element off the page ends its full screen, but by now nobody listens any more.
       if (document.fullscreenElement) void document.exitFullscreen();
       if (full) void getCurrentWindow().setFullscreen(false).catch(() => {});
@@ -140,11 +177,12 @@ export function RecordingPlayer({
   useEffect(() => {
     const v = el.current;
     if (!v) return;
-    v.src = convertFileSrc(video.id, "recording");
+    v.src = videoSrc(video);
     return () => {
       v.removeAttribute("src");
       v.load();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the id alone names the file
   }, [video.id]);
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -200,9 +238,28 @@ export function RecordingPlayer({
       </Note>
     );
   }
+  const marks = shown.filter((m) => m.marker != null);
+  const picker = matches.length > 0 && (
+    <select
+      className="select tiny"
+      aria-label="Match in this video"
+      value={video.matchId ?? ""}
+      onChange={(e) => {
+        const picked = matches.find((m) => m.matchId === Number(e.target.value));
+        if (picked) void change({ matchId: picked.matchId, shiftS: picked.shiftS });
+      }}
+    >
+      {video.matchId == null && <option value="">Which match is this?</option>}
+      {matches.map((m) => (
+        <option key={m.matchId} value={m.matchId}>
+          {m.label}
+        </option>
+      ))}
+    </select>
+  );
   return (
-    <div className="recording">
-      <div className="recording-main" ref={box}>
+    <div className="recording" ref={box}>
+      <div className={`recording-stage${mapView.on && (map || mapLoads) ? " with-map" : ""}${mapView.large ? " map-large" : ""}`}>
         <video
           ref={el}
           className="recording-video"
@@ -211,6 +268,7 @@ export function RecordingPlayer({
           onDoubleClick={fullscreen}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
+          onSeeked={follow}
           onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
           onLoadedMetadata={(e) => {
             e.currentTarget.playbackRate = speed;
@@ -218,88 +276,120 @@ export function RecordingPlayer({
           }}
           onError={() => setFailed(true)}
         />
-        <div className="recording-controls">
-          <div className="replay-seek">
-            <Marks moments={shown} end={end} clip={clip} />
-            <input type="range" min={0} max={end} step={0.1} value={now} aria-label="Position in the video" aria-valuetext={duration(now)} onChange={(e) => seek(Number(e.target.value))} />
-          </div>
-          <div className="recording-bar">
-            <button type="button" className="btn replay-play" aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
-              <Icon name={playing ? "pause" : "play"} />
-            </button>
-            <span className="num small replay-clock">
-              {duration(now)} <span className="muted">/ {duration(end)}</span>
-            </span>
-            <button type="button" className="icon-btn" aria-label={volume > 0 ? "Mute" : "Sound on"} onClick={() => setVolume(volume > 0 ? 0 : lastAudible)}>
-              <Icon name={volume > 0 ? "sound" : "muted"} />
-            </button>
-            <input className="recording-volume" type="range" min={0} max={1} step={0.05} value={volume} aria-label="Volume" onChange={(e) => setVolume(Number(e.target.value))} />
-            <div className="tabs" role="group" aria-label="Speed">
-              {SPEEDS.map((s) => (
-                <button key={s} type="button" className="tab num" aria-pressed={speed === s} onClick={() => setSpeed(s)}>
-                  {s}×
-                </button>
-              ))}
-            </div>
-            <span className="recording-tools">
-              <button type="button" className="btn tiny" title="M" onClick={mark}>
-                Mark
-              </button>
-              <button
-                type="button"
-                className="btn tiny"
-                aria-pressed={clip != null}
-                onClick={() => {
-                  setSaved(null);
-                  setClip(clip ? null : { from: Math.max(0, now - CLIP_BEFORE_S), to: Math.min(end, now + CLIP_AFTER_S) });
-                }}
-              >
-                Clip
-              </button>
-              <button type="button" className="icon-btn" aria-label="Full screen" title="F" onClick={fullscreen}>
-                <Icon name="fullscreen" />
-              </button>
-            </span>
-          </div>
-          {clip && (
-            <div className="recording-clip small">
-              <button type="button" className="btn tiny" onClick={() => setClip({ from: now, to: Math.max(clip.to, Math.min(end, now + 1)) })}>
-                Start here
-              </button>
-              <button type="button" className="btn tiny" onClick={() => setClip({ from: Math.min(clip.from, Math.max(0, now - 1)), to: now })}>
-                End here
-              </button>
-              <span className="num" title="A clip starts up to two seconds earlier">
-                {duration(clip.from)} – {duration(clip.to)} <span className="muted">({Math.round(clip.to - clip.from)} s)</span>
-              </span>
-              <span className="recording-tools">
-                <button type="button" className="btn tiny ghost" onClick={() => setClip(null)}>
-                  Cancel
-                </button>
-                <button type="button" className="btn tiny primary" disabled={busy || clip.to - clip.from < 1} onClick={saveClip}>
-                  {busy ? "Saving …" : "Save clip"}
-                </button>
-              </span>
-            </div>
-          )}
-          {saved && (
-            <div className="recording-clip small" role="status">
-              <span>
-                Clip saved, {duration(saved.durationS ?? 0)}.
-              </span>
-              <span className="recording-tools">
-                <button type="button" className="btn tiny ghost" onClick={() => call("show_recording", { id: saved.id }).catch((e) => setError(errorText(e)))}>
-                  Show in folder
-                </button>
-                <button type="button" className="btn tiny" onClick={() => onOpen(saved.id)}>
-                  Watch
-                </button>
-              </span>
-            </div>
-          )}
-        </div>
+        {mapView.on &&
+          (map && match ? (
+            <ReplayMap
+              map={map}
+              match={match}
+              players={match.players}
+              kills={kills}
+              heroById={heroById}
+              focusSlot={match.players.find((p) => p.account_id != null && p.account_id === accountId)?.player_slot ?? null}
+              now={mapTime}
+              draw={drawMap}
+              label="Positions of all players at this moment"
+            />
+          ) : (
+            mapLoads && <div className="replay-map" aria-hidden="true" />
+          ))}
       </div>
-      <div className="recording-side">
+      <div className="recording-controls">
+        <div className="moment-strip">
+          {clip && <span className="moment-clip" style={{ left: `${(100 * clip.from) / Math.max(1, end)}%`, width: `${(100 * (clip.to - clip.from)) / Math.max(1, end)}%` }} />}
+          <MomentLanes moments={shown} end={end} heroById={heroById} onOpen={open} />
+          <input type="range" min={0} max={end} step={0.1} value={now} aria-label="Position in the video" aria-valuetext={duration(now)} onChange={(e) => seek(Number(e.target.value))} />
+        </div>
+        <div className="recording-bar">
+          <button type="button" className="icon-btn" aria-label="Previous moment" title="Previous moment" disabled={!previous} onClick={() => previous && open(previous)}>
+            <Icon name="previous" />
+          </button>
+          <button type="button" className="btn replay-play" aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
+            <Icon name={playing ? "pause" : "play"} />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Next moment" title="Next moment" disabled={!next} onClick={() => next && open(next)}>
+            <Icon name="next" />
+          </button>
+          <span className="num small replay-clock">
+            {duration(now)} <span className="muted">/ {duration(end)}</span>
+          </span>
+          <button type="button" className="icon-btn" aria-label={volume > 0 ? "Mute" : "Sound on"} onClick={() => setVolume(volume > 0 ? 0 : lastAudible)}>
+            <Icon name={volume > 0 ? "sound" : "muted"} />
+          </button>
+          <input className="recording-volume" type="range" min={0} max={1} step={0.05} value={volume} aria-label="Volume" onChange={(e) => setVolume(Number(e.target.value))} />
+          <div className="tabs" role="group" aria-label="Speed">
+            {SPEEDS.map((s) => (
+              <button key={s} type="button" className="tab num" aria-pressed={speed === s} onClick={() => setSpeed(s)}>
+                {s}×
+              </button>
+            ))}
+          </div>
+          <span className="recording-tools">
+            <button type="button" className="btn tiny" title="M" onClick={mark}>
+              Mark
+            </button>
+            <button
+              type="button"
+              className="btn tiny"
+              aria-pressed={clip != null}
+              onClick={() => {
+                setSaved(null);
+                setClip(clip ? null : { from: Math.max(0, now - CLIP_BEFORE_S), to: Math.min(end, now + CLIP_AFTER_S) });
+              }}
+            >
+              Clip
+            </button>
+            {/* The reason sits on the wrapper: a disabled button shows no tooltip. */}
+            <span title={map ? undefined : (missing ?? (notThereYet ? NOT_THERE_YET : video.matchId == null ? "Pick the match first." : undefined))}>
+              <button type="button" className={`icon-btn${withMap ? " on" : ""}`} aria-label="Map" title={map ? "Map" : undefined} aria-pressed={withMap} disabled={!map} onClick={() => changeMap({ ...mapView, on: !mapView.on })}>
+                <Icon name="map" />
+              </button>
+            </span>
+            {withMap && (
+              <button type="button" className="icon-btn" aria-label="Swap video and map" title="Swap video and map" aria-pressed={mapView.large} onClick={() => changeMap({ ...mapView, large: !mapView.large })}>
+                <Icon name="swap" />
+              </button>
+            )}
+            <button type="button" className="icon-btn" aria-label="Full screen" title="Full screen (F)" onClick={fullscreen}>
+              <Icon name="fullscreen" />
+            </button>
+          </span>
+        </div>
+        {clip && (
+          <div className="recording-clip small">
+            <button type="button" className="btn tiny" onClick={() => setClip({ from: now, to: Math.max(clip.to, Math.min(end, now + 1)) })}>
+              Start here
+            </button>
+            <button type="button" className="btn tiny" onClick={() => setClip({ from: Math.min(clip.from, Math.max(0, now - 1)), to: now })}>
+              End here
+            </button>
+            <span className="num" title="A clip starts up to two seconds earlier">
+              {duration(clip.from)} – {duration(clip.to)} <span className="muted">({Math.round(clip.to - clip.from)} s)</span>
+            </span>
+            <span className="recording-tools">
+              <button type="button" className="btn tiny ghost" onClick={() => setClip(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btn tiny primary" disabled={busy || clip.to - clip.from < 1} onClick={saveClip}>
+                {busy ? "Saving …" : "Save clip"}
+              </button>
+            </span>
+          </div>
+        )}
+        {saved && (
+          <div className="recording-clip small" role="status">
+            <span>
+              Clip saved, {duration(saved.durationS ?? 0)}.
+            </span>
+            <span className="recording-tools">
+              <button type="button" className="btn tiny ghost" onClick={() => call("show_recording", { id: saved.id }).catch((e) => setError(errorText(e)))}>
+                Show in folder
+              </button>
+              <button type="button" className="btn tiny" onClick={() => onOpen(saved.id)}>
+                Watch
+              </button>
+            </span>
+          </div>
+        )}
         {error && <ErrorNote error={error} />}
         <div className="recording-kinds" role="group" aria-label="Shown moments">
           {KINDS.map(({ kind, label }) => {
@@ -322,115 +412,38 @@ export function RecordingPlayer({
               </button>
             );
           })}
+          {match && (
+            <details className="recording-fit">
+              <summary>Moments off?</summary>
+              <div className="recording-shift small">
+                {[-30, -5, -1, 1, 5, 30].map((by) => (
+                  <button key={by} type="button" className="btn tiny num" title={`${Math.abs(by)} s ${by < 0 ? "earlier" : "later"} in the video`} onClick={() => change({ shiftS: (video.shiftS ?? 0) + by })}>
+                    {by > 0 ? `+${by}` : `−${-by}`}
+                  </button>
+                ))}
+                {picker}
+              </div>
+            </details>
+          )}
         </div>
-        <MomentList moments={shown} now={now} heroById={heroById} onOpen={open} onRemove={removeMark} />
-        {notThereYet ? (
-          <p className="small muted">Objectives follow once the match is on deadlock-api.com.</p>
-        ) : meta.error ? (
-          <ErrorNote error={meta.error} />
-        ) : null}
-        {matches.length > 0 && (
-          <select
-            className="select tiny"
-            aria-label="Match in this video"
-            value={video.matchId ?? ""}
-            onChange={(e) => {
-              const picked = matches.find((m) => m.matchId === Number(e.target.value));
-              if (picked) void change({ matchId: picked.matchId, shiftS: picked.shiftS });
-            }}
-          >
-            {video.matchId == null && <option value="">Which match is this?</option>}
-            {matches.map((m) => (
-              <option key={m.matchId} value={m.matchId}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        )}
-        {match && (
-          <div className="recording-shift small">
-            <span className="muted">Moments off?</span>
-            {[-30, -5, -1, 1, 5, 30].map((by) => (
-              <button key={by} type="button" className="btn tiny num" title={`${Math.abs(by)} s ${by < 0 ? "earlier" : "later"} in the video`} onClick={() => change({ shiftS: (video.shiftS ?? 0) + by })}>
-                {by > 0 ? `+${by}` : `−${-by}`}
-              </button>
+        {marks.length > 0 && (
+          <div className="recording-kinds" role="group" aria-label="Your marks">
+            {marks.map((m) => (
+              <span key={m.marker} className="mark-chip num">
+                <button type="button" onClick={() => open(m)}>
+                  {duration(m.at)}
+                </button>
+                <button type="button" aria-label={`Remove the mark at ${duration(m.at)}`} onClick={() => m.marker != null && removeMark(m.marker)}>
+                  <Icon name="close" size={11} />
+                </button>
+              </span>
             ))}
           </div>
         )}
-        <span className="sample">{fileSize(video.sizeBytes)}</span>
+        {notThereYet ? <p className="small muted">{NOT_THERE_YET}</p> : meta.error ? <ErrorNote error={meta.error} /> : null}
+        {all.length === 0 && !meta.isFetching && !notThereYet && <p className="small muted">Nothing marked. Press M while watching.</p>}
+        {video.matchId == null && picker}
       </div>
     </div>
-  );
-}
-
-/** Above the slider: a line per moment, tall for marks and objectives, and the clip being cut. */
-const Marks = memo(function Marks({ moments, end, clip }: { moments: Moment[]; end: number; clip: { from: number; to: number } | null }) {
-  const x = (at: number) => (at / Math.max(1, end)) * 1000;
-  return (
-    <svg className="replay-marks" viewBox="0 0 1000 12" preserveAspectRatio="none" aria-hidden="true">
-      {clip && <rect className="clip" x={x(clip.from)} width={Math.max(2, x(clip.to) - x(clip.from))} y={0} height={12} />}
-      {moments.map((m, i) => (
-        <line key={i} className={m.kind} x1={x(m.at)} x2={x(m.at)} y1={m.kind === "mark" || m.kind === "objective" ? 0 : 6} y2={12} />
-      ))}
-    </svg>
-  );
-});
-
-function MomentList({
-  moments,
-  now,
-  heroById,
-  onOpen,
-  onRemove,
-}: {
-  moments: Moment[];
-  now: number;
-  heroById: Map<number, Hero>;
-  onOpen: (m: Moment) => void;
-  onRemove: (marker: number) => void;
-}) {
-  const list = useRef<HTMLUListElement>(null);
-  const current = moments.filter((m) => m.at <= now + LEAD_IN_S).length - 1;
-  // Keeps the current moment in view by scrolling the list only, never the page.
-  useEffect(() => {
-    const row = list.current?.children[current];
-    if (!list.current || !(row instanceof HTMLElement)) return;
-    list.current.scrollTop = row.offsetTop - list.current.clientHeight / 2;
-  }, [current, moments]);
-  if (moments.length === 0) return <p className="small muted recording-moments">Nothing marked. Press M while watching.</p>;
-  return (
-    <ul ref={list} className="recording-moments">
-      {moments.map((m, i) => {
-        const hero = m.heroId != null ? heroById.get(m.heroId) : undefined;
-        return (
-          <li key={`${m.kind}-${m.at}-${i}`}>
-            <button type="button" className={`replay-event${i === current ? " now" : ""}`} onClick={() => onOpen(m)}>
-              <span className="num muted">{duration(m.at)}</span>
-              <i className={`moment-dot ${m.kind}`} />
-              {m.kind === "mark" ? (
-                <span>Your mark</span>
-              ) : m.kind === "assist" ? (
-                <span>Assist</span>
-              ) : m.kind === "objective" ? (
-                <span>
-                  {m.label} <span className="muted">{m.ours ? "taken" : "lost"}</span>
-                </span>
-              ) : (
-                <span className="inline moment-kill">
-                  {m.kind === "kill" ? "Killed" : m.heroId == null ? "Died" : "Killed by"}
-                  {hero && <HeroIcon hero={hero} size={20} />}
-                  {hero && <span className="ellipsis">{hero.name}</span>}
-                </span>
-              )}
-            </button>
-            {m.marker != null && (
-              <button type="button" className="icon-btn" aria-label={`Remove the mark at ${duration(m.at)}`} onClick={() => m.marker != null && onRemove(m.marker)}>
-                <Icon name="close" size={13} />
-              </button>
-            )}
-          </li>
-        );
-      })}
-    </ul>
   );
 }

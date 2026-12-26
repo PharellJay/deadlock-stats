@@ -29,6 +29,8 @@ export type Recording = {
   missing: boolean;
   /** Unix time in milliseconds from which the age limit deletes it. */
   deletesAt: number | null;
+  /** Whether `recording://<id>.jpg` exists. */
+  picture: boolean;
 };
 
 export type Limits = { count: number | null; days: number | null; gigabytes: number | null };
@@ -74,14 +76,42 @@ type MatchTimes = { start_time: number; match_pauses?: Pause[] | null };
  */
 const CLOCK_START_S = 44;
 
+/**
+ * The pairs that belong to the match. Up to 0.3.3 a recording began while the match loaded, with the
+ * clock of the hideout before it. The match clock never goes back, so what lies before such a step is
+ * not from the match.
+ */
+function matchClock(clock: Recording["clock"]): Recording["clock"] {
+  let first = 0;
+  clock.forEach(([, at], i) => {
+    if (at < (clock[i - 1]?.[1] ?? 0)) first = i;
+  });
+  return clock.slice(first);
+}
+
 /** Where a moment of the match is in the video, in seconds; may lie outside of it. */
 export function videoTime(video: Pick<Recording, "startedAt" | "clock" | "shiftS">, match: MatchTimes, gameS: number): number {
   const shift = video.shiftS ?? 0;
   // The clock the mod read while recording is exact, also after a pause: the last pair before counts.
-  const pair = video.clock.filter(([, clock]) => clock <= gameS).at(-1) ?? video.clock[0];
+  const pairs = matchClock(video.clock);
+  const pair = pairs.filter(([, clock]) => clock <= gameS).at(-1) ?? pairs[0];
   if (pair) return pair[0] + gameS - pair[1] + shift;
   const paused = (match.match_pauses ?? []).reduce((sum, p) => (p.game_time_s <= gameS ? sum + p.pause_duration_s : sum), 0);
   return match.start_time + CLOCK_START_S + gameS + paused - video.startedAt / 1000 + shift;
+}
+
+/** What the match clock says at `at` seconds in the video; the way back from `videoTime`. */
+export function gameTime(video: Pick<Recording, "startedAt" | "clock" | "shiftS">, match: MatchTimes, at: number): number {
+  const time = at - (video.shiftS ?? 0);
+  const pairs = matchClock(video.clock);
+  const i = Math.max(0, pairs.filter(([seconds]) => seconds <= time).length - 1);
+  const pair = pairs[i];
+  // During a pause the clock stands still, at what the next pair goes on with.
+  if (pair) return Math.min(pair[1] + time - pair[0], pairs[i + 1]?.[1] ?? Infinity);
+  let game = video.startedAt / 1000 + time - match.start_time - CLOCK_START_S;
+  for (const p of [...(match.match_pauses ?? [])].sort((a, b) => a.game_time_s - b.game_time_s))
+    if (game > p.game_time_s) game = Math.max(p.game_time_s, game - p.pause_duration_s);
+  return game;
 }
 
 /** The match a video shows: the one it overlaps longest, with at least a minute in common. */
@@ -105,9 +135,27 @@ export function shiftFor(video: Pick<Recording, "startedAt" | "durationS" | "clo
   return video.clock.length > 0 || matchOf(video, [match]) ? 0 : Math.round(-videoTime({ ...video, shiftS: 0 }, match, 0));
 }
 
+// ---------------------------------------------------------------- the list
+
+/** Which picture stands for a video, in seconds: shortly before the first kill, else from the middle. */
+export function pictureTime(video: Pick<Recording, "durationS" | "markers">): number {
+  const end = video.durationS ?? 0;
+  const kill = video.markers.find((m) => m.kind === "kill" && m.at > 1 && m.at < end);
+  return kill ? kill.at - 1 : end / 2;
+}
+
+/** "Today", "Yesterday" or "Mon, Dec 22". */
+export function dayLabel(unixMs: number, nowMs: number): string {
+  const day = new Date(unixMs);
+  const back = (days: number) => new Date(new Date(nowMs).setDate(new Date(nowMs).getDate() - days)).toDateString();
+  if (day.toDateString() === back(0)) return "Today";
+  if (day.toDateString() === back(1)) return "Yesterday";
+  return day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
 // ---------------------------------------------------------------- moments
 
-export const MOMENT_KINDS = ["mark", "kill", "death", "assist", "objective"] as const;
+export const MOMENT_KINDS = ["mark", "kill", "death", "assist", "objective", "fight"] as const;
 export type MomentKind = (typeof MOMENT_KINDS)[number];
 export type Moment = {
   kind: MomentKind;
@@ -115,9 +163,9 @@ export type Moment = {
   at: number;
   /** The other hero of a kill or death. */
   heroId: number | null;
-  /** What was taken, for objectives. */
+  /** What was taken, for objectives; the kills of both sides, for fights. */
   label: string | null;
-  /** Whether the player's team scored it, for objectives. */
+  /** Whether the player's team scored it, for objectives, or had more kills, for fights. */
   ours: boolean;
   /** Place in the video's own markers, for the ones set by the player. */
   marker: number | null;

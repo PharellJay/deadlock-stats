@@ -162,12 +162,15 @@ pub fn now_s() -> u64 {
         .unwrap_or(0)
 }
 
+/// Blocks only the reports when they fail: the pages ask the same endpoint for matches to show.
+const REPORT_KEY: &str = "/v1/matches/metadata?report";
+
 /// One bulk metadata request: matches in the answer are stored already, the others are
 /// queued by the request itself.
 async fn report(api: &ApiClient, ids: &[u64]) -> Result<Vec<u64>, String> {
     let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
     let path = format!("/v1/matches/metadata?match_ids={list}&include_info=true");
-    api.check_blocked("/v1/matches/metadata").await.map_err(|e| e.to_string())?;
+    api.check_blocked(REPORT_KEY).await.map_err(|e| e.to_string())?;
     let response = api
         .request(&path)
         .timeout(Duration::from_secs(30))
@@ -180,7 +183,7 @@ async fn report(api: &ApiClient, ids: &[u64]) -> Result<Vec<u64>, String> {
         return Ok(Vec::new());
     }
     if !status.is_success() {
-        let error = api.fail("/v1/matches/metadata", response, Duration::from_secs(300)).await;
+        let error = api.fail(REPORT_KEY, response, Duration::from_secs(300)).await;
         return Err(format!("HTTP {status}: {}", error.message));
     }
     let body: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
@@ -192,7 +195,7 @@ async fn report(api: &ApiClient, ids: &[u64]) -> Result<Vec<u64>, String> {
         .collect())
 }
 
-/// Reports due matches once a minute. `enabled` is read each round (settings toggle).
+/// Looks for due matches every 45 seconds. `enabled` is read each round (settings toggle).
 pub async fn run_reporter(
     api: std::sync::Arc<ApiClient>,
     store: std::sync::Arc<LocalMatches>,

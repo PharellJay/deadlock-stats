@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiCallError, apiGet, call, matchMetadataSchema, query, type Hero, type Item, type RecommendedBuildRecord } from "../lib/api";
 import { useGameState, useSteamProfiles } from "../lib/live";
-import { shopItemIndex, useItems } from "../lib/assets";
-import { BUILD_SECTIONS, PHASES } from "../lib/builds";
+import { rankNameOf, shopItemIndex, useItems, useRanks } from "../lib/assets";
+import { BUILD_SECTIONS, PHASES } from "../lib/buildSelection";
 import { followedBuild, followedCount } from "../lib/followedBuild";
 import { compact, count, duration, timeAgo } from "../lib/format";
 import {
@@ -11,7 +11,6 @@ import {
   deaths,
   flipOutcome,
   laneResults,
-  LANE_TIME_S,
   playerSummary,
   purchases,
   soulsLead,
@@ -21,23 +20,31 @@ import {
   type LeadPoint,
   type Purchase,
 } from "../lib/matchDetail";
-import type { MatchReadings } from "../lib/strengths";
+import { LANE_END_S } from "../lib/phases";
+import { shortSouls } from "../lib/souls";
+import { useMatchRanking } from "../lib/strengthsData";
 import { MapReplay } from "./MapReplay";
 import { MatchReview } from "./MatchReview";
+import { GradeText } from "./PlayerGrade";
+import { SoulsLead } from "./SoulsLead";
 import { AbilityIcon, ErrorNote, HeroIcon, Icon, ItemIcon, Panel, Skeleton } from "./ui";
 
 /**
- * One match: the souls lead over time, how each lane went, the replay on the map, one player's
- * numbers, purchases and deaths, and the scoreboard. Everything comes from a single metadata request.
+ * One match: everyone's place, what went well and badly, the souls lead and the lanes; the replay on
+ * the map; one player's numbers, purchases and deaths. The match itself is a single request.
  */
-type Tab = "review" | "match" | "replay" | "players";
+type Tab = "match" | "replay" | "players";
+const TABS: [Tab, string][] = [
+  ["match", "Match"],
+  ["replay", "Map replay"],
+  ["players", "Players"],
+];
 
 export function MatchDetail({
   matchId,
   heroById,
   highlight,
   replayAt,
-  review,
   onClose,
   onSelect,
 }: {
@@ -46,8 +53,6 @@ export function MatchDetail({
   highlight: number;
   /** Opens on the map replay at this second. */
   replayAt?: number;
-  /** The match read against the player's rank; left out when there is nothing to compare. */
-  review?: MatchReadings;
   onClose: () => void;
   onSelect: (id: number) => void;
 }) {
@@ -69,10 +74,12 @@ export function MatchDetail({
   const nameOf = new Map((names.data ?? []).map((p) => [p.account_id, p.personaname ?? null]));
   const info = meta.data?.match_info;
   const [focusId, setFocusId] = useState(highlight);
-  const [tab, setTab] = useState<Tab>(replayAt != null ? "replay" : review ? "review" : "match");
+  const [tab, setTab] = useState<Tab>(replayAt != null ? "replay" : "match");
   const [watchAt, setWatchAt] = useState(replayAt);
   const focus = players.find((p) => p.account_id === focusId) ?? players.find((p) => p.account_id === highlight) ?? players[0];
 
+  const ranking = useMatchRanking(info ?? null, highlight);
+  const ranks = useRanks();
   const lead = useMemo(() => soulsLead(players), [players]);
   const lanes = useMemo(() => laneResults(players), [players]);
   // Everything is told from the side of the player whose profile this is.
@@ -97,6 +104,8 @@ export function MatchDetail({
   useEffect(() => {
     const smooth = window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
     root.current?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
+  }, []);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
@@ -104,145 +113,186 @@ export function MatchDetail({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const against = (p: DetailPlayer) => `${heroById.get(p.hero_id)?.name ?? "hero"} matches in ${rankNameOf(ranks.data, ranking.tier)}`;
+  const ownPlace = profilePlayer && ranking.places.get(profilePlayer.hero_id);
+  const teams = [homeTeam, 1 - homeTeam];
+
   return (
-    <div ref={root} className="match-detail-anchor">
-    <Panel
-      title={
-        <>
-          Match <span className="num">{matchId}</span>
-          {info && (
-            <span className="muted small num" style={{ fontWeight: 400 }}>
-              {duration(info.duration_s)} · {timeAgo(info.start_time)}
-            </span>
-          )}
-        </>
-      }
-      aside={
-        <button className="btn ghost tiny" type="button" onClick={onClose}>
-          <Icon name="close" size={13} />
-          Back
-        </button>
-      }
-    >
-      {meta.isPending ? (
-        <Skeleton rows={6} height={40} />
-      ) : meta.error instanceof ApiCallError && meta.error.status === 404 ? (
-        <p className="small muted" style={{ margin: 0 }}>
-          No details for this match. It can take a few hours after the end; for some matches they never come.
-        </p>
-      ) : meta.error ? (
-        <ErrorNote error={meta.error} prefix="Details not available. " />
-      ) : (
-        <div className="match-detail">
+    <div ref={root} className="match-detail">
+      <header className="match-head">
+        <h1 title={`Match ${matchId}`}>Match</h1>
+        {info && (
+          <span className="muted small num">
+            {duration(info.duration_s)} · {timeAgo(info.start_time)}
+          </span>
+        )}
+        {info && (
           <div className="tabs" role="tablist" aria-label="Match">
-            {(
-              [
-                ...(review ? [["review", isMe ? "Your review" : "Review"] as const] : []),
-                ["match", "Match"],
-                ["replay", "Map replay"],
-                ["players", "Players"],
-              ] as const
-            ).map(([id, text]) => (
+            {TABS.map(([id, text]) => (
               <button key={id} type="button" role="tab" className="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
                 {text}
               </button>
             ))}
           </div>
+        )}
+        <button className="btn ghost tiny" type="button" onClick={onClose}>
+          <Icon name="close" size={13} />
+          Back
+        </button>
+      </header>
 
-          {tab === "review" && review && (
-            <MatchReview
-              readings={review}
-              laneDeathAt={ownDeaths.find((d) => d.time < LANE_TIME_S)?.time ?? null}
-              deathAt={ownDeaths[0]?.time ?? null}
-              onWatch={(time) => {
-                setFocusId(highlight);
-                setWatchAt(time);
-                setTab("replay");
-              }}
-            />
+      {!info && (
+        <Panel>
+          {meta.isPending ? (
+            <Skeleton rows={6} height={40} />
+          ) : meta.error instanceof ApiCallError && meta.error.status === 404 ? (
+            <p className="small muted">No details for this match. It can take a few hours after the end; for some matches they never come.</p>
+          ) : (
+            <ErrorNote error={meta.error} prefix="Details not available. " />
           )}
+        </Panel>
+      )}
 
-          {tab === "match" && (lead.length > 1 || lanes.length > 0) && (
-            <div className="match-overview">
-              {lead.length > 1 && (
-                <section>
-                  <h3 className="label">Souls lead</h3>
-                  <SoulsLeadChart points={homeLead} homeTeam={homeTeam} homeName={teamTitle(homeTeam)} />
-                </section>
-              )}
-              {lanes.length > 0 && focus && (
-                <section>
-                  <h3 className="label" title={`${teamTitle(homeTeam)} is on the left`}>
-                    Lanes at {duration(LANE_TIME_S)}
-                  </h3>
-                  <div className="lane-list">
-                    {lanes.map((l) => {
-                      const outcome = homeTeam === 0 ? l.outcome : flipOutcome(l.outcome);
-                      const own = homeTeam;
-                      const other = own === 0 ? 1 : 0;
+      {info && tab === "match" && (
+        <div className="list-side">
+          <div className="match-teams">
+            {teams.map((team) => {
+              const members = players.filter((p) => p.team === team);
+              return (
+                <section key={team} className={`card team-t${team}`}>
+                  <div className="team-head">
+                    <h2>{teamTitle(team)}</h2>
+                    <strong className="num" title="Kills">
+                      {members.reduce((sum, p) => sum + p.kills, 0)}
+                    </strong>
+                    <span className={`result ${info.winning_team === team ? "win" : "loss"}`}>{info.winning_team === team ? "Win" : "Loss"}</span>
+                  </div>
+                  {members
+                    .sort((a, b) => (ranking.places.get(a.hero_id)?.place ?? 99) - (ranking.places.get(b.hero_id)?.place ?? 99) || b.net_worth - a.net_worth)
+                    .map((p) => {
+                      const place = ranking.places.get(p.hero_id);
+                      const placeTitle = place && `Place ${place.place} of ${ranking.places.size}. Better than ${place.score} of 100 ${against(p)}`;
                       return (
-                        <div key={l.lane} className={`lane-row${focus.assigned_lane === l.lane ? " mine" : ""}`}>
-                          <span className={`lane-name lane-${l.lane}`}>{l.name}</span>
-                          <span className="lane-heroes">
-                            {l.heroes[own].map((h) => (
-                              <HeroIcon key={h} hero={heroById.get(h)} size={22} />
-                            ))}
+                        <div key={p.account_id} className={`scoreboard-row${p.account_id === highlight ? " me" : ""}`}>
+                          <span className={`place num${place && place.place <= 3 ? " top" : ""}`} title={placeTitle}>
+                            {place ? place.place : ranking.pending ? "…" : "–"}
                           </span>
-                          <span className="num small">{compact(l.souls[own])}</span>
-                          <span className={`lane-outcome ${outcomeTone(outcome)}`} title={`Souls lead at ${duration(LANE_TIME_S)}`}>
-                            {OUTCOME_LABEL[outcome]}
-                            <span className="num"> {signedPercent(own === 0 ? l.lead : -l.lead)}</span>
+                          <button
+                            type="button"
+                            className="hero-pick"
+                            title={`Show ${label(p)}'s match`}
+                            onClick={() => {
+                              setFocusId(p.account_id);
+                              setTab("players");
+                            }}
+                          >
+                            <HeroIcon hero={heroById.get(p.hero_id)} size={28} />
+                          </button>
+                          <button type="button" className="link name" onClick={() => onSelect(p.account_id)}>
+                            {nameOf.get(p.account_id) ?? `Account ${p.account_id}`}
+                          </button>
+                          <span className="scoreboard-items">
+                            {finalItems(p.items)
+                              .slice(0, 6)
+                              .map((id, i) => (
+                                <ItemIcon key={`${i}-${id}`} item={itemById.get(id)} size={22} />
+                              ))}
                           </span>
-                          <span className="num small muted">{compact(l.souls[other])}</span>
-                          <span className="lane-heroes">
-                            {l.heroes[other].map((h) => (
-                              <HeroIcon key={h} hero={heroById.get(h)} size={22} />
-                            ))}
+                          <span>{place && <GradeText grade={place.grade} title={placeTitle} />}</span>
+                          <span className="num">
+                            {p.kills}/{p.deaths}/{p.assists}
                           </span>
+                          <span className="num muted">{shortSouls(p.net_worth)}</span>
                         </div>
                       );
                     })}
-                  </div>
                 </section>
-              )}
-            </div>
-          )}
+              );
+            })}
+          </div>
+          <div className="list-side-column">
+            {profilePlayer && (ownPlace || ranking.pending) && (
+              <Panel title={isMe ? "Your match" : <span className="ellipsis">{label(profilePlayer)}</span>} className="match-review">
+                {ownPlace ? (
+                  <MatchReview
+                    place={ownPlace}
+                    of={ranking.places.size}
+                    against={against(profilePlayer)}
+                    laneDeathAt={ownDeaths.find((d) => d.time < LANE_END_S)?.time ?? null}
+                    deathAt={ownDeaths[0]?.time ?? null}
+                    onWatch={(time) => {
+                      setFocusId(highlight);
+                      setWatchAt(time);
+                      setTab("replay");
+                    }}
+                  />
+                ) : (
+                  <Skeleton rows={5} height={26} />
+                )}
+              </Panel>
+            )}
+            {homeLead.length > 1 && <SoulsLead points={homeLead} homeTeam={homeTeam} homeName={teamTitle(homeTeam)} />}
+            {lanes.length > 0 && (
+              <Panel title={`Lanes at ${duration(LANE_END_S)}`}>
+                {lanes.map((l) => {
+                  const [own, other] = homeTeam === 0 ? ([0, 1] as const) : ([1, 0] as const);
+                  const outcome = homeTeam === 0 ? l.outcome : flipOutcome(l.outcome);
+                  return (
+                    <div key={l.lane} className={`lane-row${profilePlayer?.assigned_lane === l.lane ? " mine" : ""}`} title={`${l.name} lane: ${compact(l.souls[own])} vs ${compact(l.souls[other])} souls`}>
+                      <LaneHeroes ids={l.heroes[own]} heroById={heroById} />
+                      <span className={`num ${outcomeTone(outcome)}`}>
+                        {OUTCOME_LABEL[outcome]} {signedPercent(own === 0 ? l.lead : -l.lead)}
+                      </span>
+                      <LaneHeroes ids={l.heroes[other]} heroById={heroById} />
+                    </div>
+                  );
+                })}
+              </Panel>
+            )}
+          </div>
+        </div>
+      )}
 
-          {tab === "replay" && info && (
-            <MapReplay
-              key={matchId}
-              match={info}
-              players={players}
-              heroById={heroById}
-              homeTeam={homeTeam}
-              teamTitle={teamTitle}
-              focusSlot={focus?.player_slot}
-              focusName={focus ? label(focus) : "Player"}
-              startAt={watchAt}
-            />
-          )}
+      {info && tab === "replay" && (
+        <Panel>
+          <MapReplay
+            key={matchId}
+            match={info}
+            players={players}
+            heroById={heroById}
+            homeTeam={homeTeam}
+            teamTitle={teamTitle}
+            nameOf={(heroId) => {
+              const p = players.find((q) => q.hero_id === heroId);
+              return p ? label(p) : "";
+            }}
+            focusSlot={focus?.player_slot ?? null}
+            startAt={watchAt}
+          />
+        </Panel>
+      )}
 
-          {tab === "players" && (
-            <div className="row" style={{ gap: 6 }}>
-              {[homeTeam, 1 - homeTeam].flatMap((team) =>
-                players
-                  .filter((p) => p.team === team)
-                  .map((p) => (
-                    <button
-                      key={p.account_id}
-                      type="button"
-                      className="hero-pick"
-                      aria-pressed={p.account_id === focus?.account_id}
-                      title={label(p)}
-                      onClick={() => setFocusId(p.account_id)}
-                    >
-                      <HeroIcon hero={heroById.get(p.hero_id)} size={32} />
-                    </button>
-                  )),
-              )}
-            </div>
-          )}
-          {tab === "players" && focus && info && (
+      {info && tab === "players" && (
+        <Panel className="match-players">
+          <div className="row" style={{ gap: 6 }}>
+            {teams.flatMap((team) =>
+              players
+                .filter((p) => p.team === team)
+                .map((p) => (
+                  <button
+                    key={p.account_id}
+                    type="button"
+                    className="hero-pick"
+                    aria-pressed={p.account_id === focus?.account_id}
+                    title={label(p)}
+                    onClick={() => setFocusId(p.account_id)}
+                  >
+                    <HeroIcon hero={heroById.get(p.hero_id)} size={32} />
+                  </button>
+                )),
+            )}
+          </div>
+          {focus && (
             <PlayerFocus
               player={focus}
               players={players}
@@ -255,74 +305,28 @@ export function MatchDetail({
               recommended={recommended.data?.accountId === focus.account_id && recommended.data.heroId === focus.hero_id ? recommended.data : null}
             />
           )}
-
-          {tab === "match" && <div className="grid-even">
-            {[homeTeam, 1 - homeTeam].map((team) => (
-              <div key={team} className={`team team-t${team} scoreboard-team`}>
-                <div className="team-head">
-                  <h2>{teamTitle(team)}</h2>
-                  <span className={`result ${info?.winning_team === team ? "win" : "loss"}`}>{info?.winning_team === team ? "Win" : "Loss"}</span>
-                </div>
-                {players
-                  .filter((p) => p.team === team)
-                  .sort((a, b) => b.net_worth - a.net_worth)
-                  .map((p) => (
-                    <div
-                      key={p.account_id}
-                      className={`scoreboard-row${p.account_id === highlight ? " me" : ""}`}
-                    >
-                      <button
-                        type="button"
-                        className="hero-pick"
-                        title={`Show ${label(p)}'s match`}
-                        onClick={() => {
-                          setFocusId(p.account_id);
-                          setTab("players");
-                        }}
-                      >
-                        <HeroIcon hero={heroById.get(p.hero_id)} size={32} />
-                      </button>
-                      <div style={{ minWidth: 0 }}>
-                        <button type="button" className="link name" onClick={() => onSelect(p.account_id)}>
-                          {nameOf.get(p.account_id) ?? `Account ${p.account_id}`}
-                        </button>
-                        <ScoreboardItems ids={finalItems(p.items)} itemById={itemById} />
-                      </div>
-                      <span className="num small">
-                        {p.kills}/{p.deaths}/{p.assists}
-                      </span>
-                      <span className="num small muted" style={{ textAlign: "right" }}>
-                        {(p.net_worth / 1000).toFixed(1)}k
-                      </span>
-                    </div>
-                  ))}
-              </div>
-            ))}
-          </div>}
-        </div>
+        </Panel>
       )}
-    </Panel>
     </div>
   );
 }
 
-/** Six items at a readable size; the full list is one click away, under the player's portrait. */
-function ScoreboardItems({ ids, itemById }: { ids: number[]; itemById: Map<number, Item> }) {
-  const shown = ids.slice(0, 6);
-  const rest = ids.length - shown.length;
+function LaneHeroes({ ids, heroById }: { ids: number[]; heroById: Map<number, Hero> }) {
   return (
-    <div className="row nowrap" style={{ gap: 3, marginTop: 3 }}>
-      {shown.map((id, i) => (
-        <ItemIcon key={`${i}-${id}`} item={itemById.get(id)} size={24} />
+    <span className="lane-heroes">
+      {ids.map((h) => (
+        <HeroIcon key={h} hero={heroById.get(h)} size={24} />
       ))}
-      {rest > 0 && <span className="small muted num">+{rest}</span>}
-    </div>
+    </span>
   );
 }
 
 const OUTCOME_LABEL: Record<LaneOutcome, string> = { stomp: "Stomp", won: "Won", even: "Even", lost: "Lost", stomped: "Stomped" };
 const outcomeTone = (o: LaneOutcome) => (o === "stomp" || o === "won" ? "good" : o === "even" ? "muted" : "bad");
-const signedPercent = (x: number) => `${x >= 0 ? "+" : "−"}${Math.round(Math.abs(x) * 100)}%`;
+const signedPercent = (x: number) => {
+  const percent = Math.round(Math.abs(x) * 100);
+  return `${percent === 0 ? "" : x > 0 ? "+" : "−"}${percent}%`;
+};
 
 function PlayerFocus({
   player,
@@ -549,121 +553,6 @@ function DamageSources({
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-const W = 520;
-const H = 150;
-const PAD = { left: 44, right: 8, top: 10, bottom: 18 };
-
-/** The home team's souls lead over the match: above the line it leads, below the enemy team. */
-function SoulsLeadChart({ points, homeTeam, homeName }: { points: LeadPoint[]; homeTeam: number; homeName: string }) {
-  const id = useId();
-  const svg = useRef<SVGSVGElement>(null);
-  const [active, setActive] = useState<number | null>(null);
-
-  const geo = useMemo(() => {
-    const end = points[points.length - 1]!.time;
-    const peak = Math.max(1000, ...points.map((p) => Math.abs(p.lead)));
-    // At most three gridlines on each side of zero.
-    const step = [1000, 2000, 5000, 10000, 20000, 50000].find((s) => peak / s <= 3) ?? 100000;
-    const top = Math.ceil(peak / step) * step;
-    const plotW = W - PAD.left - PAD.right;
-    const plotH = H - PAD.top - PAD.bottom;
-    const x = (t: number) => PAD.left + (t / end) * plotW;
-    const y = (v: number) => PAD.top + ((top - v) / (2 * top)) * plotH;
-    const line = points.map((p, i) => `${i ? "L" : "M"}${x(p.time)},${y(p.lead)}`).join("");
-    const area = `${line}L${x(end)},${y(0)}L${x(0)},${y(0)}Z`;
-    const ticks: number[] = [];
-    for (let v = -top; v <= top; v += step) ticks.push(v);
-    const minutes: number[] = [];
-    for (let m = 10; x(m * 60) < W - PAD.right - 48; m += 10) minutes.push(m);
-    return { x, y, line, area, ticks, minutes, end };
-  }, [points]);
-
-  const pick = (clientX: number) => {
-    const box = svg.current?.getBoundingClientRect();
-    if (!box) return;
-    const px = ((clientX - box.left) / box.width) * W;
-    let best = 0;
-    points.forEach((p, i) => {
-      if (Math.abs(geo.x(p.time) - px) < Math.abs(geo.x(points[best]!.time) - px)) best = i;
-    });
-    setActive(best);
-  };
-
-  const last = points[points.length - 1]!;
-  const shown = active != null ? points[active]! : null;
-  const leader = (lead: number) => (lead === 0 ? "Even" : `${lead > 0 ? homeName : "Enemy team"} +${compact(Math.abs(lead))}`);
-
-  return (
-    <div className="chart">
-      <svg
-        ref={svg}
-        viewBox={`0 0 ${W} ${H}`}
-        role="img"
-        aria-label={`Souls lead over the match. At the end: ${leader(last.lead)}.`}
-        tabIndex={0}
-        onPointerMove={(e) => pick(e.clientX)}
-        onPointerLeave={() => setActive(null)}
-        onBlur={() => setActive(null)}
-        onKeyDown={(e) => {
-          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-          e.preventDefault();
-          const at = active ?? points.length - 1;
-          setActive(Math.min(points.length - 1, Math.max(0, at + (e.key === "ArrowRight" ? 1 : -1))));
-        }}
-      >
-        <defs>
-          <clipPath id={`${id}-up`}>
-            <rect x={0} y={0} width={W} height={geo.y(0)} />
-          </clipPath>
-          <clipPath id={`${id}-down`}>
-            <rect x={0} y={geo.y(0)} width={W} height={H} />
-          </clipPath>
-        </defs>
-        {geo.ticks.map((v) => (
-          <g key={v}>
-            <line className={v === 0 ? "chart-zero" : "chart-grid"} x1={PAD.left} x2={W - PAD.right} y1={geo.y(v)} y2={geo.y(v)} />
-            <text className="chart-tick" x={PAD.left - 6} y={geo.y(v) + 3.5} textAnchor="end">
-              {v === 0 ? "0" : `${v > 0 ? "+" : "−"}${compact(Math.abs(v))}`}
-            </text>
-          </g>
-        ))}
-        <path className={`lead-area t${homeTeam}`} d={geo.area} clipPath={`url(#${id}-up)`} />
-        <path className={`lead-area t${1 - homeTeam}`} d={geo.area} clipPath={`url(#${id}-down)`} />
-        <text className={`chart-tick lead-team t${homeTeam}`} x={PAD.left + 6} y={PAD.top + 10}>
-          {homeName} ahead
-        </text>
-        <text className={`chart-tick lead-team t${1 - homeTeam}`} x={PAD.left + 6} y={H - PAD.bottom - 5}>
-          Enemy team ahead
-        </text>
-        <path className="chart-line" d={geo.line} />
-        {shown && <line className="chart-cross" x1={geo.x(shown.time)} x2={geo.x(shown.time)} y1={PAD.top} y2={H - PAD.bottom} />}
-        <circle className="chart-dot" cx={geo.x((shown ?? last).time)} cy={geo.y((shown ?? last).lead)} r={4} />
-        {geo.minutes.map((m) => (
-          <text key={m} className="chart-tick" x={geo.x(m * 60)} y={H - 4} textAnchor="middle">
-            {m}:00
-          </text>
-        ))}
-        <text className="chart-tick" x={W - PAD.right} y={H - 4} textAnchor="end">
-          {duration(geo.end)}
-        </text>
-      </svg>
-      {shown && (
-        <div
-          className="chart-tip"
-          style={{ left: `${(geo.x(shown.time) / W) * 100}%`, transform: `translateX(${shown.time > geo.end / 2 ? "-100%" : "0"})` }}
-        >
-          <strong>
-            {duration(shown.time)} · {leader(shown.lead)}
-          </strong>
-          <span className="num">
-            {compact(shown.souls[0])} vs {compact(shown.souls[1])} souls
-          </span>
-        </div>
-      )}
     </div>
   );
 }

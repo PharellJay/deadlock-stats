@@ -5,9 +5,9 @@ import { NUMBERS, verdict, type NumberId } from "../lib/strengths";
 export const scoreTone = (score: number) => `is-${verdict(score).toLowerCase()}`;
 
 /** A single match counts in whole kills; only an average needs the tenth. */
-function matchNumber(id: NumberId, value: number): string {
+export function matchNumber(id: NumberId, value: number, single = true): string {
   const { kind } = NUMBERS[id];
-  return formatNumber(kind === "tenth" ? "whole" : kind, value);
+  return formatNumber(kind === "tenth" && single ? "whole" : kind, value);
 }
 
 /** One number as a point between weak and strong, with the middle of the rank marked. */
@@ -16,16 +16,11 @@ export function ScoreLine({
   value,
   usual,
   score,
-  single,
-  children,
 }: {
   id: NumberId;
   value: number;
   usual: number;
   score: number;
-  /** `value` is from one match, not an average. */
-  single?: boolean;
-  children?: React.ReactNode;
 }) {
   const { label, kind } = NUMBERS[id];
   return (
@@ -41,9 +36,8 @@ export function ScoreLine({
       </div>
       <div className="score-line-foot small muted num">
         <span>
-          {single ? matchNumber(id, value) : formatNumber(kind, value)}, usual {formatNumber(kind, usual)}
+          {formatNumber(kind, value)}, usual {formatNumber(kind, usual)}
         </span>
-        {children}
       </div>
     </div>
   );

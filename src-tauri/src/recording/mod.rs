@@ -145,6 +145,7 @@ pub struct RecorderState {
 
 struct Running {
     id: String,
+    folder: PathBuf,
     stop: Arc<AtomicBool>,
     /// The moment of the first picture, once there is one.
     began: Arc<OnceLock<Instant>>,
@@ -247,7 +248,8 @@ impl Recorder {
 
     /// Called on every change of the game state.
     pub fn on_game_state(&self, state: &GameState) {
-        let counts = state.in_match() && !matches!(state.match_mode, MatchMode::Tutorial | MatchMode::Sandbox);
+        // Not while the game still connects and loads: starting then would only get in its way.
+        let counts = state.loaded && state.in_match() && !matches!(state.match_mode, MatchMode::Tutorial | MatchMode::Sandbox);
         let mut current = lock(&self.current);
         if counts {
             let other_match = current.as_ref().is_none_or(|c| c.match_id.is_some() && state.match_id.is_some() && c.match_id != state.match_id);
@@ -332,15 +334,18 @@ impl Recorder {
             if over {
                 self.stop();
             }
-            let running = lock(&self.running).is_some();
+            let folder = lock(&self.running).as_ref().map(|r| r.folder.clone());
+            let running = folder.is_some();
             // What the log knows about the match is still needed while its file is completed.
             if over && !running {
                 *lock(&self.current) = None;
                 *lock(&self.ended) = None;
             }
-            if running && space_checked.elapsed() > Duration::from_secs(15) {
+            if let Some(folder) = folder
+                && space_checked.elapsed() > Duration::from_secs(15)
+            {
                 space_checked = Instant::now();
-                if free_space(&self.folder()).is_some_and(|free| free < SPACE_TO_GO_ON) {
+                if free_space(&folder).is_some_and(|free| free < SPACE_TO_GO_ON) {
                     self.stop();
                     self.fail("The recording ended: the drive is full.".into());
                 }
@@ -391,7 +396,7 @@ impl Recorder {
             .name("recording".into())
             .spawn(move || me.record_one(&id, &file, &settings, (window, process_id), &thread_stop, &thread_began))
             .map_err(|e| e.to_string())?;
-        *running = Some(Running { id: video.id, stop, began, thread: Some(thread) });
+        *running = Some(Running { id: video.id, folder, stop, began, thread: Some(thread) });
         Ok(())
     }
 
@@ -445,10 +450,11 @@ impl Recorder {
         }
     }
 
-    /// Completes recordings that were running when the app or the PC went down.
+    /// Completes recordings that were running when the app or the PC went down. One whose folder is
+    /// not there now (a drive that is not plugged in) waits for the next start.
     fn repair(&self) {
         for l in self.library.list(Limits::default()) {
-            if l.video.duration_s.is_some() || l.video.kind != Kind::Recording {
+            if l.video.duration_s.is_some() || l.video.kind != Kind::Recording || !l.video.file.parent().is_some_and(Path::is_dir) {
                 continue;
             }
             match mp4::finalize(&l.video.file) {
@@ -551,6 +557,33 @@ mod tests {
         assert_eq!(score_markers(Some([7, 3, 12]), [8, 3, 13]), [MarkerKind::Kill, MarkerKind::Assist]);
         assert_eq!(score_markers(Some([7, 3, 12]), [7, 4, 12]), [MarkerKind::Death]);
         assert!(score_markers(Some([7, 3, 12]), [0, 0, 0]).is_empty());
+    }
+
+    #[test]
+    fn a_cut_short_recording_on_a_missing_drive_stays_listed() {
+        let dir = std::env::temp_dir().join(format!("deadlock-stats-repair-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("here")).unwrap();
+        let recorder = Recorder::new(&dir, dir.clone(), RecordingSettings::default(), || {});
+        for file in [dir.join("here/gone.mp4"), dir.join("unplugged/match.mp4")] {
+            recorder.library.add(Video {
+                id: String::new(),
+                kind: Kind::Recording,
+                file,
+                match_id: None,
+                hero_key: None,
+                match_mode: None,
+                started_at: now_ms(),
+                duration_s: None,
+                clock: Vec::new(),
+                shift_s: None,
+                markers: Vec::new(),
+                keep: false,
+            }).unwrap();
+        }
+        recorder.repair();
+        let left: Vec<_> = recorder.library.list(Limits::default()).into_iter().map(|l| l.video.file).collect();
+        assert_eq!(left, [dir.join("unplugged/match.mp4")]);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

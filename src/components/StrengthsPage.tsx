@@ -1,4 +1,5 @@
 import type { Hero, Rank } from "../lib/api";
+import { rankNameOf } from "../lib/assets";
 import type { ModeFilter } from "../lib/profileStats";
 import { MIN_SCORED } from "../lib/strengths";
 import type { ReadingsState } from "../lib/strengthsData";
@@ -20,9 +21,6 @@ const TABS: [StrengthsTab, string][] = [
   ["phases", "Phases"],
   ["trend", "Trend"],
 ];
-
-export const rankNameOf = (ranks: Rank[] | undefined, tier: number | null) =>
-  tier == null ? "all ranks" : (ranks?.find((r) => r.tier === tier)?.name ?? "this rank");
 
 /** What stands in place of the scores: an error, the loading state or too few matches; null when they can be shown. */
 function notReady(state: ReadingsState, mode: ModeFilter): React.ReactNode {
@@ -49,6 +47,7 @@ type Props = {
   tab: StrengthsTab;
   onTab: (tab: StrengthsTab) => void;
   accountId: number;
+  isOwn: boolean;
   mode: ModeFilter;
   /** The matches against the chosen rank, and against the own one. */
   state: ReadingsState;
@@ -68,9 +67,10 @@ type Props = {
   note: React.ReactNode;
 };
 
-export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier, next, nextTier, size, onSize, tier, onTier, rankReady, ranks, rankPanel, note }: Props) {
+export function StrengthsPage({ tab, onTab, accountId, isOwn, mode, state, own, ownTier, next, nextTier, size, onSize, tier, onTier, rankReady, ranks, rankPanel, note }: Props) {
   const rankName = rankNameOf(ranks, tier);
   const summary = tab === "summary";
+  const who = isOwn ? "You" : "Player";
   return (
     <>
       <div className="row between">
@@ -102,14 +102,14 @@ export function StrengthsPage({ tab, onTab, accountId, mode, state, own, ownTier
         (summary ? (
           <div className="summary">
             <StrengthsSummary readings={own.readings.slice(0, SUMMARY_MATCHES)} rankName={rankNameOf(ranks, ownTier)} />
-            {nextTier != null && <RankGaps state={next} title={nextTier === ownTier ? "To the rank's average" : "Next rank"} rankName={rankNameOf(ranks, nextTier)} />}
+            {nextTier != null && <RankGaps state={next} title={nextTier === ownTier ? "To the rank's average" : "Next rank"} rankName={rankNameOf(ranks, nextTier)} who={who} />}
           </div>
         ) : tab === "compare" ? (
-          <StrengthsPanel state={state} size={size} onSize={onSize} rankName={rankName} />
+          <StrengthsPanel state={state} size={size} onSize={onSize} rankName={rankName} who={who} />
         ) : (
           <div className="grid-even">
-            <PhaseTable matches={state.matches.slice(0, size)} tier={tier} rankName={rankName} ready={rankReady} />
-            <SoulsCurve accountId={accountId} mode={mode} size={size} tier={tier} rankName={rankName} ready={rankReady} />
+            <PhaseTable matches={state.matches.slice(0, size)} tier={tier} rankName={rankName} ready={rankReady} who={who} />
+            <SoulsCurve accountId={accountId} mode={mode} size={size} tier={tier} rankName={rankName} ready={rankReady} who={who} />
           </div>
         ))}
     </>

@@ -20,7 +20,12 @@ focusManager.setEventListener((onFocus) => {
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // Everything goes through the Rust side, and much of it is on this PC. Without this, no request
+    // starts while Windows reports no network, and a page loads forever instead of saying so.
+    mutations: { networkMode: "always" },
     queries: {
+      networkMode: "always",
+      refetchOnReconnect: true,
       refetchOnWindowFocus: false,
       // The Rust side caches every API answer for 5 minutes or longer (api.rs `ttl_for`), so a page
       // switch within that time reuses the parsed data instead of another IPC round trip and zod pass.

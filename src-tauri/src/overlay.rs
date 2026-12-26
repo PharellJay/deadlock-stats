@@ -11,10 +11,11 @@
 //! freezes for 100 to 200 ms while a window is above it: Windows switches how it shows the game
 //! (multiplane overlay, MPO). Only turning MPO off in Windows ended that in tests.
 //!
-//! With the setting on, the overlay also opens by itself when a match starts and goes away
-//! when it ends, unless the player had opened it by hand: then it stays.
+//! With the setting on, the overlay also opens by itself once a match has loaded (never while the
+//! game still connects) and goes away when it ends, unless the player had opened it by hand: then it stays.
 //!
-//! A hotkey (`hotkeys`) folds the overlay in and out; the page does that.
+//! A hotkey (`hotkeys`) folds the overlay in and out; the page does that. Another one closes it and
+//! opens it again.
 //!
 //! The overlay first opens at the top left, below the game's top bar, and from then on where
 //! the player left it.
@@ -97,10 +98,13 @@ fn set_visible(app: &AppHandle, visible: bool, overlay: &AutoOverlay) -> Result<
 pub struct AutoOverlay {
     enabled: AtomicBool,
     in_match: AtomicBool,
+    loaded: AtomicBool,
     /// Wanted because the match started (setting on).
     by_match: AtomicBool,
     /// Wanted because the player opened it; stays after the match.
     by_hand: AtomicBool,
+    /// Whether the player closed it in this match.
+    closed: Mutex<ClosedInMatch>,
     /// The window exists as far as we know; if it is gone, the player closed it.
     open: AtomicBool,
     /// What we last set. Kept here so the follow loop never has to ask the main thread.
@@ -117,6 +121,24 @@ pub struct AutoOverlay {
     hidden_from_video: AtomicBool,
     /// The game's long frames in this match, with and without the overlay.
     hitches: Mutex<HitchTally>,
+}
+
+/// Remembers that the player closed the overlay, until another match begins. Joining the same match
+/// again after a lost connection does not open it.
+#[derive(Default)]
+struct ClosedInMatch {
+    by_player: bool,
+    match_id: Option<u64>,
+}
+
+impl ClosedInMatch {
+    /// `began`: the game state just went into a match.
+    fn on_match(&mut self, began: bool, match_id: Option<u64>) {
+        if began && (match_id.is_none() || match_id != self.match_id) {
+            *self = Self::default();
+        }
+        self.match_id = match_id.or(self.match_id);
+    }
 }
 
 impl AutoOverlay {
@@ -192,6 +214,10 @@ impl AutoOverlay {
         self.enabled.store(enabled, Ordering::Relaxed);
     }
 
+    fn set_closed(&self, by_player: bool) {
+        self.closed.lock().unwrap_or_else(|e| e.into_inner()).by_player = by_player;
+    }
+
     fn wanted(&self) -> bool {
         self.by_match.load(Ordering::Relaxed) || self.by_hand.load(Ordering::Relaxed)
     }
@@ -248,6 +274,7 @@ impl AutoOverlay {
     /// then shows as soon as Deadlock is in front again.
     pub fn open_by_hand(&self, app: &AppHandle) -> Result<(), String> {
         self.by_hand.store(true, Ordering::Relaxed);
+        self.set_closed(false);
         let _gate = self.gate.lock().unwrap_or_else(|e| e.into_inner());
         set_visible(app, true, self)?;
         self.shown.store(true, Ordering::Relaxed);
@@ -256,9 +283,17 @@ impl AutoOverlay {
     }
 
     /// Called on every game state change.
-    pub fn on_game_state(&self, app: &AppHandle, in_match: bool) {
+    pub fn on_game_state(&self, app: &AppHandle, in_match: bool, loaded: bool, match_id: Option<u64>) {
         let was_in_match = self.in_match.swap(in_match, Ordering::Relaxed);
-        if in_match && !was_in_match && self.enabled.load(Ordering::Relaxed) {
+        let was_loaded = self.loaded.swap(loaded, Ordering::Relaxed);
+        let closed = {
+            let mut closed = self.closed.lock().unwrap_or_else(|e| e.into_inner());
+            if in_match {
+                closed.on_match(!was_in_match, match_id);
+            }
+            closed.by_player
+        };
+        if loaded && !was_loaded && !closed && self.enabled.load(Ordering::Relaxed) {
             self.by_match.store(true, Ordering::Relaxed);
             crate::log_line(format_args!(
                 "[overlay] on for the match (in front: {:?})",
@@ -277,15 +312,33 @@ impl AutoOverlay {
         }
     }
 
+    /// Opened with a hotkey: during a match it still goes away afterwards.
+    fn open_by_hotkey(&self, app: &AppHandle) {
+        let wish = if self.in_match.load(Ordering::Relaxed) { &self.by_match } else { &self.by_hand };
+        wish.store(true, Ordering::Relaxed);
+        self.set_closed(false);
+        self.apply(app);
+    }
+
     /// The fold hotkey: folds a visible overlay in or out; opens it when it is closed, or when it
     /// went away after a match.
     pub fn on_fold_hotkey(&self, app: &AppHandle) {
         if !self.wanted() || app.get_webview_window(LABEL).is_none() {
-            if let Err(error) = self.open_by_hand(app) {
-                crate::log_line(format_args!("[overlay] could not open: {error}"));
-            }
+            self.open_by_hotkey(app);
         } else if self.shown.load(Ordering::Relaxed) {
             let _ = app.emit_to(LABEL, "overlay-fold", ());
+        }
+    }
+
+    /// The close hotkey: closes the overlay, and opens it when it is closed.
+    pub fn on_close_hotkey(&self, app: &AppHandle) {
+        if self.wanted() && app.get_webview_window(LABEL).is_some() {
+            self.by_match.store(false, Ordering::Relaxed);
+            self.by_hand.store(false, Ordering::Relaxed);
+            self.set_closed(true);
+            self.apply(app);
+        } else {
+            self.open_by_hotkey(app);
         }
     }
 
@@ -305,6 +358,7 @@ impl AutoOverlay {
                 self.shown.store(false, Ordering::Relaxed);
                 self.by_match.store(false, Ordering::Relaxed);
                 self.by_hand.store(false, Ordering::Relaxed);
+                self.set_closed(true);
                 continue;
             }
             if !self.in_match.load(Ordering::Relaxed) || !self.wanted() {
@@ -412,8 +466,25 @@ mod foreground {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEADLOCK_APP_ID, is_fullscreen, video_settings};
+    use super::{ClosedInMatch, DEADLOCK_APP_ID, is_fullscreen, video_settings};
     use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn a_closed_overlay_stays_closed_until_another_match() {
+        let mut closed = ClosedInMatch::default();
+        closed.on_match(true, None);
+        closed.on_match(false, Some(7));
+        closed.by_player = true;
+        closed.on_match(true, Some(7));
+        assert!(closed.by_player, "joined the same match again");
+        closed.on_match(true, None);
+        assert!(!closed.by_player, "a new match without its id yet");
+        closed.by_player = true;
+        closed.on_match(false, Some(8));
+        assert!(closed.by_player, "the id came after closing");
+        closed.on_match(true, Some(9));
+        assert!(!closed.by_player);
+    }
 
     #[test]
     fn only_exclusive_full_screen_counts() {

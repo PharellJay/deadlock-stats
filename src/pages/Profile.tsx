@@ -10,7 +10,7 @@ import {
   playerRankSchema,
   query,
 } from "../lib/api";
-import { badgeParts, heroByCodename, rankLabel, useHeroById, useHeroes, useRanks } from "../lib/assets";
+import { badgeParts, heroByCodename, rankLabel, rankNameOf, useHeroById, useHeroes, useRanks } from "../lib/assets";
 import { count, errorText, formatNumber, kda, timeAgo } from "../lib/format";
 import {
   mateStatsKey,
@@ -51,7 +51,7 @@ import { PlayerTags } from "../components/PlayerTags";
 import { StandingMark } from "../components/Standing";
 import { GlanceCard, RadarCard, RankSelect, type WindowSize } from "../components/StrengthsPanel";
 import type { DeathPhase } from "../lib/deaths";
-import { HeroStrengthsTab, rankNameOf, StrengthsPage, type StrengthsTab } from "../components/StrengthsPage";
+import { HeroStrengthsTab, StrengthsPage, type StrengthsTab } from "../components/StrengthsPage";
 import { RankHistory } from "../components/RankHistory";
 import { HeroFocus } from "../components/HeroFocus";
 import { PageTabs, SubjectHead } from "../components/SubjectHead";
@@ -81,8 +81,8 @@ export function ProfilePage({ accountId, section, onSection, onSelect, ownAccoun
   return <PlayerProfile key={shown} section={section} onSection={onSection} accountId={shown} ownAccountId={ownAccountId} onSelect={onSelect} />;
 }
 
-/** Beside twelve heroes this many matches on one of them end at about the same height. */
-/** Lower windows show fewer (.hero-stats). */
+/** Beside twelve heroes this many matches on one of them end at about the same height. Lower windows
+ * show fewer (.hero-stats). */
 const HERO_MATCHES = 10;
 
 /** Style tags look at this many matches: enough to be more than luck, few enough to be about now. */
@@ -243,7 +243,6 @@ function PlayerProfile({
   const losses = useMemo(() => losingRun(counted), [counted]);
   const drop = useMemo(() => sessionDrop(sessionSlots(playSessions)), [playSessions]);
 
-
   // Strengths and tags: against the player's own rank unless another one is picked.
   const [size, setSize] = useState<WindowSize>(20);
   const [pickedTier, setPickedTier] = useState<number | null | undefined>(undefined);
@@ -255,7 +254,6 @@ function PlayerProfile({
   const [strengthsTab, setStrengthsTab] = useState<StrengthsTab>("summary");
   const [heroesTab, setHeroesTab] = useState<"stats" | "strengths">("stats");
   const [deathPhase, setDeathPhase] = useState<DeathPhase | "all">("all");
-  const reviewed = openMatch ? own.readings[own.matches.findIndex((m) => m.matchId === openMatch.id)] : undefined;
   const nextRankOpen = section === "strengths" && strengthsTab === "summary";
   // The next rank up from the own one, without one from the rank of the opponents.
   const guessed = useLevelFromOpponents(nextRankOpen && rankKnown && ownTier == null ? accountId : null);
@@ -333,7 +331,7 @@ function PlayerProfile({
   };
 
   if (openMatch != null)
-    return <MatchDetail key={openMatch.id} matchId={openMatch.id} replayAt={openMatch.at} review={reviewed} heroById={heroById} highlight={accountId} onClose={closeMatch} onSelect={openPlayer} />;
+    return <MatchDetail key={openMatch.id} matchId={openMatch.id} replayAt={openMatch.at} heroById={heroById} highlight={accountId} onClose={closeMatch} onSelect={openPlayer} />;
 
   const rankName = rankNameOf(ranks.data, ownTier);
   const badge = rank.data?.badge;
@@ -494,6 +492,7 @@ function PlayerProfile({
           tab={strengthsTab}
           onTab={setStrengthsTab}
           accountId={accountId}
+          isOwn={isOwn}
           mode={modeFilter}
           state={compared}
           own={own}
@@ -527,6 +526,7 @@ function PlayerProfile({
       {section === "deaths" && (
         <DeathsPanel
           accountId={accountId}
+          isOwn={isOwn}
           mode={modeFilter}
           state={compared}
           phase={deathPhase}

@@ -14,7 +14,9 @@ import {
   playerHeroStatsSchema,
   query,
   steamProfileSchema,
+  type GamePhase,
   type GameState,
+  type LiveBoard,
   type LiveRoster,
   type ModTeam,
 } from "./api";
@@ -85,6 +87,11 @@ export function useModTeam(): ModTeam | null {
   return useBackendValue<ModTeam>("get_mod_team", "mod-team");
 }
 
+/** Everyone's souls, level and K/D/A from the build loader mod; null outside a match and without the mod. */
+export function useLiveBoard(): LiveBoard | null {
+  return useBackendValue<LiveBoard>("get_live_board", "live-board");
+}
+
 /** The roster is fetched by the Rust side (with retries) and shared by all windows. */
 export function useLiveRoster(): LiveRoster | null {
   return useBackendValue<LiveRoster>("get_live_roster", "live-roster");
@@ -118,6 +125,18 @@ export function modPresent(view: SettingsView | null): boolean {
 export function useSettingsView(): SettingsView | null {
   return useSettingsQuery().data ?? null;
 }
+
+export const phaseText: Record<GamePhase, string> = {
+  NotRunning: "Deadlock not running",
+  MainMenu: "In the main menu",
+  Hideout: "In the hideout",
+  PartyHideout: "In the hideout with a party",
+  InQueue: "In queue",
+  MatchIntro: "Match loading",
+  InMatch: "In match",
+  PostMatch: "Match over",
+  Spectating: "Spectating",
+};
 
 export function isMatchPhase(game: GameState | null): game is GameState & { matchId: number } {
   return !!game && game.matchId != null && (game.phase === "MatchIntro" || game.phase === "InMatch");

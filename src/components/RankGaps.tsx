@@ -8,7 +8,7 @@ import { ErrorNote, Panel, Skeleton } from "./ui";
 const SHOWN = 6;
 
 /** What separates a player from the next rank: a bar per number, filled up to where they are, red for the rest. */
-export function RankGaps({ state, title, rankName }: { state: ReadingsState; title: string; rankName: string }) {
+export function RankGaps({ state, title, rankName, who }: { state: ReadingsState; title: string; rankName: string; who: string }) {
   const { gaps, reached, total } = useMemo(() => rankGaps(state.readings.slice(0, SUMMARY_MATCHES)), [state.readings]);
   if (state.error) return <ErrorNote error={state.error} prefix="The next rank could not be loaded. " />;
   if (!state.pending && total === 0) return null;
@@ -19,7 +19,7 @@ export function RankGaps({ state, title, rankName }: { state: ReadingsState; tit
         !state.pending && (
           <span className="gap-legend">
             <span>
-              <i className="you" /> You
+              <i className="you" /> {who}
             </span>
             <span>
               <i className="missing" /> Gap to {rankName}
@@ -43,7 +43,7 @@ export function RankGaps({ state, title, rankName }: { state: ReadingsState; tit
               <div key={id}>
                 <div className="gap-bar-head">
                   <span className="strong">{label}</span>
-                  <span className="num" title={`You / usual in ${rankName}`}>
+                  <span className="num" title={`${who} / usual in ${rankName}`}>
                     <strong>{formatNumber(kind, value)}</strong> <span className="muted">/ {formatNumber(kind, usual)}</span>
                   </span>
                 </div>

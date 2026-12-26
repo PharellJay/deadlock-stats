@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { call, type GameState, type RecommendedBuildRecord } from "../lib/api";
-import { BUILD_SECTIONS } from "../lib/builds";
+import { BUILD_SECTIONS } from "../lib/buildSelection";
 import { useCurrentHero } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
 import { useMatchTeams } from "../lib/enemies";

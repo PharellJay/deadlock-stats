@@ -1,15 +1,16 @@
 import { useMemo } from "react";
 import { PlayerTags } from "../components/PlayerTags";
 import { FEW_GAMES, HeroIcon, HeroPortrait, Icon, RankBadge, SteamButton, WinRate } from "../components/ui";
-import { call, type GameState, type LiveRoster, type PlayerHeroStats, type RosterPlayer } from "../lib/api";
+import { call, type GameState, type LivePlayer, type LiveRoster, type PlayerHeroStats, type RosterPlayer } from "../lib/api";
 import { rankLabel, useHeroById, useRanks } from "../lib/assets";
 import { errorText, kda, wilsonLower } from "../lib/format";
-import { expectedPlayers, useHistoryWith, useParties, useRosterMatches, useRosterStats, useRosterTags } from "../lib/live";
+import { expectedPlayers, useHistoryWith, useLiveBoard, useParties, useRosterMatches, useRosterStats, useRosterTags } from "../lib/live";
 import { partiesTogether, partyLabel, partyTag, type Party } from "../lib/parties";
 import type { PlayerTag } from "../lib/playerTags";
 import { modeOfName } from "../lib/profileStats";
 import { averageBadge } from "../lib/rankHistory";
 import { openSeats, rosterPending, rosterTeams } from "../lib/roster";
+import { richestEnemy, shortSouls } from "../lib/souls";
 
 type Props = {
   game: GameState;
@@ -37,6 +38,22 @@ type PlayerView = RosterPlayer & {
 
 /** For seats and names that are still on their way. */
 const LOADING = "Loading \u2026";
+
+/** From here on the overlay's rows tell how everyone is doing instead of who they are. */
+const ROWS_LIVE_FROM_S = 180;
+
+const score = (p: LivePlayer) => (p.kills == null || p.deaths == null || p.assists == null ? null : `${p.kills}/${p.deaths}/${p.assists}`);
+
+/** Everyone's values right now, by hero and side; the richest enemy apart. */
+function useLiveValues(myTeam: number | null) {
+  const board = useLiveBoard();
+  return useMemo(() => {
+    const richest = richestEnemy(board);
+    const of = (p: RosterPlayer): LivePlayer | undefined =>
+      myTeam == null || p.heroId <= 0 ? undefined : board?.players.find((x) => x.heroId === p.heroId && (x.side === "enemy") === (p.team !== myTeam));
+    return { clockS: board?.clockS ?? 0, of, richest };
+  }, [board, myTeam]);
+}
 
 /** Players per team, or 0 where it can be any number (private lobbies, bots). */
 const teamSize = (game: GameState) => (modeOfName(game.matchMode) === "other" ? 0 : expectedPlayers(game) / 2);
@@ -138,6 +155,7 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
   const { myTeam, views } = useRosterViews(game, live);
   const rankAssets = useRanks();
   const heroById = useHeroById();
+  const now = useLiveValues(myTeam);
   const enemies = useMemo(
     () => (myTeam == null ? [] : views.filter((p) => p.team !== myTeam).sort((a, b) => threat(b) - threat(a))),
     [views, myTeam],
@@ -155,6 +173,7 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
           const hero = heroById.get(p.heroId);
           const games = p.onHero?.matches_played ?? 0;
           const strong = games >= 30 && threat(p) >= 0.5;
+          const live = now.of(p);
           const mainHero = p.main && p.main.hero_id !== p.heroId ? heroById.get(p.main.hero_id) : undefined;
           const body = (
             <>
@@ -166,6 +185,13 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
               <span className="ledger-rank-badge">
                 <RankBadge ranks={rankAssets.data} badge={p.badge} size={20} label />
               </span>
+              {live?.souls != null && (
+                <span className="ledger-now num" title={live === now.richest ? "The most souls of the enemy team" : undefined}>
+                  <strong className={live === now.richest ? "richest" : undefined}>{shortSouls(live.souls)}</strong>
+                  {score(live)}
+                  {live.level != null && <span className="muted">lvl {live.level}</span>}
+                </span>
+              )}
               <span className="ledger-tags">
                 {strong && <span className="tag danger">Strong on hero</span>}
                 {(p.newOnHero || (games > 0 && games < FEW_GAMES)) && <span className="tag">New on hero</span>}
@@ -206,6 +232,7 @@ export function EnemyLedger({ game, live, onOpenProfile }: { game: GameState; li
 
 export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }: Props) {
   const { own, myTeam, order, views, parties } = useRosterViews(game, live);
+  const now = useLiveValues(myTeam);
   const rankAssets = useRanks();
   const heroById = useHeroById();
 
@@ -246,6 +273,7 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
     const hero = heroById.get(p.heroId);
     const mainHero = p.main && p.main.hero_id !== p.heroId ? heroById.get(p.main.hero_id) : undefined;
     const isMe = p.accountId === own;
+    const live = now.of(p);
     return (
       <div key={p.accountId} className={`player-row${isMe ? " me" : ""}`}>
         <HeroPortrait hero={hero} height={56} />
@@ -283,10 +311,15 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
           <span className="stat-value">{p.onHero ? kda(p.onHero, 1) : "–"}</span>
           <span className="stat-label">KDA</span>
         </div>
-        <div className="stat total">
+        {live?.souls != null ? (
+          <div className="stat live-now">
+            <span className={`stat-value${live === now.richest ? " richest" : ""}`}>{shortSouls(live.souls)}</span>
+            <span className="stat-label num">{score(live)}</span>
+          </div>
+        ) : <div className="stat total">
           <span className="stat-value">{p.total.matches ? <WinRate rate={p.total.wins / p.total.matches} games={p.total.matches} /> : "–"}</span>
           <span className="stat-label">{p.total.matches ? `${p.total.matches} total` : "total"}</span>
-        </div>
+        </div>}
         <div className="player-actions">
           <SteamButton accountId={p.accountId} />
         </div>
@@ -312,6 +345,18 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
       p.againstMe && `${p.againstMe.matches}× vs you`,
       ...p.tags.map((t) => t.reason.replace(/\.$/, "")),
     ];
+    const live = now.clockS >= ROWS_LIVE_FROM_S ? now.of(p) : undefined;
+    if (live?.souls != null) {
+      return (
+        <div key={p.accountId} className={`player-compact live num${p.accountId === own ? " me" : ""}`} title={facts.filter(Boolean).join("\n")}>
+          <HeroIcon hero={hero} size={22} />
+          <span className="muted compact-level">{live.level}</span>
+          <span className="name">{hero?.name}</span>
+          <span className="muted">{score(live)}</span>
+          <span className={`compact-souls${live === now.richest ? " richest" : ""}`}>{shortSouls(live.souls)}</span>
+        </div>
+      );
+    }
     const streak = p.tags.find((t) => t.id === "win-streak" || t.id === "losing-streak");
     return (
       <div key={p.accountId} className={`player-compact${p.accountId === own ? " me" : ""}${partyEdge(p)}`} title={facts.filter(Boolean).join("\n")}>
@@ -342,6 +387,8 @@ export function RosterView({ game, live, onOpenProfile, compact, enemiesFirst }:
     <div className={compact ? "teams compact" : "teams"}>
       {teams.map((team) => {
         const members = views.filter((p) => p.team === team);
+        // The richest first, once the rows are about souls.
+        if (compact && now.clockS >= ROWS_LIVE_FROM_S) members.sort((a, b) => (now.of(b)?.souls ?? 0) - (now.of(a)?.souls ?? 0));
         const avg = teamAverage(members);
         const partyNames = parties.filter((x) => members.some((p) => p.accountId === x.members[0])).map((x) => partyLabel(x.members.length));
         const title = myTeam == null ? `Team ${team + 1}` : team === myTeam ? "Your team" : "Enemy team";

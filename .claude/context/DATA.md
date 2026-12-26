@@ -4,7 +4,7 @@ Deadlock Stats depends entirely on [deadlock-api.com](https://api.deadlock-api.c
 
 ## Requests
 
-- Every request goes through `api_get` → `ApiClient` in `src-tauri/src/api.rs`. It caches by path with a TTL from `ttl_for`, runs at most a few uncached requests at a time, and on 429/503/504 blocks that path until `Retry-After` has passed.
+- Every request goes through `api_get` → `ApiClient` in `src-tauri/src/api.rs`. It caches by path with a TTL from `ttl_for`, runs at most a few uncached requests at a time, and on 503/504 blocks that request until `Retry-After` has passed, on 429 the whole endpoint.
 - A new path needs a TTL that fits how fast its data changes (assets a day, analytics an hour, match history minutes, active matches seconds) and a row in the ARCHITECTURE.md table.
 - Query keys and paths contain every parameter, so the cache and TanStack Query agree.
 - Prefer bulk endpoints (`account_ids=1,2,3`, `match_ids=…`) over one request per player.
@@ -22,7 +22,7 @@ Some calls are scarce for everyone on the user's IP:
 
 ## Statistics
 
-- Rank by the Wilson lower bound (`wilsonLower` in `format.ts`), not by raw win rate, so a small sample does not top a list.
+- Rank by the Wilson lower bound (`wilsonLower` in `wilson.ts`), not by raw win rate, so a small sample does not top a list.
 - Compare like with like: items against purchases in the same game phase, ability orders against orders of the same length. Write down the bias a comparison still has.
 - Show the sample (matches, purchases, players) next to every rate, and say "not enough data" instead of showing a number from a handful of games.
 - Deltas are in percentage points with a sign (`+2.4`), never colour alone.

@@ -6,7 +6,7 @@
 
 web
 
-Desktop app: Tauri 2 with a WebView2 frontend on Windows. Two windows: the main window (min. 900 × 600, default 1200 × 780) and a borderless, always-on-top overlay that is 400 px wide, sizes itself to its content and never takes focus from the game.
+Desktop app: Tauri 2 with a WebView2 frontend on Windows. Two windows: the main window (min. 900 × 600, default 1200 × 780) and a borderless, always-on-top overlay that is 440 px wide, sizes itself to its content and never takes focus from the game.
 
 ## Users
 
@@ -24,7 +24,7 @@ Deadlock Stats shows public Deadlock statistics where they help a decision: the 
 - No Overwolf and no other overlay SDK.
 - It never touches the game process: no memory reading, injection or hooking. It reads the game's `console.log` and Steam's library files and calls `api.deadlock-api.com`. Its only file in the game folder is the optional build loader mod, which the player installs and removes in Settings. When a game update switches mods off in `gameinfo.gi`, it says so and puts the one addons line back on the player's click.
 - The build is built for this enemy team, not a generic tier build, and it reaches the game through the game's own "paste build" button: pressed by the player, or by the optional build loader mod, which the player installs from Settings. The build code is written locally; nothing is published.
-- Match recording is being looked into, not built. If it comes, it is optional, off by default, and recordings and clips are saved only on the user's computer, never uploaded.
+- Match recording is optional and off by default. The picture comes from Windows, never from the game process, and recordings and clips are saved only on the user's computer, never uploaded.
 - No accounts, no login, no backend, no telemetry.
 
 ## Operating Context
@@ -38,7 +38,7 @@ Deadlock Stats shows public Deadlock statistics where they help a decision: the 
 ## Capabilities and Constraints
 
 - Pages: Live, Profile, Heroes, Items, Leaderboard, Recordings, Settings, plus the overlay window.
-- Live: game phase, own hero, recommended build (Lane, Mid game, Late game, Counter, Optional), matchup win rates, skill order, copy to clipboard, closest published build, both teams with rank, win rate and KDA on hero, main hero, games played with or against the user.
+- Live: game phase, own hero, recommended build (Lane, Mid game, Late game, Counter, If ahead, Optional), matchup win rates, skill order, copy to clipboard, closest published build, both teams with rank, win rate and KDA on hero, main hero, games played with or against the user.
 - Search field on every page (Ctrl+K): heroes, items, and players by Steam name, account ID, SteamID64 or profile link.
 - Heroes: tier list by Wilson lower bound with rank and period filters, or the best picks against the enemies chosen. Each hero has its own page: recommended build, skill order, items per phase and against the team, player builds, matchups and partners, the user's own matches.
 - Profile: own profile opens automatically; name, tags, grade and rank stay on top of every tab. Overview (matches, including local ones not yet on the API, form and teammates), Performance, Heroes, Deaths; per-match scoreboard, Steam link.

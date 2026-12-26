@@ -1,5 +1,6 @@
 /** Where, when and to whom a player died over their last matches. Pure logic, tested in Node. */
 import type { DeathMatch } from "./api";
+import { LANE_END_S, MID_END_S } from "./phases.ts";
 
 export type DeathPhase = "lane" | "mid" | "late";
 
@@ -20,8 +21,6 @@ export type DeathSummary = {
   killers: { heroId: number; deaths: number; matches: number }[];
 };
 
-const LANE_END_S = 540;
-const MID_END_S = 1500;
 /** The fourth lane of the older map, where positions do not fit today's picture. */
 const OLD_LANE = 3;
 

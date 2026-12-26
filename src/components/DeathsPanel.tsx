@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 import type { Hero, Rank } from "../lib/api";
-import { useMap } from "../lib/assets";
+import { rankNameOf, useMap } from "../lib/assets";
 import { nearestDeath, phaseOf, summarizeDeaths, type Death, type DeathPhase } from "../lib/deaths";
 import { duration } from "../lib/format";
 import type { ModeFilter } from "../lib/profileStats";
 import { numberSummary } from "../lib/strengths";
 import { DEATH_MATCHES, useDeathMatches, type ReadingsState } from "../lib/strengthsData";
-import { rankNameOf } from "./StrengthsPage";
 import { RankSelect } from "./StrengthsPanel";
 import { Empty, ErrorNote, HeroIcon, Panel, Skeleton } from "./ui";
 
@@ -23,6 +22,7 @@ const REACH = 0.03;
 /** Where, when and to whom the player died lately; a click on a death opens its replay. */
 export function DeathsPanel({
   accountId,
+  isOwn,
   mode,
   state,
   phase,
@@ -34,6 +34,7 @@ export function DeathsPanel({
   onOpen,
 }: {
   accountId: number;
+  isOwn: boolean;
   mode: ModeFilter;
   /** The matches read against the picked rank. */
   state: ReadingsState;
@@ -87,7 +88,7 @@ export function DeathsPanel({
           </span>
         }
       >
-        {summary && map.data ? <DeathMap image={map.data.images.minimap} deaths={shown} heroById={heroById} onOpen={onOpen} /> : <div className="death-map" />}
+        {summary && map.data ? <DeathMap image={map.data.images.minimap} deaths={shown} heroById={heroById} base={isOwn ? "Your base" : "Own base"} onOpen={onOpen} /> : <div className="death-map" />}
       </Panel>
       <div className="stack">
         <Panel title={summary ? `Last ${summary.matches} matches` : "Last matches"} aside={<RankSelect tier={tier} onTier={onTier} ranks={ranks} />}>
@@ -142,11 +143,13 @@ function DeathMap({
   image,
   deaths,
   heroById,
+  base,
   onOpen,
 }: {
   image: string;
   deaths: Death[];
   heroById: Map<number, Hero>;
+  base: string;
   onOpen: (matchId: number, time: number) => void;
 }) {
   const [near, setNear] = useState<Death | null>(null);
@@ -175,7 +178,7 @@ function DeathMap({
         {active?.at && <circle className="active" cx={active.at.x * 1000} cy={active.at.y * 1000} r={13} />}
       </svg>
       <span className="death-base top">Enemy base</span>
-      <span className="death-base">Your base</span>
+      <span className="death-base">{base}</span>
       {active?.at && (
         <span className={`death-tip${active.at.x > 0.6 ? " left" : ""}`} style={{ left: `${active.at.x * 100}%`, top: `${active.at.y * 100}%` }}>
           {active.killerHero != null && <HeroIcon hero={heroById.get(active.killerHero)} size={22} />}

@@ -138,6 +138,9 @@ export function badgeParts(badge: number | null | undefined): { tier: number; su
   return { tier: Math.floor(badge / 10), subrank: badge % 10 };
 }
 
+export const rankNameOf = (ranks: Rank[] | undefined, tier: number | null) =>
+  tier == null ? "all ranks" : (ranks?.find((r) => r.tier === tier)?.name ?? "this rank");
+
 export function rankLabel(ranks: Rank[] | undefined, badge: number | null | undefined): string {
   const parts = badgeParts(badge);
   if (!parts) return "Unranked";

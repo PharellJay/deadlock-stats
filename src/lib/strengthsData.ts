@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
-import { ApiCallError, apiGet, deathMatchSchema, heroMetricsSchema, performancePointSchema, query, statMatchSchema, type StatMatch } from "./api";
+import { ApiCallError, apiGet, deathMatchSchema, heroMetricsSchema, heroPerformancePointSchema, performancePointSchema, playerRankSchema, query, statMatchSchema, type MatchInfo, type StatMatch } from "./api";
+import { badgeParts } from "./assets";
+import { rankPlayers, type Place } from "./matchRanking";
 import { MIN_MATCH_S } from "./matchLength";
 import type { ModeFilter } from "./profileStats";
+import { REGULAR_MODE } from "./replay";
 import { MIN_CURVE_SAMPLES, rankCurve } from "./souls";
-import { LANE_END_S, readMatch, type Benchmark, type MatchReadings, type Snapshot, type StrengthMatch } from "./strengths";
+import { LANE_END_S } from "./phases";
+import { readMatch, type Benchmark, type MatchReadings, type Snapshot, type StrengthMatch } from "./strengths";
 
 const DAY_S = 24 * 60 * 60;
 const HOUR_MS = 60 * 60 * 1000;
@@ -156,6 +160,21 @@ export function usePerformanceCurve(tier: number | null, enabled = true) {
   });
 }
 
+/** Averages over a match on one hero at a rank, for the live grade: six days hold thousands of players. */
+export function useHeroCurve(heroId: number | null, tier: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ["hero-curve", heroId, tier],
+    enabled: enabled && heroId != null,
+    staleTime: HOUR_MS,
+    queryFn: () =>
+      apiGet(
+        `/v1/analytics/player-performance-curve${query({ resolution: 0, min_unix_timestamp: today() - 6 * DAY_S, hero_ids: heroId ?? undefined, ...tierBadges(tier) })}`,
+        z.array(heroPerformancePointSchema),
+      ),
+    select: (points) => points.filter((p) => p.samples >= MIN_CURVE_SAMPLES).sort((a, b) => a.game_time - b.game_time),
+  });
+}
+
 /** The usual souls over a match at a rank, ready for `soulsAt`. */
 export function useSoulsCurve(tier: number | null, enabled = true) {
   const curve = usePerformanceCurve(tier, enabled);
@@ -239,4 +258,20 @@ export function useReadings(accountId: number, mode: ModeFilter, tier: number | 
   const error = matches.error ?? bench.error;
   const empty = matches.data?.length === 0;
   return { readings, matches: read, error, pending: mode.id !== "brawl" && !error && !empty && (matches.isPending || bench.isPending) };
+}
+
+/** Everyone's place in a match by hero, read against the rank of `accountId` like that player's match list. */
+export function useMatchRanking(match: MatchInfo | null, accountId: number): { places: Map<number, Place>; tier: number | null; pending: boolean } {
+  // Street Brawl has other numbers, and a match that ended too soon says nothing.
+  const ranked = match?.game_mode === REGULAR_MODE && match.duration_s >= MIN_MATCH_S ? match : null;
+  const rank = useQuery({
+    queryKey: ["rank", accountId],
+    enabled: ranked != null,
+    queryFn: () => apiGet(`/v1/players/${accountId}/rank`, playerRankSchema),
+  });
+  const tier = badgeParts(rank.data?.badge)?.tier || null;
+  const ready = ranked != null && !rank.isPending;
+  const bench = useBenchmark(ready ? ranked.players.map((p) => p.hero_id) : [], tier);
+  const places = useMemo(() => (ranked && bench.data ? rankPlayers(ranked.players, ranked, bench.data) : new Map<number, Place>()), [ranked, bench.data]);
+  return { places, tier, pending: ranked != null && !bench.data && !bench.error };
 }

@@ -2,11 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { call } from "../lib/api";
 import { CONTRIBUTORS, CORE_TEAM, ROLE_LABEL, type CoreMember } from "../lib/team";
-import { ProjectLinks } from "./ProjectLinks";
+import { BrandLogo, ProjectLinks } from "./ProjectLinks";
 import { Icon, LogoMark } from "./ui";
 
 const openGithub = (login: string) => {
   call("open_github", { login }).catch(() => {});
+};
+const openKofi = (name: string) => {
+  call("open_kofi", { name }).catch(() => {});
 };
 
 type GithubUser = { login: string; name: string | null; bio: string | null; avatarUrl: string; publicRepos: number; followers: number };
@@ -44,16 +47,29 @@ function Avatar({ login, size }: { login: string; size: number }) {
 
 function MemberCard({ member }: { member: CoreMember }) {
   const user = useGithubUser(member.login).data;
+  const { kofi } = member;
   return (
-    <button type="button" className="member" onClick={() => openGithub(member.login)} title={`Open @${member.login} on GitHub`}>
+    <div className="member">
       <Avatar login={member.login} size={40} />
       <span className="member-text">
         <strong className="ellipsis">{user?.name ?? member.name}</strong>
         <span className="small muted ellipsis">@{member.login}</span>
         {user?.bio && <span className="small faint member-bio">{user.bio}</span>}
       </span>
-      <span className="tag accent">{ROLE_LABEL[member.role]}</span>
-    </button>
+      <span className="member-side">
+        <span className="tag accent">{ROLE_LABEL[member.role]}</span>
+        <span className="member-links">
+          <button type="button" className="icon-btn" title="GitHub" aria-label={`${member.name} on GitHub`} onClick={() => openGithub(member.login)}>
+            <BrandLogo name="github" size={15} />
+          </button>
+          {kofi && (
+            <button type="button" className="icon-btn" title="Ko-fi" aria-label={`${member.name} on Ko-fi`} onClick={() => openKofi(kofi)}>
+              <BrandLogo name="kofi" size={16} />
+            </button>
+          )}
+        </span>
+      </span>
+    </div>
   );
 }
 

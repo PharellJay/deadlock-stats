@@ -4,6 +4,7 @@
 // Every match becomes a percentile per number, read against matches on the same hero at that rank,
 // so playing a hero that farms a lot does not count as farming well. An axis averages its numbers
 // over the match, a score averages the matches and places that average among players.
+import type { LivePlayer } from "./api";
 
 /** One number's spread over single matches of one hero (`/v1/analytics/player-stats/metrics`). */
 export type Spread = {
@@ -115,8 +116,6 @@ export type Benchmark = {
   lane: { souls: AverageSpread; deaths: AverageSpread } | null;
 };
 
-/** The game writes a snapshot at 9:00, about when the lanes break up. */
-export const LANE_END_S = 540;
 /** Fewer matches than this say more about luck than about the player. */
 export const MIN_SCORED = 8;
 
@@ -284,13 +283,15 @@ export function overallGrade(matches: MatchReadings[]): (Score & { grade: Grade 
   return score && { ...score, grade: gradeOf(score.score) };
 }
 
-/** The mean of the six axes in one match; null when one of them is missing. */
+/** The mean of the axes in one match; null when one is missing. Only aim may be: some heroes have no gun. */
 function overallPercentile(m: MatchReadings): number | null {
-  const axes = AXES.flatMap((axis) => axisPercentile(axis, m) ?? []);
-  return axes.length === AXES.length ? mean(axes) : null;
+  const axes = AXES.map((axis) => ({ id: axis.id, at: axisPercentile(axis, m) }));
+  if (axes.some((a) => a.at == null && a.id !== "aim")) return null;
+  return mean(axes.flatMap((a) => a.at ?? []));
 }
 
-export type MatchGrade = { score: number; grade: Grade };
+/** `average` is the mean percentile behind the score, finer than it. */
+export type MatchGrade = { score: number; grade: Grade; average: number };
 
 /** The grade of a single match: `score` is how many of 100 matches at the rank were worse. */
 export function matchGrade(m: MatchReadings): MatchGrade | null {
@@ -299,7 +300,7 @@ export function matchGrade(m: MatchReadings): MatchGrade | null {
   // Single matches scatter as widely as players differ and as one player varies, together.
   const share = normalShare((average - 50) / Math.hypot(OVERALL.between, OVERALL.within));
   const score = Math.min(99, Math.max(1, Math.round(100 * share)));
-  return { score, grade: gradeOf(score) };
+  return { score, grade: gradeOf(score), average };
 }
 
 export type NumberSummary = Score & { value: number; usual: number };
@@ -433,4 +434,44 @@ export function strengthsByHero(readings: MatchReadings[], heroIds: number[]): H
     .filter(([, list]) => list.length >= MIN_SCORED)
     .map(([heroId, list]) => ({ heroId, matches: list.length, scores: strengths(list) }))
     .sort((a, b) => b.matches - a.matches);
+}
+
+type Metric = "net_worth" | "kills" | "deaths" | "assists";
+/** One snapshot time of `player-performance-curve`; times with too few matches are left out before. */
+export type CurvePoint = { game_time: number } & Record<`${Metric}_avg` | `${Metric}_std`, number>;
+
+/** Before this one kill decides everything. */
+export const MIN_GRADE_S = 300;
+
+/**
+ * How the mean percentile of a single match scatters. Measured on 2026-12-26 over 8,959 players in
+ * 750 matches; from 9:00 to 35:00 it stays the same.
+ */
+const SPREAD: AverageSpread = { avg: 49.3, std: 18.7 };
+
+/** The usual value at `timeS`, on a straight line between the two snapshots around it. */
+function usualAt(curve: CurvePoint[], timeS: number, metric: Metric): AverageSpread | null {
+  const hi = curve.findIndex((p) => p.game_time >= timeS);
+  const b = curve[hi];
+  const a = curve[hi - 1];
+  if (!a || !b) return null;
+  const t = (timeS - a.game_time) / (b.game_time - a.game_time);
+  const between = (key: "avg" | "std") => a[`${metric}_${key}`] + t * (b[`${metric}_${key}`] - a[`${metric}_${key}`]);
+  return { avg: between("avg"), std: between("std") };
+}
+
+export type LiveGrade = { grade: Grade; /** Of 100 players of the rank on this hero, how many do worse at this minute. */ score: number };
+
+/** Farming, fighting and dying at this minute; null where the rank has too few matches. */
+export function liveGrade(curve: CurvePoint[], timeS: number, me: LivePlayer | undefined): LiveGrade | null {
+  if (!me || timeS < MIN_GRADE_S) return null;
+  const share = (metric: Metric, value: number | null) => {
+    const usual = usualAt(curve, timeS, metric);
+    return value == null || !usual || usual.std <= 0 ? null : 100 * normalShare((value - usual.avg) / usual.std);
+  };
+  const [souls, kills, assists, deaths] = [share("net_worth", me.souls), share("kills", me.kills), share("assists", me.assists), share("deaths", me.deaths)];
+  if (souls == null || kills == null || assists == null || deaths == null) return null;
+  const average = mean([souls, (kills + assists) / 2, 100 - deaths]);
+  const score = Math.min(99, Math.max(1, Math.round(100 * normalShare((average - SPREAD.avg) / SPREAD.std))));
+  return { score, grade: gradeOf(score) };
 }

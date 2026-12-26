@@ -11,8 +11,8 @@
 //! names the players. At the start of a match the top bar can still show the hideout (its bot)
 //! or the previous match; a team seen there is not taken for the new match.
 //!
-//! Only text can be put back, so a clipboard holding anything else (an image, files) is left
-//! alone and nothing is loaded.
+//! On Linux only text can be put back, so a clipboard holding anything else (an image, files) is
+//! left alone there and nothing is loaded.
 
 use crate::clipboard::{self, Content};
 use crate::heronames;
@@ -132,7 +132,7 @@ impl AutoLoad {
 
     /// Called on every game state change.
     pub fn set_in_match(&self, in_match: bool, match_id: Option<u64>) {
-        self.in_match.store(in_match, Ordering::Relaxed);
+        let was_in_match = self.in_match.swap(in_match, Ordering::Relaxed);
         if !in_match || match_id.is_none() {
             return;
         }
@@ -140,7 +140,7 @@ impl AutoLoad {
         if stale.match_id != match_id {
             stale.match_id = match_id;
             stale.resumed = None;
-        } else if stale.current.is_none() && stale.previous.is_some() {
+        } else if !was_in_match && stale.current.is_none() && stale.previous.is_some() {
             // Back in the same match: its team is this match's team, not the last one's.
             stale.resumed = stale.previous.take();
             crate::log_line(format_args!("[autoload] back in the same match"));
@@ -272,7 +272,8 @@ impl AutoLoad {
         });
     }
 
-    fn take_back(&self) {
+    /// Gives the player's clipboard back now, also when the app ends.
+    pub fn take_back(&self) {
         let lent = self.lent.lock().expect("lock").take();
         if let Some(lent) = lent {
             give_back(lent);

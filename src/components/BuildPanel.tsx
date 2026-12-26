@@ -1,5 +1,6 @@
 import type { Hero } from "../lib/api";
-import { useCounterItems, useImbueTargets, useMatchups, usePhaseBuild, type ImbueTarget, type RatedItem } from "../lib/builds";
+import { useCounterItems, useImbueTargets, useMatchups, usePhaseBuild, type ImbueTarget } from "../lib/builds";
+import type { RatedItem } from "../lib/buildSelection";
 import type { Filters } from "../lib/filters";
 import { percent } from "../lib/format";
 import { useState, type ReactNode } from "react";

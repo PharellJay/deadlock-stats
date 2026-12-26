@@ -1,21 +1,21 @@
 import { useMemo, useState } from "react";
+import { RecordingCard } from "../components/RecordingCard";
 import { RecordingPlayer, type MatchChoice } from "../components/RecordingPlayer";
-import { Empty, ErrorNote, HeroIcon, Icon, Note, PageHeader, Panel, Skeleton } from "../components/ui";
+import { PageTabs } from "../components/SubjectHead";
+import { Empty, ErrorNote, Icon, Note, PageHeader, Skeleton } from "../components/ui";
 import { call, type Hero } from "../lib/api";
 import { heroByCodename, useHeroById, useHeroes } from "../lib/assets";
-import { duration, errorText, timeAgo } from "../lib/format";
+import { errorText, timeAgo } from "../lib/format";
 import { useMatchHistory, useSettingsView } from "../lib/live";
-import { changeRecording, useRecorderState, useRecordings } from "../lib/recordingData";
-import { fileSize, matchOf, shiftFor, type Recording } from "../lib/recordings";
+import { changeRecording, usePictures, useRecorderState, useRecordings } from "../lib/recordingData";
+import { dayLabel, fileSize, matchOf, shiftFor, type Recording } from "../lib/recordings";
 
 const KINDS: Record<Recording["kind"], string> = { recording: "Match", clip: "Clip", added: "Added" };
-const DAY_MS = 24 * 3600 * 1000;
-
-/** "goes in 3 days", for the age limit. */
-function goesIn(deletesAt: number): string {
-  const days = Math.ceil((deletesAt - Date.now()) / DAY_MS);
-  return days <= 0 ? "goes next" : days === 1 ? "goes in 1 day" : `goes in ${days} days`;
-}
+const TABS = [
+  { id: "recording", label: "Matches" },
+  { id: "clip", label: "Clips" },
+  { id: "added", label: "Added" },
+] as const;
 
 export function RecordingsPage({ ownAccountId, onSettings }: { ownAccountId: number | null; onSettings: () => void }) {
   const { list, refresh } = useRecordings();
@@ -26,13 +26,15 @@ export function RecordingsPage({ ownAccountId, onSettings }: { ownAccountId: num
   const history = useMatchHistory(ownAccountId);
   const matchById = useMemo(() => new Map((history.data ?? []).map((m) => [m.match_id, m])), [history.data]);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [kind, setKind] = useState<Recording["kind"] | "all">("all");
+  const [kind, setKind] = useState<Recording["kind"]>("recording");
   /** The video whose deletion waits for a yes. */
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const all = list.data ?? [];
   const video = all.find((v) => v.id === openId) ?? null;
+  // Not during a match: the game needs the decoder and the disk more.
+  usePictures(all, video != null || recorder?.phase === "recording", () => void refresh());
   const heroOf = (v: Recording): Hero | undefined => {
     const played = v.matchId != null ? matchById.get(v.matchId) : undefined;
     return played ? heroById.get(played.hero_id) : heroByCodename(heroes.data, v.heroKey);
@@ -61,27 +63,29 @@ export function RecordingsPage({ ownAccountId, onSettings }: { ownAccountId: num
       setOpenId(null);
     });
 
+  const question = (v: Recording) => (v.kind === "added" ? "Take it off the list? The file stays." : `Delete ${fileSize(v.sizeBytes)} for good?`);
+  const answers = (v: Recording) => (
+    <span className="row nowrap">
+      <button type="button" className="btn tiny primary" onClick={() => remove(v)}>
+        {v.kind === "added" ? "Remove" : "Delete"}
+      </button>
+      <button type="button" className="btn tiny" onClick={() => setDeleting(null)}>
+        Cancel
+      </button>
+    </span>
+  );
   const confirm = (v: Recording) => (
     <Note tone="warn">
       <div className="row between">
-        <span>{v.kind === "added" ? "Take it off this list? The file stays." : `Delete this ${v.kind === "clip" ? "clip" : "recording"} (${fileSize(v.sizeBytes)}) for good?`}</span>
-        <span className="row">
-          <button type="button" className="btn tiny primary" onClick={() => remove(v)}>
-            {v.kind === "added" ? "Remove" : "Delete"}
-          </button>
-          <button type="button" className="btn tiny" onClick={() => setDeleting(null)}>
-            Cancel
-          </button>
-        </span>
+        <span>{question(v)}</span>
+        {answers(v)}
       </div>
     </Note>
   );
-  const keep = (v: Recording) => (
-    <button type="button" className="btn ghost tiny" aria-pressed={v.keep} title="Automatic deletion leaves it alone" onClick={() => attempt(() => changeRecording(v.id, { keep: !v.keep }))}>
-      <Icon name={v.keep ? "check" : "pin"} size={13} />
-      {v.keep ? "Kept" : "Keep"}
-    </button>
-  );
+  const open = (id: string | null) => {
+    setDeleting(null);
+    setOpenId(id);
+  };
 
   /** The matches closest in time, newest first, with the one already picked. */
   const choices = (v: Recording): MatchChoice[] =>
@@ -114,21 +118,26 @@ export function RecordingsPage({ ownAccountId, onSettings }: { ownAccountId: num
           }
           actions={
             <>
-              {video.kind === "recording" && keep(video)}
-              <button type="button" className="btn ghost tiny" onClick={() => attempt(() => call("show_recording", { id: video.id }))}>
-                Show in folder
+              {video.kind === "recording" && (
+                <button
+                  type="button"
+                  className={`icon-btn${video.keep ? " on" : ""}`}
+                  aria-pressed={video.keep}
+                  aria-label="Keep"
+                  title="Keep: automatic deletion leaves it alone"
+                  onClick={() => attempt(() => changeRecording(video.id, { keep: !video.keep }))}
+                >
+                  <Icon name="pin" />
+                </button>
+              )}
+              <button type="button" className="icon-btn" aria-label="Show in folder" title="Show in folder" onClick={() => attempt(() => call("show_recording", { id: video.id }))}>
+                <Icon name="folder" />
               </button>
-              <button type="button" className="btn ghost tiny" onClick={() => setDeleting(video.id)}>
-                {video.kind === "added" ? "Remove" : "Delete"}
+              <button type="button" className="icon-btn" aria-label={video.kind === "added" ? "Remove from the list" : "Delete"} title={video.kind === "added" ? "Remove from the list" : "Delete"} onClick={() => setDeleting(video.id)}>
+                <Icon name={video.kind === "added" ? "close" : "trash"} />
               </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setOpenId(null);
-                  setDeleting(null);
-                }}
-              >
+              <button type="button" className="btn" onClick={() => open(null)}>
+                <Icon name="back" size={14} />
                 All videos
               </button>
             </>
@@ -136,15 +145,17 @@ export function RecordingsPage({ ownAccountId, onSettings }: { ownAccountId: num
         />
         {error && <ErrorNote error={error} />}
         {deleting === video.id && confirm(video)}
-        <RecordingPlayer key={video.id} video={video} accountId={ownAccountId} heroById={heroById} matches={choices(video)} onChanged={() => void refresh()} onOpen={setOpenId} />
+        <RecordingPlayer key={video.id} video={video} accountId={ownAccountId} heroById={heroById} matches={choices(video)} onChanged={() => void refresh()} onOpen={open} />
       </>
     );
   }
 
-  const kinds = (["recording", "clip", "added"] as const).filter((k) => all.some((v) => v.kind === k));
-  const picked = kinds.some((k) => k === kind) ? kind : "all";
-  const rows = all.filter((v) => picked === "all" || v.kind === picked);
-  const bytes = rows.reduce((sum, v) => sum + (v.kind === "added" ? 0 : v.sizeBytes), 0);
+  const rows = all.filter((v) => v.kind === kind);
+  const days = new Map<string, Recording[]>();
+  for (const v of rows) {
+    const day = dayLabel(v.startedAt, Date.now());
+    days.set(day, [...(days.get(day) ?? []), v]);
+  }
   const on = settings?.recording.enabled ?? false;
   return (
     <>
@@ -162,91 +173,82 @@ export function RecordingsPage({ ownAccountId, onSettings }: { ownAccountId: num
           </>
         }
       />
+      <PageTabs
+        tabs={TABS.map(({ id, label }) => {
+          const n = all.filter((v) => v.kind === id).length;
+          return { id, label: n > 0 ? `${label} ${n}` : label };
+        })}
+        value={kind}
+        onChange={(id) => {
+          setKind(id);
+          setDeleting(null);
+        }}
+        label="Videos"
+        aside={<Storage videos={all} limitGb={settings?.recording.limits.gigabytes ?? null} />}
+      />
       {error && <ErrorNote error={error} />}
       {recorder?.problem && <Note tone="warn">{recorder.problem}</Note>}
-      <Panel
-        title="Videos"
-        flush
-        aside={
-          <>
-            {bytes > 0 && <span className="num">{fileSize(bytes)}</span>}
-            {kinds.length > 1 && (
-              <div className="tabs" role="group" aria-label="Kind">
-                {(["all", ...kinds] as const).map((k) => (
-                  <button key={k} type="button" className="tab" aria-pressed={picked === k} onClick={() => setKind(k)}>
-                    {k === "all" ? "All" : k === "clip" ? "Clips" : k === "recording" ? "Matches" : "Added"}
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        }
-      >
-        {list.isPending ? (
-          <Skeleton />
-        ) : list.error ? (
-          <ErrorNote error={list.error} />
-        ) : rows.length === 0 ? (
-          <Empty>{on ? "Your next match shows up here." : "Record your matches, or add a video from OBS, ShadowPlay or another program."}</Empty>
-        ) : (
-          <table className="table-tight">
-            <thead>
-              <tr>
-                <th>Hero</th>
-                <th>Result</th>
-                <th className="n">Length</th>
-                <th className="n">Size</th>
-                <th className="n">When</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((v) => {
-                const hero = heroOf(v);
-                const played = v.matchId != null ? matchById.get(v.matchId) : undefined;
-                const won = played ? played.match_result === played.player_team : null;
-                const ready = v.durationS != null;
-                if (deleting === v.id)
-                  return (
-                    <tr key={v.id}>
-                      <td colSpan={6}>{confirm(v)}</td>
-                    </tr>
-                  );
-                return (
-                  <tr key={v.id} className={ready ? "clickable" : undefined} onClick={() => ready && setOpenId(v.id)}>
-                    <td>
-                      <span className="inline">
-                        <button type="button" className="link inline strong" disabled={!ready}>
-                          <HeroIcon hero={hero} />
-                          {hero?.name ?? "Unknown hero"}
-                        </button>
-                        {v.kind !== "recording" && <span className="tag">{KINDS[v.kind]}</span>}
-                        {v.missing && ready && <span className="tag missing">file missing</span>}
-                      </span>
-                    </td>
-                    <td>{won == null ? <span className="muted">–</span> : <span className={`result ${won ? "win" : "loss"}`}>{won ? "Win" : "Loss"}</span>}</td>
-                    <td className="n">{v.durationS != null ? duration(v.durationS) : "recording"}</td>
-                    <td className="n">{v.missing ? "–" : fileSize(v.sizeBytes)}</td>
-                    <td className="n muted" title={v.deletesAt != null ? "Automatic deletion" : undefined}>
-                      {v.deletesAt != null ? goesIn(v.deletesAt) : timeAgo(v.startedAt / 1000)}
-                    </td>
-                    <td>
-                      {ready && (
-                        <span className="recordings-actions" onClick={(e) => e.stopPropagation()}>
-                          {v.kind === "recording" && keep(v)}
-                          <button type="button" className="icon-btn" aria-label={v.kind === "added" ? "Remove from the list" : "Delete"} onClick={() => setDeleting(v.id)}>
-                            <Icon name="close" size={14} />
-                          </button>
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </Panel>
+      {list.isPending ? (
+        <Skeleton />
+      ) : list.error ? (
+        <ErrorNote error={list.error} />
+      ) : rows.length === 0 ? (
+        <Empty>
+          {kind === "clip"
+            ? "Open a video and press Clip."
+            : kind === "added"
+              ? "Add a video from OBS, ShadowPlay or another program."
+              : on
+                ? "Your next match shows up here."
+                : "Record your matches to watch them again with the map beside them."}
+        </Empty>
+      ) : (
+        [...days].map(([day, videos]) => (
+          <section key={day} className="video-day">
+            <h2>{day}</h2>
+            <div className="video-grid">
+              {videos.map((v) => (
+                <RecordingCard
+                  key={v.id}
+                  video={v}
+                  hero={heroOf(v)}
+                  match={v.matchId != null ? matchById.get(v.matchId) : undefined}
+                  question={
+                    deleting === v.id && (
+                      <>
+                        <span>{question(v)}</span>
+                        {answers(v)}
+                      </>
+                    )
+                  }
+                  onOpen={() => open(v.id)}
+                  onKeep={() => attempt(() => changeRecording(v.id, { keep: !v.keep }))}
+                  onDelete={() => setDeleting(v.id)}
+                />
+              ))}
+            </div>
+          </section>
+        ))
+      )}
     </>
+  );
+}
+
+/** How much the recordings take, against the limit of automatic deletion if there is one. */
+function Storage({ videos, limitGb }: { videos: Recording[]; limitGb: number | null }) {
+  const sum = (list: Recording[]) => list.reduce((bytes, v) => bytes + v.sizeBytes, 0);
+  const own = videos.filter((v) => v.kind !== "added");
+  // Clips and kept recordings do not count towards the limit.
+  const counted = sum(own.filter((v) => v.kind === "recording" && !v.keep));
+  const rest = sum(own) - counted;
+  if (own.length === 0) return null;
+  if (limitGb == null) return <span className="num small muted">{fileSize(counted + rest)}</span>;
+  return (
+    <span className="storage num small" title={`Automatic deletion starts at ${limitGb} GB.${rest > 0 ? ` Clips and kept recordings take ${fileSize(rest)} on top.` : ""}`}>
+      <span className="storage-bar">
+        <span style={{ width: `${Math.min(100, counted / (limitGb * 1e7))}%` }} />
+      </span>
+      {counted >= 1e9 ? fileSize(counted).replace(" GB", "") : fileSize(counted)} of {limitGb} GB
+    </span>
   );
 }

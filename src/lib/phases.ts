@@ -2,11 +2,14 @@
 // tested in tests/phases.test.mjs.
 import type { Snapshot } from "./strengths";
 
-/** The phases end at times the game takes a snapshot. */
+/** Laning ends around here. Like the end of the mid game, a time at which the game takes a snapshot. */
+export const LANE_END_S = 540;
+export const MID_END_S = 1500;
+
 export const PHASES = [
-  { id: "lane", label: "Lane", from: 0, to: 540 },
-  { id: "mid", label: "Mid game", from: 540, to: 1500 },
-  { id: "late", label: "Late game", from: 1500, to: 2100 },
+  { id: "lane", label: "Lane", from: 0, to: LANE_END_S },
+  { id: "mid", label: "Mid game", from: LANE_END_S, to: MID_END_S },
+  { id: "late", label: "Late game", from: MID_END_S, to: 2100 },
 ] as const;
 
 export type PhaseNumber = keyof Snapshot;

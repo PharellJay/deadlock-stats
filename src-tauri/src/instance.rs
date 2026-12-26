@@ -13,7 +13,7 @@ mod platform {
     use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::{CreateEventW, INFINITE, ResetEvent, SetEvent, WaitForSingleObject};
     use windows::Win32::UI::WindowsAndMessaging::{
-        ASFW_ANY, AllowSetForegroundWindow, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow,
+        ASFW_ANY, AllowSetForegroundWindow, IsIconic, IsWindowVisible, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow,
     };
     use windows::core::HSTRING;
 
@@ -125,6 +125,9 @@ mod platform {
         unsafe {
             if IsIconic(window).as_bool() {
                 let _ = ShowWindow(window, SW_RESTORE);
+            } else if !IsWindowVisible(window).as_bool() {
+                // Closed into the tray (`background`).
+                let _ = ShowWindow(window, SW_SHOW);
             }
             let _ = SetForegroundWindow(window);
         }

@@ -21,7 +21,7 @@ pub fn parse(line: &str) -> Option<LiveSouls> {
 }
 
 /// Before a "k" a dot or comma is the decimal mark, otherwise it only groups the digits.
-fn parse_number(text: &str) -> Option<u32> {
+pub(crate) fn parse_number(text: &str) -> Option<u32> {
     if let Some(thousands) = text.strip_suffix(['k', 'K']) {
         let value: f64 = thousands.replace(',', ".").parse().ok()?;
         return (0.0..1000.0).contains(&value).then(|| (value * 1000.0).round() as u32);
@@ -74,6 +74,11 @@ impl SoulsTracker {
         if let Some(LiveSouls { clock_s, .. }) = parse(line) {
             *self.hideout.lock().expect("lock") = Some(Hideout { clock_s, seen: Instant::now() });
         }
+    }
+
+    /// Whether this clock is still the hideout's, which the mod reads while the match loads.
+    pub fn is_hideout(&self, clock_s: u32) -> bool {
+        self.hideout.lock().expect("lock").is_some_and(|h| h.runs_on(clock_s, Instant::now()))
     }
 
     /// Takes a line of the mod; returns the value when it is new. Only call it during a match.

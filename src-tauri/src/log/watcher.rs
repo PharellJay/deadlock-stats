@@ -127,6 +127,7 @@ impl LogFollower {
         let before = self.state.clone();
         self.feed(&bytes);
         if replay {
+            self.parser.take_lost();
             self.mod_lines.clear();
             self.perf_notes.clear();
         }
@@ -149,6 +150,10 @@ impl LogFollower {
 
     pub fn take_ended(&mut self) -> Option<super::parser::EndedMatchInfo> {
         self.parser.take_ended()
+    }
+
+    pub fn take_lost(&mut self) -> Option<String> {
+        self.parser.take_lost()
     }
 
     pub fn last_clock(&self) -> Option<i64> {
@@ -205,6 +210,7 @@ pub async fn run(
     let mut last_in_match: Option<EndedMatch> = None;
     // Polled ten times a second, so an error that stays is logged once.
     let mut last_error: Option<String> = None;
+    let mut loaded = false;
 
     loop {
         let path = game_path.read().await.as_deref().map(console_log_path);
@@ -218,8 +224,15 @@ pub async fn run(
             let polled = follower.poll(path);
             // Before the state change: a match's last notes still belong to it.
             follower.take_perf_notes().into_iter().for_each(&on_perf_note);
+            if let Some(reason) = follower.take_lost() {
+                crate::log_line(format_args!("[match] connection lost: {reason}"));
+            }
             match polled {
                 Ok(true) => {
+                    if follower.state.loaded && !loaded {
+                        crate::log_line(format_args!("[match] loaded"));
+                    }
+                    loaded = follower.state.loaded;
                     *shared_state.write().await = follower.state.clone();
                     on_change(&follower.state);
                     last_error = None;

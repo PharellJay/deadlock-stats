@@ -50,6 +50,8 @@ pub struct LogParser {
     /// when they rejoin.
     open_match: Option<u64>,
     ended: Option<EndedMatchInfo>,
+    /// Why the connection to a match that still runs broke off.
+    lost: Option<String>,
     reported_match_id: Option<u64>,
     /// Wall-clock time of the latest line, see [`log_clock`].
     last_clock: Option<i64>,
@@ -98,6 +100,7 @@ impl LogParser {
             match_peak_players: 0,
             open_match: None,
             ended: None,
+            lost: None,
             reported_match_id: None,
             last_clock: None,
             match_start_clock: None,
@@ -210,6 +213,10 @@ impl LogParser {
             self.apply_hero_signal(state, &caps[1]);
         } else if let Some(caps) = p.server_disconnect.captures(line) {
             let reason_upper = caps[1].to_uppercase();
+            // Every match begins with a LOOPDEACTIVATE: the game leaves the hideout for it.
+            if self.open_match.is_some() && !reason_upper.contains("LOOPDEACTIVATE") {
+                self.lost = Some(format!("{reason_upper} ({})", if state.loaded { "in the match" } else { "while loading" }));
+            }
             if reason_upper.contains("EXITING") {
                 self.open_hero_window();
                 state.reset();
@@ -229,6 +236,8 @@ impl LogParser {
         {
             state.end_match();
         } else if let Some(caps) = p.change_game_state.captures(line) {
+            // The game reports its states only once it is through loading the server's map.
+            state.loaded |= state.phase.in_match() && !in_hideout_map;
             if state.phase != GamePhase::Spectating && !in_hideout_map && !self.hideout_loaded {
                 let state_name = caps[1].to_lowercase();
                 let state_id: u32 = caps[2].parse().unwrap_or(0);
@@ -452,6 +461,7 @@ impl LogParser {
         // lobby means the player is back in the same one.
         state.match_mode = MatchMode::Unknown;
         state.match_id = self.open_match;
+        state.loaded = false;
         self.match_peak_players = 0;
         state.enter_match_intro();
     }
@@ -517,6 +527,11 @@ impl LogParser {
         let ended = self.ended.take()?;
         self.reported_match_id = Some(ended.match_id);
         Some(ended)
+    }
+
+    /// Why the connection to the running match broke off, once per time.
+    pub fn take_lost(&mut self) -> Option<String> {
+        self.lost.take()
     }
 
     pub fn last_clock(&self) -> Option<i64> {

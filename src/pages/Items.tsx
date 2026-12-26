@@ -5,7 +5,8 @@ import { FEW_TIER_MATCHES, TierBoard, ViewSwitch, type TierId } from "../compone
 import { buyTime, Delta, Empty, ErrorNote, HeroIcon, ItemIcon, PageHeader, Panel, Sample, Skeleton, WinRate } from "../components/ui";
 import type { Hero, Item, ItemStatsRow } from "../lib/api";
 import { shopItemIndex, useHeroById, useItems } from "../lib/assets";
-import { itemStats, totalsBy } from "../lib/builds";
+import { itemStats } from "../lib/builds";
+import { totalsBy } from "../lib/buildSelection";
 import { filterParams, useHeroStats, type Filters } from "../lib/filters";
 import { compact, count, percent, signedPoints, wilsonLower } from "../lib/format";
 
@@ -53,7 +54,8 @@ type ItemRow = {
   score: number;
   /** Win rate minus the average of items that cost the same. */
   delta: number;
-  pickRate: number;
+  /** Null while the number of games is not known. */
+  pickRate: number | null;
   avgBuyS: number | null;
   sellRate: number | null;
 };
@@ -85,7 +87,7 @@ function useItemTable(filters: Filters) {
         winRate,
         score: wilsonLower(r.wins, r.matches),
         delta: winRate - tierRate(tiers.get(item.item_tier ?? 0)),
-        pickRate: playerGames ? r.matches / playerGames : 0,
+        pickRate: playerGames ? r.matches / playerGames : null,
         avgBuyS: r.avg_buy_time_s ?? null,
         sellRate: r.sold != null ? r.sold / r.matches : null,
       };
@@ -136,7 +138,7 @@ export function ItemsPage({ openItem, filters, onFilters }: { openItem: number |
     const by: Record<SortKey, (r: ItemRow) => number> = {
       score: (r) => -r.score,
       delta: (r) => -r.delta,
-      pick: (r) => -r.pickRate,
+      pick: (r) => -(r.pickRate ?? 0),
       buy: (r) => r.avgBuyS ?? Infinity,
     };
     return filtered.sort((a, b) => by[sort](a) - by[sort](b));
@@ -214,7 +216,7 @@ export function ItemsPage({ openItem, filters, onFilters }: { openItem: number |
                   .sort((a, b) => b.delta - a.delta)
                   .map((r) => ({
                     key: r.item.id,
-                    label: `${r.item.name}: ${percent(r.winRate)} win rate, ${signedPoints(r.delta)} vs. same price, bought in ${percent(r.pickRate)} of games, ${compact(r.matches)} purchases`,
+                    label: `${r.item.name}: ${percent(r.winRate)} win rate, ${signedPoints(r.delta)} vs. same price, ${r.pickRate == null ? "" : `bought in ${percent(r.pickRate)} of games, `}${compact(r.matches)} purchases`,
                     icon: <ItemIcon item={r.item} size={38} />,
                     stat: <Delta value={r.delta} />,
                     few: r.matches < FEW_TIER_MATCHES,
@@ -255,7 +257,7 @@ export function ItemsPage({ openItem, filters, onFilters }: { openItem: number |
                     <td className="n">
                       <Delta value={r.delta} />
                     </td>
-                    <td className="n">{percent(r.pickRate)}</td>
+                    <td className="n">{r.pickRate == null ? "–" : percent(r.pickRate)}</td>
                     <td className="n muted wide-only">{buyTime(r.avgBuyS) || "–"}</td>
                   </tr>
                 ))}
@@ -328,7 +330,8 @@ function ItemDetail({ row, filters, heroById }: { row: ItemRow; filters: Filters
           </dd>
           <dt>Bought in</dt>
           <dd className="num">
-            {percent(row.pickRate)} of games · {compact(row.matches)} buys
+            {row.pickRate != null && `${percent(row.pickRate)} of games · `}
+            {compact(row.matches)} buys
           </dd>
           {row.avgBuyS != null && (
             <>

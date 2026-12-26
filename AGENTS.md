@@ -90,7 +90,7 @@ Before handing work back:
 
 - [ ] `pnpm typecheck` passes
 - [ ] `pnpm test:web` and `pnpm test:rust` pass
-- [ ] UI changes were looked at in the running app at 1200 × 780 and at the 900 × 600 minimum, and the overlay at 400 px wide
+- [ ] UI changes were looked at in the running app at 1200 × 780 and at the 900 × 600 minimum, and the overlay at 440 px wide
 - [ ] Added comments, guards and tests pass a [deslop](.claude/skills/deslop/SKILL.md) check
 - [ ] No new request bypasses the cache, and no secret or personal data is in the diff
 - [ ] ARCHITECTURE.md is updated when an endpoint, module or data flow changed
@@ -127,7 +127,7 @@ Run from the repository root.
 Read [Tauri conventions](.claude/context/TAURI.md) before changing commands, windows, capabilities or the CSP.
 
 - **Rust owns the outside world.** The log watcher, Steam detection, settings, the HTTP client and the roster service live in `src-tauri/src/`. Commands are registered in `generate_handler!` in `lib.rs`. The frontend never calls the network itself: `apiGet(path, schema)` in `src/lib/api.ts` goes through the `api_get` command.
-- **Events, not polling.** The backend pushes `game-state`, `live-roster` and `local-matches`; `src/lib/live.ts` subscribes and seeds from the matching `get_*` command. Both windows listen to the same events.
+- **Events, not polling.** The backend pushes what changes, such as `game-state`, `live-roster`, `live-board` and `local-matches`; `src/lib/live.ts` subscribes and seeds from the matching `get_*` command. Both windows listen to the same events.
 - **Game state comes from `console.log`.** Patterns in `log/patterns.rs`, parsing in `log/parser.rs`, the state machine in `log/state.rs`. A new pattern needs a fixture line and a test.
 - **Builds are computed in the frontend** from analytics endpoints (`src/lib/builds.ts`, `abilityOrder.ts`) and encoded to the game's paste format in `buildCode.ts` (protobuf, zstd stored frame, base64). Changing the encoder needs a golden test checked with protoc.
 - **Settings** are a small JSON file in the app config dir (`settings.rs`).

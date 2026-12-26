@@ -32,6 +32,11 @@ fn session_walks_through_every_phase() {
     assert_eq!(f.state.phase, GamePhase::MatchIntro);
     assert_eq!(f.state.match_id, Some(81_374_442));
 
+    // The lobby is open, but the game still connects and loads.
+    assert!(!f.state.loaded);
+    assert!(!follower_until("Map: \"dl_midtown\"").state.loaded);
+    assert!(follower_until("OnGameStateChanged: MatchIntro").state.loaded);
+
     let f = follower_until("Players: 12");
     assert_eq!(f.state.match_mode, MatchMode::Unranked);
 
@@ -44,6 +49,7 @@ fn session_walks_through_every_phase() {
 
     let mut f = follower_until("destroyed");
     assert_eq!(f.state.phase, GamePhase::PostMatch);
+    assert!(!f.state.loaded);
     assert_eq!(f.take_ended().map(|e| e.match_id), Some(81_374_442));
 
     let mut f = LogFollower::new();
@@ -88,8 +94,10 @@ fn follower_reads_appended_chunks_from_disk() {
 fn rejoining_keeps_the_match() {
     let mut f = LogFollower::new();
     let mut in_game = 0;
+    let mut lost = Vec::new();
     for line in include_str!("fixtures/console_rejoin.log").lines() {
         f.feed(format!("{line}\n").as_bytes());
+        lost.extend(f.take_lost());
         if line.contains("OnGameStateChanged: GameInProgress") {
             in_game += 1;
             assert_eq!(f.state.phase, GamePhase::InMatch);
@@ -102,6 +110,7 @@ fn rejoining_keeps_the_match() {
         }
     }
     assert_eq!(in_game, 2);
+    assert_eq!(lost, ["NETWORK_DISCONNECT_SHUTDOWN (while loading)", "NETWORK_DISCONNECT_LOCALPROBLEM_MANYRELAYS (in the match)"]);
     // The next server is a new match (or a party's hideout) and has no id yet.
     assert_eq!(f.state.match_id, None);
 }

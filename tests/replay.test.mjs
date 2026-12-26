@@ -1,7 +1,7 @@
 // Run with: pnpm test:web
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fightEvents, killEvents, objectiveEvents, objectiveLabel, objectivePlace, onThisMap, positionAt, sampleIndex, tracks } from "../src/lib/replay.ts";
+import { fightEvents, killEvents, objectiveEvents, objectiveLabel, objectivePlace, onThisMap, positionAt, sampleIndex, tracks, replayMoments, soulsCurves, statesAt } from "../src/lib/replay.ts";
 
 const death = (time, respawn, x = 0, y = 0, killer = 7) => ({ game_time_s: time, death_duration_s: respawn, killer_player_slot: killer, death_pos: { x, y } });
 
@@ -80,4 +80,35 @@ test("a match from a map with another lane does not fit", () => {
   assert.deepEqual(objectivePlace(positions, 0, 1), { x: 0.15000000000000002, y: 0.55 });
   assert.equal(onThisMap(positions, [{ team: 0, team_objective_id: 1 }, { team: 0, team_objective_id: 12 }]), true);
   assert.equal(onThisMap(positions, [{ team: 0, team_objective_id: 2 }]), false);
+});
+
+test("the timeline shows one player's kills and deaths, or the home team's", () => {
+  const death = (t, killer) => ({ game_time_s: t, killer_player_slot: killer, death_duration_s: 20, death_pos: { x: 0, y: 0 } });
+  const players = [
+    { player_slot: 1, hero_id: 11, team: 0, death_details: [death(300, 7)] },
+    { player_slot: 2, hero_id: 12, team: 0, death_details: [] },
+    { player_slot: 7, hero_id: 17, team: 1, death_details: [death(100, 1), death(200, 2)] },
+  ];
+  const kills = killEvents(players, 100);
+  const taken = [{ kind: "objective", time: 400, team: 1, id: 1, label: "Guardian" }];
+  const fight = [{ kind: "fight", time: 100, until: 300, kills: [2, 1], slots: [] }];
+  const brief = (slot, home) => replayMoments(players, kills, taken, fight, slot, home).map((m) => [m.kind, m.at, m.ours, m.heroId ?? m.label]);
+  assert.deepEqual(brief(1, 0), [["kill", 100, true, 17], ["fight", 100, true, "2 : 1"], ["death", 300, false, 17], ["objective", 400, false, "Guardian"]]);
+  // An enemy in focus turns the sides around, whoever's match it is.
+  assert.deepEqual(brief(7, 0), [["death", 100, false, 11], ["fight", 100, false, "1 : 2"], ["death", 200, false, 12], ["kill", 300, true, 11], ["objective", 400, true, "Guardian"]]);
+  assert.deepEqual(brief(null, 0).filter(([kind]) => kind !== "fight" && kind !== "objective"), [["kill", 100, true, 17], ["kill", 200, true, 17], ["death", 300, false, 17]]);
+});
+
+test("everyone's numbers stand as they were at that moment", () => {
+  const players = [
+    { player_slot: 1, hero_id: 11, team: 0, death_details: [], stats: [{ time_stamp_s: 180, net_worth: 1800 }, { time_stamp_s: 540, net_worth: 6000 }] },
+    { player_slot: 7, hero_id: 17, team: 1, death_details: [{ game_time_s: 100, killer_player_slot: 1, death_duration_s: 20, death_pos: null }], stats: [] },
+  ];
+  const kills = killEvents(players, 100);
+  const at = (time) => statesAt(players, kills, soulsCurves(players), time);
+  assert.deepEqual(at(10).map((s) => [s.kills, s.deaths, s.souls, s.back]), [[0, 0, 600, null], [0, 0, 600, null]]);
+  assert.deepEqual([at(105)[0].kills, at(105)[1].deaths, at(105)[1].back], [1, 1, 15]);
+  assert.equal(at(120)[1].back, null);
+  assert.equal(at(180)[0].souls, 1800);
+  assert.equal(at(900)[0].souls, 6000);
 });

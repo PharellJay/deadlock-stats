@@ -13,7 +13,7 @@ Rules for writing tests and for asking for them in review. Commands are in [AGEN
 
 - Rust unit tests in a `#[cfg(test)] mod tests` at the bottom of the module.
 - `src-tauri/tests/console_fixture.rs` replays `tests/fixtures/console_session.log`. A new log pattern gets a line in that fixture, taken from a real log with names and IDs replaced.
-- `tests/*.test.mjs` for pure TypeScript modules in `src/lib/`, run by Node's test runner. Add the file to the `test:web` script.
+- `tests/*.test.mjs` for pure TypeScript modules in `src/lib/`, run by Node's test runner. `test:web` runs every file with that name.
 - The build-code encoder has golden codes. When the encoding changes, regenerate them and verify the result decodes with `protoc --decode` against the `CMsgHeroBuild` definition and a zstd decoder; never update a golden only to make the test pass.
 
 ## Proof for a bug fix

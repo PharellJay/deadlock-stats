@@ -2,6 +2,8 @@ pub mod api;
 pub mod apikey;
 pub mod autoload;
 pub mod autostart;
+pub mod background;
+pub mod board;
 pub mod buildlog;
 pub mod buildmod;
 pub mod hotkeys;
@@ -62,12 +64,14 @@ pub struct AppState {
     local_matches: Arc<LocalMatches>,
     build_log: Arc<BuildLog>,
     report_matches: Arc<AtomicBool>,
+    show_live: Arc<AtomicBool>,
     last_force_refetch: Mutex<Option<Instant>>,
     last_profile_refresh: Mutex<Option<Instant>>,
     game_path: Arc<RwLock<Option<PathBuf>>>,
     game_state: Arc<RwLock<GameState>>,
     config_dir: PathBuf,
     autoload: Arc<AutoLoad>,
+    board: Arc<board::BoardStore>,
     auto_overlay: Arc<overlay::AutoOverlay>,
     github: github::Github,
     /// Last known state of the build loader mod; scanning the addons folder takes a moment.
@@ -97,6 +101,12 @@ async fn get_live_roster(state: State<'_, AppState>) -> Result<LiveRoster, ()> {
 #[tauri::command]
 fn get_mod_team(state: State<'_, AppState>) -> autoload::ModTeam {
     state.autoload.team()
+}
+
+/// Everyone's souls, level and K/D/A in the running match, from the build loader mod.
+#[tauri::command]
+fn get_live_board(state: State<'_, AppState>) -> Option<board::LiveBoard> {
+    state.board.get()
 }
 
 #[tauri::command]
@@ -209,6 +219,15 @@ fn open_github(login: String) -> Result<(), String> {
     open_url(&format!("https://github.com/{login}")).map_err(|e| e.to_string())
 }
 
+/// Opens a team member's Ko-fi page. Only a plain name passes, so no caller-supplied URL is ever opened.
+#[tauri::command]
+fn open_kofi(name: String) -> Result<(), String> {
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err("not a Ko-fi name".into());
+    }
+    open_url(&format!("https://ko-fi.com/{name}")).map_err(|e| e.to_string())
+}
+
 /// Opens the project's website, Discord server or GitHub organization. The page only names one of them, so no
 /// caller-supplied URL is ever opened.
 #[tauri::command]
@@ -318,7 +337,11 @@ struct SettingsView {
     autostart: bool,
     auto_update: bool,
     setup_done: bool,
+    /// Closing the window leaves the app running in the tray.
+    background: bool,
+    show_live: bool,
     hotkey_overlay: String,
+    hotkey_overlay_close: String,
     hotkeys: Vec<hotkeys::HotkeyStatus>,
     recording: recording::RecordingSettings,
     /// Where recordings go right now.
@@ -346,7 +369,10 @@ fn settings_view(state: &AppState) -> SettingsView {
         autostart: autostart::is_enabled(),
         auto_update: stored.auto_update,
         setup_done: stored.setup_done,
+        background: stored.background,
+        show_live: stored.show_live(),
         hotkey_overlay: stored.hotkey_overlay.unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_TOGGLE.into()),
+        hotkey_overlay_close: stored.hotkey_overlay_close.unwrap_or_else(|| hotkeys::DEFAULT_OVERLAY_CLOSE.into()),
         hotkeys: state.hotkey_status.lock().expect("lock").clone(),
         recording: state.recorder.settings(),
         recording_folder: state.recorder.folder().display().to_string(),
@@ -365,6 +391,8 @@ fn register_hotkeys(
     let status = keys.set(&stored.hotkeys(), move |id| {
         if id == hotkeys::OVERLAY_TOGGLE {
             overlay.on_fold_hotkey(&handle);
+        } else if id == hotkeys::OVERLAY_CLOSE {
+            overlay.on_close_hotkey(&handle);
         } else if id == hotkeys::RECORDING_MARK {
             recorder.mark();
         }
@@ -375,14 +403,17 @@ fn register_hotkeys(
     status
 }
 
-/// Changes the overlay hotkey; an empty `combo` turns it off.
+/// Changes one of the overlay's hotkeys (`id` as in `hotkeys`); an empty `combo` turns it off.
 #[tauri::command]
-async fn set_hotkey(app: AppHandle, state: State<'_, AppState>, combo: String) -> Result<SettingsView, String> {
+async fn set_hotkey(app: AppHandle, state: State<'_, AppState>, id: u32, combo: String) -> Result<SettingsView, String> {
     let combo = combo.trim().to_string();
     if !combo.is_empty() {
         hotkeys::parse(&combo)?;
     }
-    let stored = settings::update(&state.config_dir, |s| s.hotkey_overlay = Some(combo.clone()))?;
+    let stored = settings::update(&state.config_dir, |s| match id {
+        hotkeys::OVERLAY_CLOSE => s.hotkey_overlay_close = Some(combo.clone()),
+        _ => s.hotkey_overlay = Some(combo.clone()),
+    })?;
     let status = register_hotkeys(&app, &state.hotkeys, state.auto_overlay.clone(), state.recorder.clone(), &stored);
     *state.hotkey_status.lock().expect("lock") = status;
     // An open overlay shows the hotkey in its title bar.
@@ -536,6 +567,30 @@ async fn set_auto_update(state: State<'_, AppState>, enabled: bool) -> Result<Se
     Ok(settings_view(&state))
 }
 
+/// Whether closing the window leaves the app running in the tray (Windows only).
+#[tauri::command]
+async fn set_background(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
+    #[cfg(windows)]
+    {
+        let (report, done) = std::sync::mpsc::channel();
+        let handle = app.clone();
+        // The tray icon belongs to the thread that handles its clicks.
+        app.run_on_main_thread(move || drop(report.send(background::set(&handle, enabled)))).map_err(|e| e.to_string())?;
+        tauri::async_runtime::spawn_blocking(move || done.recv()).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())??;
+        settings::update(&state.config_dir, |s| s.background = enabled)?;
+    }
+    #[cfg(not(windows))]
+    let _ = (app, enabled);
+    Ok(settings_view(&state))
+}
+
+#[tauri::command]
+async fn set_show_live(state: State<'_, AppState>, enabled: bool) -> Result<SettingsView, String> {
+    settings::update(&state.config_dir, |s| s.show_live = Some(enabled))?;
+    state.show_live.store(enabled, Ordering::Relaxed);
+    Ok(settings_view(&state))
+}
+
 /// Whether the new `version` found at the start is to be installed without a click. A yes is
 /// noted, so each version gets one try.
 #[tauri::command]
@@ -582,6 +637,12 @@ fn get_recorder_state(state: State<'_, AppState>) -> recording::RecorderState {
 #[tauri::command]
 async fn list_recordings(state: State<'_, AppState>) -> Result<Vec<recording::library::Listed>, ()> {
     Ok(state.recorder.library.list(state.recorder.settings().limits))
+}
+
+/// Keeps the picture the page took of a video, for the list.
+#[tauri::command]
+async fn save_recording_picture(state: State<'_, AppState>, id: String, jpeg: Vec<u8>) -> Result<(), String> {
+    state.recorder.library.set_picture(&id, &jpeg)
 }
 
 /// What these limits would delete right now.
@@ -722,11 +783,6 @@ pub fn run() {
             });
         })
         .setup(move |app| {
-            if autostart::started_by_system()
-                && let Some(window) = app.get_webview_window("main")
-            {
-                let _ = window.minimize();
-            }
             #[cfg(windows)]
             if let Some(Ok(window)) = app.get_webview_window("main").map(|w| w.hwnd()) {
                 // The number, because a window handle may not move to another thread.
@@ -746,6 +802,24 @@ pub fn run() {
                 Err(e) => log_line(format_args!("[app] could not take over the old folder -> {e}")),
             }
             let stored = settings::load(&config_dir);
+            #[cfg(windows)]
+            if stored.background
+                && let Err(error) = background::set(app.handle(), true)
+            {
+                log_line(format_args!("[app] no tray icon, closing ends the app -> {error}"));
+            }
+            #[cfg(windows)]
+            let in_tray = background::is_on(app.handle());
+            #[cfg(not(windows))]
+            let in_tray = false;
+            if autostart::started_by_system() {
+                if in_tray {
+                    #[cfg(windows)]
+                    background::hide(app.handle());
+                } else if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.minimize();
+                }
+            }
             let game_path = Arc::new(RwLock::new(settings::effective_game_path(&stored)));
             let game_state = Arc::new(RwLock::new(GameState::new()));
             let api = Arc::new(ApiClient::from_env().with_match_cache(config_dir.join("matches")).with_stat_cache(config_dir.join("stats")));
@@ -754,6 +828,10 @@ pub fn run() {
             let local_matches = Arc::new(LocalMatches::load(&config_dir));
             let build_log = Arc::new(BuildLog::load(&config_dir));
             let report_matches = Arc::new(AtomicBool::new(stored.report_matches()));
+
+            let show_live = Arc::new(AtomicBool::new(stored.show_live()));
+            let state_show_live = show_live.clone();
+            let was_in_match = AtomicBool::new(false);
 
             let auto_overlay = Arc::new(overlay::AutoOverlay::new(stored.auto_overlay(), config_dir.clone(), stored.overlay_position));
             let recorder_handle = app.handle().clone();
@@ -793,6 +871,9 @@ pub fn run() {
             let team_game = game_path.clone();
             let souls = Arc::new(souls::SoulsTracker::default());
             let state_souls = souls.clone();
+            let board = Arc::new(board::BoardStore::default());
+            let state_board = board.clone();
+            let line_board = board.clone();
             let line_roster = roster.clone();
             let match_store = local_matches.clone();
             let line_builds = build_log.clone();
@@ -802,11 +883,20 @@ pub fn run() {
                 move |state| {
                     let _ = handle.emit("game-state", state);
                     let in_match = state.in_match();
+                    if in_match && !was_in_match.swap(in_match, Ordering::Relaxed) && state_show_live.load(Ordering::Relaxed) {
+                        let _ = handle.emit_to("main", "show-live", ());
+                        #[cfg(windows)]
+                        background::match_started(&handle);
+                    }
+                    was_in_match.store(in_match, Ordering::Relaxed);
                     state_autoload.set_in_match(in_match, state.match_id);
-                    state_overlay.on_game_state(&handle, in_match);
+                    state_overlay.on_game_state(&handle, in_match, state.loaded, state.match_id);
                     state_recorder.on_game_state(state);
                     if !in_match {
                         state_souls.reset();
+                        if state_board.set(None) {
+                            let _ = handle.emit("live-board", None::<board::LiveBoard>);
+                        }
                     }
                     if !in_match && state_autoload.on_match_over() {
                         let _ = handle.emit("mod-team", autoload::ModTeam::default());
@@ -839,6 +929,11 @@ pub fn run() {
                         souls.on_hideout_line(line);
                     } else if let Some(now) = souls.on_mod_line(line) {
                         let _ = team_handle.emit("live-souls", now);
+                        return;
+                    } else if let Some(now) = board::parse(line) {
+                        if !souls.is_hideout(now.clock_s) && line_board.set(Some(now.clone())) {
+                            let _ = team_handle.emit("live-board", now);
+                        }
                         return;
                     }
                     if line.contains("[DeadlockStats] done ok") {
@@ -875,12 +970,14 @@ pub fn run() {
                 local_matches,
                 build_log,
                 report_matches,
+                show_live,
                 last_force_refetch: Mutex::new(None),
                 last_profile_refresh: Mutex::new(None),
                 game_path,
                 game_state,
                 config_dir,
                 autoload,
+                board,
                 auto_overlay,
                 github: github::Github::default(),
                 build_mod,
@@ -895,6 +992,7 @@ pub fn run() {
             get_game_state,
             get_live_roster,
             get_mod_team,
+            get_live_board,
             get_launch_options,
             add_condebug,
             refresh_live_roster,
@@ -903,6 +1001,7 @@ pub fn run() {
             refresh_profile,
             open_steam_profile,
             open_github,
+            open_kofi,
             open_project_page,
             github_user,
             copy_text,
@@ -910,6 +1009,8 @@ pub fn run() {
             set_game_path,
             set_report_matches,
             set_auto_update,
+            set_background,
+            set_show_live,
             begin_auto_update,
             set_autostart,
             finish_setup,
@@ -925,6 +1026,7 @@ pub fn run() {
             open_overlay,
             get_recorder_state,
             list_recordings,
+            save_recording_picture,
             recording_cleanup,
             set_recording_settings,
             pick_recording_folder,
@@ -938,12 +1040,20 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running the app")
         .run(move |app, event| match event {
+            #[cfg(windows)]
+            tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. }
+                if label == "main" && background::is_on(app) =>
+            {
+                api.prevent_close();
+                background::hide(app);
+            }
             // The overlay's window would keep the app running unseen, and recording.
             tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main" => app.exit(0),
             tauri::RunEvent::Exit => {
                 #[cfg(windows)]
                 instance.close();
                 if let Some(state) = app.try_state::<AppState>() {
+                    state.autoload.take_back();
                     state.recorder.finish();
                 }
             }

@@ -1,5 +1,6 @@
 // What a match detail view derives from `/v1/matches/{id}/metadata`: the souls lead over time,
 // how each lane went, and one player's purchases and deaths. Pure functions, so they are tested.
+import { LANE_END_S } from "./phases.ts";
 
 export type Snapshot = {
   time_stamp_s: number;
@@ -9,6 +10,11 @@ export type Snapshot = {
   player_healing?: number | null;
   shots_hit?: number | null;
   shots_missed?: number | null;
+  deaths?: number | null;
+  boss_damage?: number | null;
+  neutral_damage?: number | null;
+  hero_bullets_hit?: number | null;
+  hero_bullets_hit_crit?: number | null;
 };
 
 export type DetailPlayer = {
@@ -47,8 +53,6 @@ export function soulsLead(players: DetailPlayer[]): LeadPoint[] {
 /** The game's lane colors (CMsgLaneColor). */
 export const LANE_NAMES: Record<number, string> = { 1: "Yellow", 3: "Green", 4: "Blue", 6: "Purple" };
 
-/** Laning ends around here; the API has a snapshot every three minutes early on. */
-export const LANE_TIME_S = 540;
 /**
  * Relative souls lead at 9:00 that counts as winning or stomping a lane. Measured on 54 lanes of
  * high-rank matches: the middle lane lead was 13 %, a quarter stayed under 8 %, a fifth went over 20 %.
@@ -70,7 +74,7 @@ export type LaneResult = {
 };
 
 /** How each lane stood at 9:00, by souls. Lanes without a snapshot for both teams are left out. */
-export function laneResults(players: DetailPlayer[], at = LANE_TIME_S): LaneResult[] {
+export function laneResults(players: DetailPlayer[], at = LANE_END_S): LaneResult[] {
   const lanes = new Map<number, { heroes: [number[], number[]]; souls: [number, number] }>();
   for (const p of players) {
     if (p.assigned_lane == null || (p.team !== 0 && p.team !== 1)) continue;

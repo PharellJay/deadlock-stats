@@ -32,6 +32,15 @@ pub struct Settings {
     /// Hotkey that folds the overlay in and out. None = default, "" = off.
     #[serde(default)]
     pub hotkey_overlay: Option<String>,
+    /// Hotkey that closes the overlay and opens it again. None = default, "" = off.
+    #[serde(default)]
+    pub hotkey_overlay_close: Option<String>,
+    /// Closing the window leaves the app running in the tray (`background`).
+    #[serde(default)]
+    pub background: bool,
+    /// Bring up the Live page when a match starts. None = on.
+    #[serde(default)]
+    pub show_live: Option<bool>,
     /// Where the player left the overlay (logical pixels, top left corner).
     #[serde(default)]
     pub overlay_position: Option<(f64, f64)>,
@@ -56,6 +65,10 @@ impl Settings {
         self.auto_overlay.unwrap_or(true)
     }
 
+    pub fn show_live(&self) -> bool {
+        self.show_live.unwrap_or(true)
+    }
+
     /// Whether `version` may be installed without a click.
     pub fn may_auto_update(&self, version: &str, game_running: bool) -> bool {
         self.auto_update && !game_running && self.auto_update_tried.as_deref() != Some(version)
@@ -63,10 +76,14 @@ impl Settings {
 
     /// The hotkeys to register, by id; off ones are left out.
     pub fn hotkeys(&self) -> Vec<(u32, String)> {
-        use crate::hotkeys::{DEFAULT_OVERLAY_TOGGLE, OVERLAY_TOGGLE, RECORDING_MARK};
+        use crate::hotkeys::{DEFAULT_OVERLAY_CLOSE, DEFAULT_OVERLAY_TOGGLE, OVERLAY_CLOSE, OVERLAY_TOGGLE, RECORDING_MARK};
         // The marker key is only taken from other programs while recording is on.
         let mark = if self.recording.enabled { self.recording.hotkey_mark.as_str() } else { "" };
-        [(OVERLAY_TOGGLE, self.hotkey_overlay.as_deref().unwrap_or(DEFAULT_OVERLAY_TOGGLE)), (RECORDING_MARK, mark)]
+        [
+            (OVERLAY_TOGGLE, self.hotkey_overlay.as_deref().unwrap_or(DEFAULT_OVERLAY_TOGGLE)),
+            (OVERLAY_CLOSE, self.hotkey_overlay_close.as_deref().unwrap_or(DEFAULT_OVERLAY_CLOSE)),
+            (RECORDING_MARK, mark),
+        ]
         .into_iter()
         .filter(|(_, combo)| !combo.trim().is_empty())
         .map(|(id, combo)| (id, combo.trim().to_string()))
@@ -108,11 +125,17 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The saved settings. A file that cannot be read is put aside as `settings.broken.json`, so the
+/// next save does not overwrite it.
 pub fn load(config_dir: &Path) -> Settings {
-    std::fs::read_to_string(config_dir.join("settings.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    let path = config_dir.join("settings.json");
+    let Ok(bytes) = std::fs::read(&path) else { return Settings::default() };
+    serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+        let aside = path.with_extension("broken.json");
+        let kept = std::fs::rename(&path, &aside);
+        crate::log_line(format_args!("[settings] unreadable ({error}), starting with the defaults -> put aside: {}", kept.is_ok()));
+        Settings::default()
+    })
 }
 
 pub fn save(config_dir: &Path, settings: &Settings) -> std::io::Result<()> {
@@ -171,6 +194,17 @@ mod tests {
         assert!(!take_over_old_dir(&new).unwrap());
         assert_eq!(std::fs::read_to_string(new.join("matches/1.json")).unwrap(), "one");
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn unreadable_settings_are_put_aside() {
+        let dir = std::env::temp_dir().join(format!("deadlock-stats-broken-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.json"), "{\"game_path\": \"D:/Ga").unwrap();
+        update(&dir, |s| s.auto_update = true).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("settings.broken.json")).unwrap(), "{\"game_path\": \"D:/Ga");
+        assert!(load(&dir).auto_update);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

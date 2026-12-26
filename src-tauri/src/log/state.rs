@@ -35,6 +35,8 @@ pub enum MatchMode {
 #[serde(rename_all = "camelCase")]
 pub struct GameState {
     pub phase: GamePhase,
+    /// In the match and done loading. The lobby alone is not: until then the game still connects.
+    pub loaded: bool,
     pub match_mode: MatchMode,
     /// Hero codename as the log names it, without the `hero_` prefix (e.g. `inferno`).
     pub hero_key: Option<String>,
@@ -58,6 +60,7 @@ impl GameState {
     pub fn new() -> Self {
         Self {
             phase: GamePhase::NotRunning,
+            loaded: false,
             match_mode: MatchMode::Unknown,
             hero_key: None,
             party_size: 1,
@@ -125,6 +128,7 @@ impl GameState {
 
     pub fn end_match(&mut self) {
         self.phase = GamePhase::PostMatch;
+        self.loaded = false;
         self.match_start_time = None;
     }
 
@@ -147,6 +151,7 @@ impl GameState {
     }
 
     fn clear_match(&mut self) {
+        self.loaded = false;
         self.match_mode = MatchMode::Unknown;
         self.match_start_time = None;
         self.map_name = None;

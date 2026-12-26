@@ -174,13 +174,11 @@ export function LeaderboardPage({ ownAccountId, onOpenProfile }: { ownAccountId:
             </select>
             <select className="select" aria-label="Hero" value={heroId ?? ""} onChange={(e) => pick(() => setHeroId(e.target.value ? Number(e.target.value) : null))}>
               <option value="">All heroes</option>
-              {[...(heroes.data ?? [])]
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name}
-                  </option>
-                ))}
+              {(heroes.data ?? []).map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
             </select>
           </>
         }

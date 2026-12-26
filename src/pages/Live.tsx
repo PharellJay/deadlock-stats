@@ -2,27 +2,16 @@ import { useState, type ReactNode } from "react";
 import { AddonsWarning } from "../components/AddonsWarning";
 import { BuildCard } from "../components/BuildPanel";
 import { FullscreenWarning } from "../components/FullscreenWarning";
-import { LiveSoulsView } from "../components/LiveSouls";
+import { LiveSoulsView, TeamSouls } from "../components/LiveSouls";
 import { CopyBuildButton, PasteSteps } from "../components/RecommendedBuild";
 import { HeroPortrait, Icon, PageHeader, Skeleton } from "../components/ui";
-import { call, type GamePhase, type GameState } from "../lib/api";
+import { call, type GameState } from "../lib/api";
 import { useCurrentHero, useHeroById } from "../lib/assets";
 import { defaultFilters } from "../lib/filters";
 import { useMatchTeams } from "../lib/enemies";
-import { expectedPlayers, isMatchPhase, modPresent, useLiveRoster, useSettingsView } from "../lib/live";
+import { expectedPlayers, isMatchPhase, modPresent, phaseText, useLiveRoster, useSettingsView } from "../lib/live";
+import { rosterTeams } from "../lib/roster";
 import { EnemyLedger, RosterStatus, RosterView } from "./RosterView";
-
-const phaseText: Record<GamePhase, string> = {
-  NotRunning: "Game not running",
-  MainMenu: "Main menu",
-  Hideout: "Hideout",
-  PartyHideout: "Hideout with party",
-  InQueue: "In queue",
-  MatchIntro: "Match loading",
-  InMatch: "In match",
-  PostMatch: "Post match",
-  Spectating: "Spectating",
-};
 
 const modeText: Record<string, string> = {
   Unknown: "unknown",
@@ -112,6 +101,8 @@ export function LivePage({ game, onOpenProfile, onOpenBuilds, onSettings }: Prop
           </button>
         </div>
       )}
+
+      {inMatch && <TeamSouls ownTeam={rosterTeams(live, game.localAccountId).myTeam ?? 0} />}
 
       {players && <RosterView game={game} live={live} onOpenProfile={onOpenProfile} enemiesFirst />}
 

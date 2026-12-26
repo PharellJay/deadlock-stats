@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileSize, matchOf, moments, recordingBytes, shiftFor, videoTime } from "../src/lib/recordings.ts";
+import { dayLabel, fileSize, gameTime, matchOf, moments, recordingBytes, shiftFor, videoTime } from "../src/lib/recordings.ts";
 
 const video = { startedAt: 1_000_000_000, durationS: 1800, clock: [], shiftS: null, markers: [] };
 
@@ -18,6 +18,29 @@ test("without it the start time does, plus the pauses so far", () => {
   const match = { start_time: 1_000_000, match_pauses: [{ game_time_s: 300, pause_duration_s: 40 }] };
   assert.equal(videoTime(video, match, 100), 144);
   assert.equal(videoTime(video, match, 400), 484);
+});
+
+test("the match clock at a place in the video is the way back", () => {
+  const paused = { start_time: 1_000_000, match_pauses: [{ game_time_s: 300, pause_duration_s: 40 }] };
+  const exact = { ...video, clock: [[5, 60], [700, 700]], shiftS: 3 };
+  for (const [v, match] of [[video, paused], [exact, paused]])
+    for (const at of [80, 290, 299, 750]) assert.equal(gameTime(v, match, videoTime(v, match, at)), at);
+  // The clock stands still during a pause.
+  assert.equal(gameTime(video, paused, 44 + 300 + 20), 300);
+  assert.equal(gameTime({ ...exact, clock: [[0, 0], [340, 300]] }, paused, 323), 300);
+});
+
+test("the hideout's clock at the start of an old recording does not count", () => {
+  const v = { ...video, clock: [[1.1, 155], [6.2, 155], [71.6, 1]] };
+  assert.equal(Math.round(videoTime(v, { start_time: 0 }, 200)), 271);
+  assert.equal(Math.round(gameTime(v, { start_time: 0 }, 271)), 200);
+});
+
+test("days", () => {
+  const now = new Date(2026, 11, 26, 1).getTime();
+  assert.equal(dayLabel(new Date(2026, 11, 26, 0, 5).getTime(), now), "Today");
+  assert.equal(dayLabel(new Date(2026, 11, 25, 23).getTime(), now), "Yesterday");
+  assert.equal(dayLabel(new Date(2026, 11, 22, 12).getTime(), now), "Tue, Dec 22");
 });
 
 test("a video belongs to the match it shows most of", () => {

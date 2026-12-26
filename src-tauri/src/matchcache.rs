@@ -26,7 +26,22 @@ const PLAYER_FIELDS: &[&str] = &[
     "stats",
     "death_details",
 ];
-const SNAPSHOT_FIELDS: &[&str] = &["time_stamp_s", "net_worth", "player_damage", "player_damage_taken", "player_healing", "shots_hit", "shots_missed"];
+const SNAPSHOT_FIELDS: &[&str] = &[
+    "time_stamp_s",
+    "net_worth",
+    "deaths",
+    "player_damage",
+    "player_damage_taken",
+    "player_healing",
+    "boss_damage",
+    "neutral_damage",
+    "shots_hit",
+    "shots_missed",
+    "hero_bullets_hit",
+    "hero_bullets_hit_crit",
+];
+/// Counted up when more is kept: files from before are asked for once more.
+const FORMAT: u64 = 2;
 
 /// Half the side of the square the minimap shows, in game units (`radius` of `/v1/assets/map`).
 const MAP_RADIUS: f64 = 10752.0;
@@ -103,20 +118,18 @@ pub fn trim(body: &Value) -> Value {
         .unwrap_or_default();
     kept.insert("players".into(), Value::Array(players));
     kept.insert("replay".into(), replay(info));
-    let mut out = Map::new();
-    out.insert("match_info".into(), Value::Object(kept));
-    Value::Object(out)
+    json!({ "format": FORMAT, "match_info": kept })
 }
 
 fn file(dir: &Path, id: u64) -> PathBuf {
     dir.join(format!("{id}.json"))
 }
 
-/// None also for a file from before the map replay, so its match is asked for once more.
+/// None also for a file with less in it, so its match is asked for once more.
 pub fn load(dir: &Path, id: u64) -> Option<Value> {
     let bytes = std::fs::read(file(dir, id)).ok()?;
     let body: Value = serde_json::from_slice(&bytes).ok()?;
-    body.pointer("/match_info/replay").is_some().then_some(body)
+    (body.get("format").and_then(Value::as_u64) == Some(FORMAT)).then_some(body)
 }
 
 /// Writes the trimmed metadata and deletes the oldest files beyond `KEEP`.
@@ -170,6 +183,7 @@ mod tests {
         assert_eq!(info["players"][0]["account_id"], 5);
         assert!(info["players"][0].get("pings").is_none());
         assert_eq!(info["players"][0]["stats"][0], json!({"time_stamp_s": 180, "net_worth": 900}));
+        assert_eq!(trimmed["format"], FORMAT);
     }
 
     #[test]
@@ -189,12 +203,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("deadlock-stats-matchcache-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for id in 0..(KEEP as u64 + 3) {
-            store(&dir, id, &json!({"match_info": {"match_id": id, "replay": null}}));
+            store(&dir, id, &json!({"format": FORMAT, "match_info": {"match_id": id}}));
         }
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), KEEP);
         store(&dir, 7, &json!({"match_info": {"match_id": 7}}));
-        assert!(load(&dir, 7).is_none(), "stored before the map replay");
-        store(&dir, 7, &json!({"match_info": {"match_id": 7, "replay": null}}));
+        assert!(load(&dir, 7).is_none(), "stored with less in it");
+        store(&dir, 7, &json!({"format": FORMAT, "match_info": {"match_id": 7}}));
         assert_eq!(load(&dir, 7).unwrap()["match_info"]["match_id"], 7);
         let _ = std::fs::remove_dir_all(&dir);
     }

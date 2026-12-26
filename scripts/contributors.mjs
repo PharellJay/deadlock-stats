@@ -1,6 +1,6 @@
 // Writes src/data/contributors.json: everyone with commits on main, most commits first,
 // without bots and without the core team (src/lib/team.ts lists those). The app ships the
-// list instead of asking GitHub at runtime, so it makes no request outside deadlock-api.com.
+// list instead of asking GitHub for it at runtime.
 // Run with: pnpm contributors (needs the GitHub CLI, signed in).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

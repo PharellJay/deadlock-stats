@@ -281,7 +281,7 @@ export function StartPanel(props: PanelProps) {
   return (
     <Panel title="Start">
       <div className="stack">
-        <AutostartToggle {...props} />
+        <WindowToggles {...props} />
         <AutoUpdateToggle {...props} />
       </div>
     </Panel>
@@ -343,6 +343,31 @@ function AutostartToggle(props: PanelProps) {
   );
 }
 
+/** When the window is there: at sign-in, after closing it, at a match. */
+function WindowToggles(props: PanelProps) {
+  return (
+    <>
+      <AutostartToggle {...props} />
+      {WINDOWS && (
+        <Toggle
+          {...props}
+          label="Keep running when closed"
+          hint="Next to the clock. Right-click the icon to quit."
+          checked={props.view?.background}
+          command="set_background"
+        />
+      )}
+      <Toggle
+        {...props}
+        label="Show Live when a match starts"
+        hint={WINDOWS ? "On your second screen. With one screen it stays behind Deadlock." : "Opens the page. The window stays where it is."}
+        checked={props.view?.showLive ?? true}
+        command="set_show_live"
+      />
+    </>
+  );
+}
+
 export function OverlayPanel(props: PanelProps) {
   const mpo = props.view?.mpo;
   return (
@@ -374,18 +399,27 @@ export function OverlayHotkeysPanel(props: PanelProps) {
   const { view } = props;
   const { busy, run } = useRun(props);
   const errorOf = (id: number) => view?.hotkeys.find((h) => h.id === id)?.error;
-  const set = (combo: string) => run("set_hotkey", { combo });
+  const set = (id: number) => (combo: string) => run("set_hotkey", { id, combo });
   return (
-    <Panel title="Hotkey">
+    <Panel title="Hotkeys">
       <div className="stack">
         <HotkeyRow
-          label="Fold or open the overlay"
-          hint="Deadlock does not get this key."
+          label="Fold the overlay"
+          hint="Deadlock does not get these keys."
           combo={view?.hotkeyOverlay ?? ""}
           error={errorOf(1)}
           busy={busy}
           disabled={!view}
-          onSet={set}
+          onSet={set(1)}
+        />
+        <HotkeyRow
+          label="Close the overlay"
+          hint="Again to open it."
+          combo={view?.hotkeyOverlayClose ?? ""}
+          error={errorOf(3)}
+          busy={busy}
+          disabled={!view}
+          onSet={set(3)}
         />
       </div>
     </Panel>
@@ -443,8 +477,10 @@ export function SettingsPage({ section, onSection }: { section: SettingsSection;
         {section === "general" && (
           <>
             <div className="settings-group">
-              <Panel title="Autostart">
-                <AutostartToggle {...props} />
+              <Panel title="Window">
+                <div className="stack">
+                  <WindowToggles {...props} />
+                </div>
               </Panel>
               <OverlayPanel {...props} />
               <ReportPanel {...props} />

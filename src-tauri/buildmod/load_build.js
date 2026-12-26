@@ -23,6 +23,8 @@
 //   build is ready waits up to AUTO_WAIT_S and says so next to the button.
 // - The player's own souls from the top bar, logged as "[DeadlockStats] souls <clock> <text>" for
 //   the overlay's comparison with the player's rank (see watchSouls).
+// - Everyone's souls, level and K/D/A from the top bar, logged every five seconds as
+//   "[DeadlockStats] board ..." (see watchBoard).
 // - Both teams' players: account ids and heroes from the HUD, logged as
 //   "[DeadlockStats] players ..." (see watchPlayers), so the player list needs no broadcast.
 // - Every step is logged to console.log as "[DeadlockStats] ...".
@@ -30,7 +32,7 @@
 "use strict";
 
 var TAG = "[DeadlockStats]";
-var VERSION = "25";
+var VERSION = "27";
 var AUTO = true;                      // buildmod.rs packs false here when automatic loading is off
 var RETRY_S = [2];                    // pause after the 1st, 2nd, ... failed automatic try; the last repeats
 var AUTO_TICK_S = 0.1;
@@ -209,6 +211,7 @@ function watchClock() {
         namesNoted = false;
         found = {};
         soulsEntry = null;
+        boardEntries = [];
         readingSince = Date.now();
         shared("auto_match", 0);
         shared("auto_fails", 0);
@@ -797,6 +800,54 @@ function watchScore() {
     msg("kda " + lastClock + " " + score);
 }
 
+// ---------------------------------------------------------------- everyone's values
+
+// What the top bar holds for each player: "board <clock> m<hero>:<level>:<souls>:<k/d/a> u... e...", m
+// the player, u their team, e the enemies. Only what the game shows the player too: souls always, the
+// rest with Tab. The objective damage beside them never shows, so it stays out. The labels are looked up once; the
+// game moves its entries around, so whose they are is read with every line. The own team is the last
+// list with a LocalPlayer entry, as in findSouls.
+var BOARD_EVERY_MS = 5000;
+var boardEntries = [];
+var boardAt = 0;
+
+function findBoard() {
+    boardEntries = [];
+    teamHolders().forEach(function (holder, team) {
+        shownPlayers(holder).forEach(function (player) {
+            boardEntries.push({
+                team: team,
+                panel: player,
+                badge: player.FindChildTraverse("HeroBadge"),
+                labels: [player.FindChildrenWithClassTraverse("HeroLevelLabel")[0], player.FindChildTraverse("SoulsValue"),
+                    player.FindChildrenWithClassTraverse("kills")[0], player.FindChildrenWithClassTraverse("deaths")[0],
+                    player.FindChildrenWithClassTraverse("assists")[0]]
+            });
+        });
+    });
+}
+
+function boardText(label) {
+    var text = label && label.IsValid() ? String(label.text || "").replace(/<[^>]*>/g, "").replace(/\s+/g, "") : "";
+    return /^\d[\d.,'’]*k?$/i.test(text) ? text : "";
+}
+
+function watchBoard() {
+    if (lastClock === null || lastClock <= 0) return;
+    var intact = boardEntries.length && boardEntries.every(function (e) { return e.panel.IsValid() && e.badge && e.badge.IsValid(); });
+    // Players who join late get an entry late.
+    if (!intact || (boardEntries.length < 8 && lastClock < 300)) findBoard();
+    var mine = -1;
+    boardEntries.forEach(function (e) { if (e.panel.BHasClass("LocalPlayer")) mine = e.team; });
+    if (mine < 0) return;
+    var line = boardEntries.map(function (e) {
+        var t = e.labels.map(boardText);
+        var whose = e.panel.BHasClass("LocalPlayer") ? "m" : e.team === mine ? "u" : "e";
+        return whose + (e.badge ? numProp(e.badge, "heroid") : 0) + ":" + t[0] + ":" + t[1] + ":" + t[2] + "/" + t[3] + "/" + t[4];
+    }).join(" ");
+    msg("board " + lastClock + " " + line);
+}
+
 var teamReadAt = 0;
 var playersReadAt = 0;
 
@@ -814,6 +865,9 @@ function tick() {
     } else if (now - soulsAt >= SOULS_EVERY_MS) {
         soulsAt = now;
         try { watchSouls(); } catch (e) { msg("reading the souls failed: " + e); }
+    } else if (now - boardAt >= BOARD_EVERY_MS) {
+        boardAt = now;
+        try { watchBoard(); } catch (e) { msg("reading the board failed: " + e); }
     }
     // The shop is only looked at while a build still has to be loaded for this match.
     if (!AUTO || busy() || !autoDue()) return;

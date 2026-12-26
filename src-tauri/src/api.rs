@@ -227,7 +227,8 @@ impl ApiClient {
         ));
 
         if !status.is_success() {
-            return Err(self.fail(path_and_query, response, DEFAULT_BLOCK).await);
+            let key = block_key(path_and_query, store_as, status.as_u16(), retry_after(&response));
+            return Err(self.fail(key, response, DEFAULT_BLOCK).await);
         }
 
         let body: serde_json::Value = response
@@ -283,10 +284,12 @@ impl ApiClient {
         (entry.stored.elapsed() < entry.ttl).then(|| entry.body.clone())
     }
 
+    /// Whether `key` or its whole endpoint has to wait.
     pub async fn check_blocked(&self, key: &str) -> Result<(), ApiError> {
         let mut blocked = self.blocked_until.lock().await;
-        if let Some(until) = blocked.get(key).copied() {
-            let now = Instant::now();
+        let now = Instant::now();
+        for key in [key, endpoint(key)] {
+            let Some(until) = blocked.get(key).copied() else { continue };
             if until > now {
                 return Err(ApiError {
                     status: Some(429),
@@ -305,6 +308,17 @@ impl ApiClient {
             .await
             .insert(key.to_string(), Instant::now() + wait);
     }
+}
+
+fn endpoint(path_and_query: &str) -> &str {
+    path_and_query.split('?').next().unwrap_or(path_and_query)
+}
+
+/// What a failed request blocks: with a 429 and its Retry-After the whole endpoint, since the limit
+/// counts every query of it, else only this request. A request past the cache (`store_as` differs,
+/// such as `force_refetch`) has a scarcer limit of its own and never holds up the plain one.
+fn block_key<'a>(path_and_query: &'a str, store_as: &str, status: u16, retry_after_s: Option<u64>) -> &'a str {
+    if status == 429 && retry_after_s.is_some() && path_and_query == store_as { endpoint(path_and_query) } else { path_and_query }
 }
 
 pub fn retry_after(response: &reqwest::Response) -> Option<u64> {
@@ -371,6 +385,26 @@ mod tests {
         client.set_api_key(None);
         assert!(!client.has_api_key());
         assert_eq!(sent(&client), None);
+    }
+
+    #[tokio::test]
+    async fn too_many_requests_hold_up_the_whole_endpoint() {
+        let client = ApiClient::from_env();
+        let (first, second) = ("/v1/analytics/item-stats?hero_id=1", "/v1/analytics/item-stats?hero_id=2");
+        let minute = Duration::from_secs(60);
+
+        client.block(block_key(first, first, 503, Some(60)), minute).await;
+        assert!(client.check_blocked(first).await.is_err());
+        assert!(client.check_blocked(second).await.is_ok());
+
+        client.block(block_key(first, first, 429, Some(60)), minute).await;
+        assert!(client.check_blocked(second).await.is_err());
+        assert!(client.check_blocked("/v1/analytics/hero-stats").await.is_ok());
+
+        let (forced, plain) = ("/v1/players/1/match-history?force_refetch=true", "/v1/players/1/match-history");
+        client.block(block_key(forced, plain, 429, Some(3600)), minute).await;
+        assert!(client.check_blocked(forced).await.is_err());
+        assert!(client.check_blocked(plain).await.is_ok());
     }
 
     #[tokio::test]

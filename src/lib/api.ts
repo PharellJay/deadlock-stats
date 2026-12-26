@@ -228,6 +228,11 @@ const metaSnapshotSchema = z
     player_healing: optNum,
     shots_hit: optNum,
     shots_missed: optNum,
+    deaths: optNum,
+    boss_damage: optNum,
+    neutral_damage: optNum,
+    hero_bullets_hit: optNum,
+    hero_bullets_hit_crit: optNum,
   })
   .loose();
 const metaDeathSchema = z
@@ -285,6 +290,8 @@ export const matchMetadataSchema = z
       .loose(),
   })
   .loose();
+
+export type MatchInfo = z.infer<typeof matchMetadataSchema>["match_info"];
 
 export const steamProfileSchema = z.object({
   account_id: num,
@@ -389,6 +396,22 @@ export const performancePointSchema = z
     deaths_std: num,
     player_damage_avg: num,
     boss_damage_avg: num,
+    samples: num,
+  })
+  .loose();
+
+/** The same for one hero, with what the live grade reads. */
+export const heroPerformancePointSchema = z
+  .object({
+    game_time: num,
+    net_worth_avg: num,
+    net_worth_std: num,
+    kills_avg: num,
+    kills_std: num,
+    deaths_avg: num,
+    deaths_std: num,
+    assists_avg: num,
+    assists_std: num,
     samples: num,
   })
   .loose();
@@ -505,6 +528,18 @@ export type ModTeam = { enemies: string[]; total: number };
 /** The own souls in the running match, from the build loader mod about every five seconds. */
 export type LiveSouls = { clockS: number; souls: number };
 
+/** Everyone's values in the game's top bar, about every five seconds; null for one it left empty. */
+export type LivePlayer = {
+  side: "own" | "ally" | "enemy";
+  heroId: number;
+  level: number | null;
+  souls: number | null;
+  kills: number | null;
+  deaths: number | null;
+  assists: number | null;
+};
+export type LiveBoard = { clockS: number; players: LivePlayer[] };
+
 export type LiveRoster = {
   matchId: number | null;
   roster: Roster | null;
@@ -575,7 +610,8 @@ export type SettingsView = {
   mpo: { off: boolean; needsRestart: boolean } | null;
   /** "" when off. */
   hotkeyOverlay: string;
-  /** How each hotkey went when it was registered: id 1 overlay, id 2 marker in a recording. */
+  hotkeyOverlayClose: string;
+  /** How each hotkey went when it was registered: id 1 folds the overlay, 2 marks in a recording, 3 closes the overlay. */
   hotkeys: { id: number; combo: string; error: string | null }[];
   recording: RecordingSettings;
   /** Where recordings go right now. */
@@ -583,5 +619,9 @@ export type SettingsView = {
   autostart: boolean;
   /** Install a new version when the app starts. */
   autoUpdate: boolean;
+  /** Closing the window leaves the app running in the tray. */
+  background: boolean;
+  /** Bring up Live when a match starts. */
+  showLive: boolean;
   setupDone: boolean;
 };

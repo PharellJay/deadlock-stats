@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState } from "react";
 import { call } from "./api";
 import { useBackendValue, useTauriEvent } from "./live";
-import type { Marker, RecorderState, Recording } from "./recordings";
+import { pictureTime, type Marker, type RecorderState, type Recording } from "./recordings";
 
 const KEY = ["recordings"];
 
@@ -22,3 +24,63 @@ export function useRecordings() {
 export type RecordingChange = { keep?: boolean; matchId?: number; shiftS?: number; markers?: Marker[] };
 
 export const changeRecording = (id: string, change: RecordingChange) => call("change_recording", { id, change });
+
+export const videoSrc = (v: Recording) => convertFileSrc(v.id, "recording");
+export const pictureSrc = (v: Recording) => convertFileSrc(`${v.id}.jpg`, "recording");
+
+const PICTURE_WIDTH = 480;
+/** Asked for a picture this session; one that gave none is not tried again. */
+const noPicture = new Set<string>();
+
+function happens(el: HTMLVideoElement, event: string, start: () => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const over = window.setTimeout(() => reject(new Error(`no ${event}`)), 15000);
+    const done = (then: () => void) => () => {
+      window.clearTimeout(over);
+      then();
+    };
+    el.addEventListener(event, done(resolve), { once: true });
+    el.addEventListener("error", done(() => reject(new Error("not playable"))), { once: true });
+    start();
+  });
+}
+
+async function takePicture(v: Recording) {
+  const el = document.createElement("video");
+  el.muted = true;
+  el.crossOrigin = "anonymous";
+  try {
+    await happens(el, "loadeddata", () => (el.src = videoSrc(v)));
+    await happens(el, "seeked", () => (el.currentTime = pictureTime(v)));
+    const canvas = document.createElement("canvas");
+    canvas.width = PICTURE_WIDTH;
+    canvas.height = Math.round((PICTURE_WIDTH * el.videoHeight) / Math.max(1, el.videoWidth));
+    canvas.getContext("2d")?.drawImage(el, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.8));
+    if (!blob) throw new Error("no picture");
+    await call("save_recording_picture", { id: v.id, jpeg: [...new Uint8Array(await blob.arrayBuffer())] });
+  } finally {
+    // Lets go of the decoder right away.
+    el.removeAttribute("src");
+    el.load();
+  }
+}
+
+/** Takes the pictures the list still misses, one video after the other, while the list is open. */
+export function usePictures(videos: Recording[], paused: boolean, onTaken: () => void) {
+  const busy = useRef(false);
+  const [, again] = useState(0);
+  // On every render: a picture that is done, or a list that changed, leads to the next one.
+  useEffect(() => {
+    const next = paused || busy.current ? undefined : videos.find((v) => !v.picture && !v.missing && v.durationS != null && !noPicture.has(v.id));
+    if (!next) return;
+    busy.current = true;
+    noPicture.add(next.id);
+    void takePicture(next)
+      .then(onTaken, () => {})
+      .finally(() => {
+        busy.current = false;
+        again((n) => n + 1);
+      });
+  });
+}

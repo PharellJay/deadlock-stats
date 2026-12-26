@@ -1,5 +1,6 @@
 //! Hands videos to the page as `recording://<id>`. Only videos in the library can be read this way,
-//! and only in pieces, so jumping around in a file of several gigabytes stays quick.
+//! and only in pieces, so jumping around in a file of several gigabytes stays quick. `<id>.jpg` is the
+//! picture for the list.
 
 use super::library::Library;
 use std::io::{Read, Seek, SeekFrom};
@@ -12,11 +13,19 @@ pub fn serve(library: &Library, request: &Request<Vec<u8>>) -> Response<Vec<u8>>
     let id = request.uri().path().trim_matches('/');
     let range = request.headers().get(header::RANGE).and_then(|v| v.to_str().ok());
     let answer = (|| -> Result<Response<Vec<u8>>, String> {
+        if let Some(id) = id.strip_suffix(".jpg") {
+            let picture = std::fs::read(library.picture(id)?).map_err(|e| e.to_string())?;
+            return Response::builder().header(header::CONTENT_TYPE, "image/jpeg").body(picture).map_err(|e| e.to_string());
+        }
         let video = library.get(id)?;
         let mut file = std::fs::File::open(&video.file).map_err(|e| e.to_string())?;
         let len = file.metadata().map_err(|e| e.to_string())?.len();
         library.watching(id);
-        let builder = Response::builder().header(header::CONTENT_TYPE, "video/mp4").header(header::ACCEPT_RANGES, "bytes");
+        // The page may read the pixels: it takes the picture for the list from the video.
+        let builder = Response::builder()
+            .header(header::CONTENT_TYPE, "video/mp4")
+            .header(header::ACCEPT_RANGES, "bytes")
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
         let Some((from, to)) = piece(range, len) else {
             return builder.status(StatusCode::RANGE_NOT_SATISFIABLE).header(header::CONTENT_RANGE, format!("bytes */{len}")).body(Vec::new()).map_err(|e| e.to_string());
         };

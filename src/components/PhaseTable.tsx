@@ -20,7 +20,7 @@ function difference(id: PhaseNumber, { own, usual }: PhaseCell): string {
 }
 
 /** Where in a match the player gains or falls behind: lane, mid and late game against the rank. */
-export function PhaseTable({ matches, tier, rankName, ready }: { matches: StrengthMatch[]; tier: number | null; rankName: string; ready: boolean }) {
+export function PhaseTable({ matches, tier, rankName, ready, who }: { matches: StrengthMatch[]; tier: number | null; rankName: string; ready: boolean; who: string }) {
   const rank = useRankSnapshots(tier, ready);
   const rows = useMemo(() => ROWS.map((r) => ({ ...r, cells: phaseRow(r.id, matches, rank.data) })), [matches, rank.data]);
   return (
@@ -48,7 +48,7 @@ export function PhaseTable({ matches, tier, rankName, ready }: { matches: Streng
                 {cells.map((cell, i) => (
                   <td key={PHASES[i]!.id} className="n">
                     {cell ? (
-                      <span title={`You ${show(id, cell.own)}, ${rankName} ${show(id, cell.usual)}, ${cell.matches} matches`}>
+                      <span title={`${who} ${show(id, cell.own)}, ${rankName} ${show(id, cell.usual)}, ${cell.matches} matches`}>
                         <span className="strong">{show(id, cell.own)}</span>
                         <span className={cell.tone === "even" ? "muted" : cell.tone}>{difference(id, cell)}</span>
                       </span>

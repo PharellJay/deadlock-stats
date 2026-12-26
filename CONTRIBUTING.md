@@ -103,6 +103,12 @@ Writes outside its own folder, each on the user's click and the two edits after 
 - the line `Game citadel/addons` in `game/citadel/gameinfo.gi`, when a game update removed it
 - `-condebug` in Steam's `localconfig.vdf`, while Steam is closed
 
+Changes in Windows:
+
+- the autostart entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, only while "Start minimized when you sign in" is on (on Linux a file in `~/.config/autostart`)
+- `OverlayTestMode` under `HKLM\SOFTWARE\Microsoft\Windows\Dwm`, on the user's click on the overlay stutter fix and through Windows' own permission question
+- the clipboard, when the user copies something or the build loader asks for a build; then the old content is put back
+
 Without a click each time, once recording is turned on: recordings and clips, in `Deadlock Stats` in the user's videos folder or the folder picked in Settings. Automatic deletion removes only recordings made by the app.
 
 Contacts:

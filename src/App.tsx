@@ -7,9 +7,8 @@ import { ProjectLinks } from "./components/ProjectLinks";
 import { NO_TEAMS, type Teams } from "./components/TeamPicker";
 import { TitleBar } from "./components/TitleBar";
 import { Icon, LogoMark, type IconName } from "./components/ui";
-import { type GamePhase } from "./lib/api";
 import { useRecorderState } from "./lib/recordingData";
-import { useGameState, useSettingsQuery } from "./lib/live";
+import { phaseText, useGameState, useSettingsQuery, useTauriEvent } from "./lib/live";
 import { defaultFilters, type Filters } from "./lib/filters";
 import { LivePage, type BuildPreset } from "./pages/Live";
 import type { ProfileSection } from "./pages/Profile";
@@ -54,18 +53,6 @@ const pages: { id: PageId; label: string; icon: IconName; load?: () => Promise<u
   { id: "recordings", label: "Recordings", icon: "recordings", load: loadRecordings },
   { id: "settings", label: "Settings", icon: "settings", load: loadSettings },
 ];
-
-const statusText: Record<GamePhase, string> = {
-  NotRunning: "Deadlock not running",
-  MainMenu: "In the main menu",
-  Hideout: "In the hideout",
-  PartyHideout: "In the hideout with a party",
-  InQueue: "In queue",
-  MatchIntro: "Match loading",
-  InMatch: "In match",
-  PostMatch: "Match over",
-  Spectating: "Spectating",
-};
 
 const isOverlay = getCurrentWindow().label === "overlay";
 
@@ -113,6 +100,8 @@ function MainWindow() {
   /** The item the search field led to; the count tells two searches for the same item apart. */
   const [itemJump, setItemJump] = useState<{ id: number | null; n: number }>({ id: null, n: 0 });
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
+  /** Counts clicks in the sidebar: a page opens anew, without the match or video open on it. */
+  const [visit, setVisit] = useState(0);
   // Picked once, they count on the hero list, on every hero's page and for the items.
   const [teams, setTeams] = useState<Teams>(NO_TEAMS);
   const [filters, setFilters] = useState<Filters>(defaultFilters);
@@ -154,14 +143,16 @@ function MainWindow() {
     if (id === "heroes") setHeroId(null);
     if (id === "items") setItemJump({ id: null, n: 0 });
     if (id === "settings") setSettingsSection("general");
+    setVisit((n) => n + 1);
     setPage(id);
   };
+  useTauriEvent<null>("show-live", () => setPage("live"));
   // Each view starts at the top, not where the last one was scrolled to.
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
   }, [page, profileAccount, profileSection, heroId, settingsSection]);
 
-  const status = game == null ? "Waiting for the game log" : statusText[game.phase];
+  const status = game == null ? "Waiting for the game log" : phaseText[game.phase];
   const running = game != null && game.phase !== "NotRunning";
 
   return (
@@ -232,6 +223,7 @@ function MainWindow() {
             {page === "live" && <LivePage game={game} onOpenProfile={openProfile} onOpenBuilds={openBuild} onSettings={() => openSettings("game")} />}
             {page === "profile" && (
               <ProfilePage
+                key={visit}
                 accountId={profileAccount}
                 section={profileSection}
                 onSection={setProfileSection}
@@ -257,7 +249,7 @@ function MainWindow() {
               ))}
             {page === "items" && <ItemsPage key={itemJump.n} openItem={itemJump.id} filters={filters} onFilters={setFilters} />}
             {page === "leaderboard" && <LeaderboardPage ownAccountId={ownAccountId} onOpenProfile={openProfile} />}
-            {page === "recordings" && <RecordingsPage ownAccountId={ownAccountId} onSettings={() => openSettings("recording")} />}
+            {page === "recordings" && <RecordingsPage key={visit} ownAccountId={ownAccountId} onSettings={() => openSettings("recording")} />}
             {page === "settings" && <SettingsPage section={settingsSection} onSection={setSettingsSection} />}
           </Suspense>
         </main>

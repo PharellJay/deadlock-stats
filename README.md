@@ -27,12 +27,12 @@ A free, open source companion app for Windows and Linux.
 - **Live match:** both teams with rank, win rate and KDA on their hero, the most dangerous enemies first.
 - **A build for this match:** items for lane, mid game and late game, counters against the enemy team, and the skill order.
 - **Straight into the game:** copy the build and paste it in the shop, or let the optional build loader load it for you.
-- **Overlay:** both teams, your build, and how many souls you are ahead of or behind your rank, on top of the game. It opens when a match starts and hides when you leave Deadlock.
+- **Overlay:** both teams, your build, everyone's souls, and how you are doing against your rank, on top of the game. It opens when a match starts and hides when you leave Deadlock.
 - **Performance:** a grade from S+ to D, what you are good at and what to work on, against players of your rank, on each hero and in each phase of a match.
 - **Player tags:** see at a glance who is on a losing streak, dies early, plays one hero only or queued as a duo or trio, in your match and on every profile.
-- **Profiles:** rank progress, form, match history with a map replay of each regular match, heroes, teammates, a map of where you die, and the numbers that separate you from the next rank.
+- **Profiles:** rank progress, form, match history with a ranking of all 12 players and a map replay of each regular match, heroes, teammates, a map of where you die, and the numbers that separate you from the next rank.
 - **Heroes:** a tier list, the best picks against the enemies you choose, and a page for every hero with its build, skills, items and matchups, plus the published builds that win most.
-- **Recordings (optional):** record your matches, jump to every kill, death and objective, and save clips. Videos from other programs work too.
+- **Recordings (optional):** record your matches, watch them side by side with the map, jump to every kill, death and objective, and save clips. Videos from other programs work too.
 - **Items:** a tier list that compares each item with others of the same price.
 - **Leaderboard:** the best ranked players, worldwide or by region and hero, and where you stand among everyone.
 - **Search:** find any hero, item or player from every page with `Ctrl+K`.
@@ -68,7 +68,7 @@ A short setup takes you through everything. You can run it again from Settings.
 4. **Record matches (optional).** Off until you turn it on. On Linux it needs [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/).
 5. **Start with your computer (optional).**
 
-For the overlay, set Deadlock to borderless window mode. On Windows, `Ctrl+Shift+O` folds the overlay in and out. You can change the hotkey in Settings.
+For the overlay, set Deadlock to borderless window mode. On Windows, `Ctrl+Shift+O` folds the overlay in and out and `Ctrl+Shift+X` closes it. You can change both in Settings.
 
 ## Privacy
 
@@ -111,7 +111,7 @@ Install the build loader. With it, the app reads both teams from the game's HUD.
 <details>
 <summary><strong>How do I use a build without the build loader?</strong></summary>
 
-Click "Copy build for Deadlock", then in the game: shop → Browse builds → Create new build → Paste → Save.
+Click "Copy build", then in the game: shop → Browse builds → Create new build → Paste → Save.
 </details>
 
 <details>

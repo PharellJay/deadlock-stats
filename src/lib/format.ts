@@ -4,11 +4,6 @@ import { ApiCallError } from "./api";
 const WHOLE = new Intl.NumberFormat("en-US");
 const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
-export function pct(wins: number, total: number, digits = 1): string {
-  if (!total) return "–";
-  return `${((wins / total) * 100).toFixed(digits)}%`;
-}
-
 /** A rate from 0 to 1 as a percentage: `0.523` → `52.3%`. */
 export function percent(rate: number, digits = 1): string {
   return `${(rate * 100).toFixed(digits)}%`;
@@ -57,15 +52,7 @@ export function timeAgo(unixSeconds: number): string {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-/** Wilson lower bound, so heroes with few matches don't top the list by luck. */
-export function wilsonLower(wins: number, total: number, z = 1.96): number {
-  if (!total) return 0;
-  const p = wins / total;
-  const denom = 1 + (z * z) / total;
-  const centre = p + (z * z) / (2 * total);
-  const margin = z * Math.sqrt((p * (1 - p) + (z * z) / (4 * total)) / total);
-  return (centre - margin) / denom;
-}
+export { wilsonLower } from "./wilson.ts";
 
 export function errorText(error: unknown): string {
   if (error instanceof ApiCallError) {

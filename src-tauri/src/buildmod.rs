@@ -30,7 +30,7 @@ const MARKERS: [&[u8]; 2] = [b"panorama/scripts/deadlock_stats", b"panorama/scri
 /// Slots tried for a new install, highest first: mod managers count up from pak01, and a
 /// lower number wins when two mods replace the same file.
 const SLOTS: std::ops::RangeInclusive<u32> = 90..=99;
-/// The mod is about 30 KB, and its directory tree sits at the start of the file.
+/// The mod is about 46 KB, and its directory tree sits at the start of the file.
 const SCAN_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

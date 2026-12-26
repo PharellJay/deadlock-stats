@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 const DAY_MS: u64 = 24 * 3600 * 1000;
 /// A video counts as being watched for this long after its last piece was read.
 const WATCHED: Duration = Duration::from_secs(600);
+/// The page sends pictures of 480 pixels; ten times what those need.
+const MAX_PICTURE: usize = 500_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,6 +78,8 @@ pub struct Listed {
     pub missing: bool,
     /// Unix time in milliseconds from which the age limit deletes it.
     pub deletes_at: Option<u64>,
+    /// Whether there is a picture for the list (`set_picture`).
+    pub picture: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -140,6 +144,20 @@ impl Library {
         serde_json::from_str(&text).map_err(|e| e.to_string())
     }
 
+    pub fn picture(&self, id: &str) -> Result<PathBuf, String> {
+        Ok(self.entry(id)?.with_extension("jpg"))
+    }
+
+    /// Keeps a JPEG picture of the video for the list, taken by the page.
+    pub fn set_picture(&self, id: &str, jpeg: &[u8]) -> Result<(), String> {
+        let _gate = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        self.get(id)?;
+        if jpeg.len() > MAX_PICTURE || !jpeg.starts_with(&[0xff, 0xd8, 0xff]) {
+            return Err("not a picture".into());
+        }
+        crate::settings::replace_file(&self.picture(id)?, jpeg).map_err(|e| e.to_string())
+    }
+
     fn write(&self, video: &Video) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let text = serde_json::to_vec(video).map_err(|e| e.to_string())?;
@@ -177,6 +195,7 @@ impl Library {
                     size_bytes: file.as_ref().map_or(0, |m| m.len()),
                     missing: file.is_none(),
                     deletes_at: limits.days.filter(|_| ages).map(|d| video.started_at + u64::from(d) * DAY_MS),
+                    picture: self.picture(&video.id).is_ok_and(|p| p.is_file()),
                     video,
                 }
             })
@@ -195,6 +214,7 @@ impl Library {
                 _ => {}
             }
         }
+        let _ = std::fs::remove_file(self.picture(id)?);
         std::fs::remove_file(self.entry(id)?).map_err(|e| e.to_string())
     }
 
@@ -258,7 +278,7 @@ mod tests {
     }
 
     fn listed(name: &str, days_ago: u64, gigabytes: u64, change: impl FnOnce(&mut Listed)) -> Listed {
-        let mut l = Listed { video: video(name, days_ago, Kind::Recording), size_bytes: gigabytes * 1_000_000_000, missing: false, deletes_at: None };
+        let mut l = Listed { video: video(name, days_ago, Kind::Recording), size_bytes: gigabytes * 1_000_000_000, missing: false, deletes_at: None, picture: false };
         change(&mut l);
         l
     }
@@ -297,12 +317,17 @@ mod tests {
         let (own, added) = (make("own.mp4", Kind::Recording), make("obs.mp4", Kind::Added));
         assert_ne!(own, added);
         library.watching(&own);
+        library.set_picture(&own, &[0xff, 0xd8, 0xff, 0]).unwrap();
+        assert!(library.set_picture(&own, b"text").is_err());
+        assert!(library.set_picture("../settings", &[0xff, 0xd8, 0xff]).is_err());
         let limits = Limits { days: Some(7), ..Default::default() };
+        assert_eq!(library.list(limits).iter().filter(|l| l.picture).count(), 1);
         assert_eq!(library.preview(limits).count, 1);
         assert_eq!(library.clean_up(limits).count, 0, "it is being watched");
         library.watching(&added);
         assert_eq!(library.clean_up(limits).count, 1);
         assert!(!dir.join("own.mp4").exists());
+        assert!(!library.picture(&own).unwrap().exists());
         library.delete(&added).unwrap();
         assert!(dir.join("obs.mp4").exists());
         assert!(library.list(limits).is_empty());

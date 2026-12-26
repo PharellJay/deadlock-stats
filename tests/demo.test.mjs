@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileOf, keyOf, unpack } from "../demo/recorded.ts";
-import { LANE_END_S, readMatch } from "../src/lib/strengths.ts";
+import { LANE_END_S } from "../src/lib/phases.ts";
+import { readMatch } from "../src/lib/strengths.ts";
 import { matchById, matchesOf, OWN, people, setCurve } from "../demo/world.ts";
 
 const data = new URL("../demo/public/data/", import.meta.url);

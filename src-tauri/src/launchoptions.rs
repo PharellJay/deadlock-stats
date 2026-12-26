@@ -288,7 +288,7 @@ fn quiet(command: &mut Command) -> &mut Command {
     command
 }
 
-/// Lower-case names of the running programs.
+/// Lower-case names of the running programs; empty when the system did not say.
 #[cfg(windows)]
 fn processes() -> Vec<String> {
     let Ok(out) = quiet(Command::new("tasklist").args(["/FO", "CSV", "/NH"])).output() else {
@@ -308,13 +308,19 @@ fn processes() -> Vec<String> {
         .collect()
 }
 
+/// Whether `name` is in `processes`. Without a list it counts as running, so nothing is written
+/// under a running Steam or Deadlock.
+fn is_listed(processes: &[String], name: &str) -> bool {
+    processes.is_empty() || processes.iter().any(|p| p == name)
+}
+
 /// Deadlock is running (by process name from the process list; the game is never opened).
 pub fn game_running() -> bool {
     running(GAME_PROCESS)
 }
 
 fn running(name: &str) -> bool {
-    processes().iter().any(|p| p == name)
+    is_listed(&processes(), name)
 }
 
 fn wait_until_closed(name: &str, timeout: Duration) -> bool {
@@ -388,8 +394,8 @@ fn close_steam(steam_root: &Path) -> Result<(), String> {
 
 pub fn status(played: Option<u64>) -> LaunchStatus {
     let running_now = processes();
-    let steam_running = running_now.iter().any(|p| p == STEAM_PROCESS);
-    let game_running = running_now.iter().any(|p| p == GAME_PROCESS);
+    let steam_running = is_listed(&running_now, STEAM_PROCESS);
+    let game_running = is_listed(&running_now, GAME_PROCESS);
     let root = steam::steam_root();
     let account = root.as_deref().and_then(|r| pick_account(r, played));
     let options = match (&root, account) {

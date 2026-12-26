@@ -177,7 +177,7 @@ export function RankSelect({ tier, onTier, ranks }: { tier: number | null; onTie
 }
 
 /** What an axis is made of: the player's average beside the usual at the rank and before, or in wins and in losses. */
-function AxisDetail({ axis, now, before, results, rankName }: { axis: Axis; now: MatchReadings[]; before: MatchReadings[] | null; results: boolean; rankName: string }) {
+function AxisDetail({ axis, now, before, results, rankName, who }: { axis: Axis; now: MatchReadings[]; before: MatchReadings[] | null; results: boolean; rankName: string; who: string }) {
   const rows = axis.parts.flatMap(([id]) => {
     const n = numberSummary(id, now);
     return n ? [{ id, n, b: before ? numberSummary(id, before) : null }] : [];
@@ -188,7 +188,7 @@ function AxisDetail({ axis, now, before, results, rankName }: { axis: Axis; now:
         <thead>
           <tr>
             <th>{axis.label}</th>
-            <th className="n">{results ? "Wins" : "You"}</th>
+            <th className="n">{results ? "Wins" : who}</th>
             {!results && <th className="n">{rankName}</th>}
             {before && <th className="n">{results ? "Losses" : "Before"}</th>}
           </tr>
@@ -215,6 +215,8 @@ type Props = {
   onSize: (n: WindowSize) => void;
   /** The rank compared with. */
   rankName: string;
+  /** What the player is called in tables: "You" on the own profile, else "Player". */
+  who: string;
 };
 
 type Compare = "before" | "results";
@@ -231,7 +233,7 @@ function byResult({ readings, matches }: ReadingsState, size: number): { wins: M
  * Strengths and weaknesses as a radar: six scores against players of a rank for the last matches,
  * beside the same number of matches before them, or the wins beside the losses.
  */
-export function StrengthsPanel({ state, size, onSize, rankName }: Props) {
+export function StrengthsPanel({ state, size, onSize, rankName, who }: Props) {
   const [compare, setCompare] = useState<Compare | null>("before");
   const [picked, setPicked] = useState<AxisId | null>(null);
   const { readings } = state;
@@ -253,89 +255,89 @@ export function StrengthsPanel({ state, size, onSize, rankName }: Props) {
   const activeAxis = AXES.find((a) => a.id === active) ?? AXES[0]!;
 
   const body = (
-      <div className="strengths">
-        <div className="strengths-chart">
-          <Radar now={now} before={before} results={results} active={active} onPick={setPicked} />
-          <div className="radar-legend small">
+    <div className="strengths">
+      <div className="strengths-chart">
+        <Radar now={now} before={before} results={results} active={active} onPick={setPicked} />
+        <div className="radar-legend small">
+          <span>
+            <svg width="18" height="10" aria-hidden="true">
+              <rect className={results ? "radar-wins" : "radar-now"} x="1" y="1" width="16" height="8" />
+            </svg>
+            {results ? `${nowReadings.length} wins` : `Last ${recent.length}`}
+          </span>
+          {beforeReadings && (
             <span>
               <svg width="18" height="10" aria-hidden="true">
-                <rect className={results ? "radar-wins" : "radar-now"} x="1" y="1" width="16" height="8" />
+                <line className={results ? "radar-losses" : "radar-before"} x1="0" x2="18" y1="5" y2="5" />
               </svg>
-              {results ? `${nowReadings.length} wins` : `Last ${recent.length}`}
+              {beforeReadings.length} {results ? "losses" : "before"}
             </span>
-            {beforeReadings && (
-              <span>
-                <svg width="18" height="10" aria-hidden="true">
-                  <line className={results ? "radar-losses" : "radar-before"} x1="0" x2="18" y1="5" y2="5" />
-                </svg>
-                {beforeReadings.length} {results ? "losses" : "before"}
-              </span>
-            )}
-            <span className="muted">
-              <svg width="18" height="10" aria-hidden="true">
-                <line className="radar-middle" x1="0" x2="18" y1="5" y2="5" />
-              </svg>
-              {rankName}
-            </span>
-          </div>
+          )}
+          <span className="muted">
+            <svg width="18" height="10" aria-hidden="true">
+              <line className="radar-middle" x1="0" x2="18" y1="5" y2="5" />
+            </svg>
+            {rankName}
+          </span>
         </div>
-        <div className="strengths-side">
-          <table className="table-tight strengths-table">
-            <thead>
-              <tr>
-                <th title={`Better than this many of 100 players in ${rankName}`}>Out of 100</th>
-                <th className="n">{results ? "Wins" : "Now"}</th>
-                {before && <th className="n">{results ? "Losses" : "Before"}</th>}
-                {before && (
-                  <th className="n" title={results ? "Almost every number is higher in wins. The widest and the narrowest gaps tell most." : undefined}>
-                    {results ? "Gap" : "Change"}
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {axes.map((a) => {
-                const n = now[a.id];
-                const b = before?.[a.id] ?? null;
-                const t = trend(a, n, b);
-                const diff = n && b ? n.score - b.score : null;
-                return (
-                  <tr key={a.id} className={`clickable${a.id === active ? " selected" : ""}`} onClick={() => setPicked(a.id)}>
-                    <td>
-                      <button type="button" className="link inline strong" aria-pressed={a.id === active}>
-                        {a.label}
-                      </button>
-                    </td>
-                    <td className="n strong">{n?.score ?? "–"}</td>
-                    {before && <td className={results ? "n strong" : "n muted"}>{b?.score ?? "–"}</td>}
-                    {before && (
-                      <td className="n">
-                        {diff == null ? (
-                          "–"
-                        ) : t === "same" ? (
-                          <span className="muted" title="Could be luck">
-                            {signed(diff)}
-                          </span>
-                        ) : (
-                          <span className={results ? undefined : t === "up" ? "good" : "bad"}>{signed(diff)}</span>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <AxisDetail axis={activeAxis} now={nowReadings} before={beforeReadings} results={results} rankName={rankName} />
-        </div>
-        <details className="why strengths-help">
-          <summary>How to read this</summary>
-          <p className="small muted">
-            70 means: better than 70 of 100 players in {rankName}, measured on the same heroes. A coloured change is more than luck, a grey one may not
-            be. The grade on the profile takes all six over the last {GRADE_MATCHES} matches: S+ is the best 2 of 100, S the best 10, A 30, B 60, C 85.
-          </p>
-        </details>
       </div>
+      <div className="strengths-side">
+        <table className="table-tight strengths-table">
+          <thead>
+            <tr>
+              <th title={`Better than this many of 100 players in ${rankName}`}>Out of 100</th>
+              <th className="n">{results ? "Wins" : "Now"}</th>
+              {before && <th className="n">{results ? "Losses" : "Before"}</th>}
+              {before && (
+                <th className="n" title={results ? "Almost every number is higher in wins. The widest and the narrowest gaps tell most." : undefined}>
+                  {results ? "Gap" : "Change"}
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {axes.map((a) => {
+              const n = now[a.id];
+              const b = before?.[a.id] ?? null;
+              const t = trend(a, n, b);
+              const diff = n && b ? n.score - b.score : null;
+              return (
+                <tr key={a.id} className={`clickable${a.id === active ? " selected" : ""}`} onClick={() => setPicked(a.id)}>
+                  <td>
+                    <button type="button" className="link inline strong" aria-pressed={a.id === active}>
+                      {a.label}
+                    </button>
+                  </td>
+                  <td className="n strong">{n?.score ?? "–"}</td>
+                  {before && <td className={results ? "n strong" : "n muted"}>{b?.score ?? "–"}</td>}
+                  {before && (
+                    <td className="n">
+                      {diff == null ? (
+                        "–"
+                      ) : t === "same" ? (
+                        <span className="muted" title="Could be luck">
+                          {signed(diff)}
+                        </span>
+                      ) : (
+                        <span className={results ? undefined : t === "up" ? "good" : "bad"}>{signed(diff)}</span>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <AxisDetail axis={activeAxis} now={nowReadings} before={beforeReadings} results={results} rankName={rankName} who={who} />
+      </div>
+      <details className="why strengths-help">
+        <summary>How to read this</summary>
+        <p className="small muted">
+          70 means: better than 70 of 100 players in {rankName}, measured on the same heroes. A coloured change is more than luck, a grey one may not
+          be. The grade on the profile takes all six over the last {GRADE_MATCHES} matches: S+ is the best 2 of 100, S the best 10, A 30, B 60, C 85.
+        </p>
+      </details>
+    </div>
   );
 
   return (
